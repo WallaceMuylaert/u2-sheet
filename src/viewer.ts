@@ -2,7 +2,7 @@ import { chave, type Aba, type Celula, type Estilo, type Flutuante, type Grafico
 import { ajusteDoEstiloPronto } from "./estilosPadrao";
 import { comandoAgrupar, comandoAlternarGrupo, comandoDesagrupar, comandoMostrarNivel, grupoDoResumo, nivelDe, nivelMaximo, recolhido } from "./grupos";
 import { MARGENS_PRONTAS, PAPEIS, PAPEL_PADRAO, POLEGADA_EM_CM, type Papel } from "./papel";
-import { interpretar, mudancasOrdenarPor, type NivelOrdem, mudancaRemover, mudancasAutoSoma, mudancasLimparFormato, Historico, alternarEstilo, celulasDoIntervalo, comandoCelulas, desmesclar, estiloDerivado, excluirColunas, excluirLinhas, inserirColunas, inserirLinhas, mesclar, mudancaEstilo, mudancaLimpar, mudancaTexto, mudancasBordas, mudancasOrdenar, mudancasPreencher, mudancasColar, copiarCelulas, type CopiaInterna, type ModoDeColar, ocultarReexibir, type AjusteEstilo, type Comando, type Mudanca } from "./edicao";
+import { interpretar, mudancasOrdenarPor, mudancasRemoverDuplicados, mudancasTextoParaColunas, type NivelOrdem, mudancaRemover, mudancasAutoSoma, mudancasLimparFormato, Historico, alternarEstilo, celulasDoIntervalo, comandoCelulas, desmesclar, estiloDerivado, excluirColunas, excluirLinhas, inserirColunas, inserirLinhas, mesclar, mudancaEstilo, mudancaLimpar, mudancaTexto, mudancasBordas, mudancasOrdenar, mudancasPreencher, mudancasColar, copiarCelulas, type CopiaInterna, type ModoDeColar, ocultarReexibir, type AjusteEstilo, type Comando, type Mudanca } from "./edicao";
 import { escreverXlsx } from "./escrever";
 import { formulaDeTela, formulaParaTela, recalcular } from "./formulas";
 import { deTSV, paraTSV } from "./colar";
@@ -2376,6 +2376,189 @@ export class VisualizadorPlanilha {
     this.#aplicar("Classificar", m);
   }
 
+  /** Dados → Remover duplicados: a pessoa escolhe as colunas; fica a primeira linha de cada combinação. */
+  async removerDuplicados(): Promise<void> {
+    const aba = this.#aba;
+    const r = this.#intervaloUtil();
+    const ativa = this.#sel;
+    if (!this.#editavel || !aba || !r || !ativa) return;
+    let area = r.l1 === r.l2 && r.c1 === r.c2 ? regiaoAtual(aba, ativa) : r;
+    const p = this.#planilha;
+    const palpite = pareceCabecalho(aba, area, (e) => !!p?.estilos[e]?.negrito);
+    const escolha = await this.#dialogoColunas("Remover duplicados", "Linhas iguais nas colunas marcadas são apagadas; fica a primeira.", area, palpite);
+    if (!escolha) return;
+    if (escolha.cabecalho) area = { ...area, l1: area.l1 + 1 };
+    if (area.l2 <= area.l1) return;
+    if (aba.mesclagens.some((x) => x.l1 <= area.l2 && x.l2 >= area.l1 && x.c1 <= area.c2 && x.c2 >= area.c1)) {
+      void this.#escolher("Remover duplicados", "Não dá para remover duplicados de um intervalo com células mescladas. Desfaça a mesclagem e tente de novo.", ["OK"]);
+      return;
+    }
+    const { mudancas, removidas } = mudancasRemoverDuplicados(aba, area, escolha.colunas);
+    if (mudancas.length) this.#aplicar("Remover duplicados", mudancas);
+    const ficaram = area.l2 - area.l1 + 1 - removidas;
+    void this.#escolher("Remover duplicados", removidas ? `${removidas} ${removidas === 1 ? "linha duplicada removida" : "linhas duplicadas removidas"}; ${ficaram} ${ficaram === 1 ? "valor único ficou" : "valores únicos ficaram"}.` : "Nenhuma linha duplicada encontrada.", ["OK"]);
+  }
+
+  /** Dados → Texto para colunas: divide a coluna selecionada pelos separadores escolhidos. */
+  async textoParaColunas(): Promise<void> {
+    const aba = this.#aba;
+    const p = this.#planilha;
+    const r = this.#intervaloUtil();
+    const ativa = this.#sel;
+    if (!this.#editavel || !aba || !p || !r || !ativa) return;
+    if (r.c1 !== r.c2) {
+      void this.#escolher("Texto para colunas", "Selecione uma coluna só (as partes vão para as colunas da direita).", ["OK"]);
+      return;
+    }
+    const area = r.l1 === r.l2 ? { ...regiaoAtual(aba, ativa), c1: ativa.c, c2: ativa.c } : r;
+    const escolha = await this.#dialogoSeparadores();
+    if (!escolha) return;
+    const { mudancas, ocupadas } = mudancasTextoParaColunas(p, aba, area, escolha.separadores, escolha.juntar, this.#regiao);
+    if (!mudancas.length) {
+      void this.#escolher("Texto para colunas", "Nenhuma célula da seleção tem esse separador.", ["OK"]);
+      return;
+    }
+    if (ocupadas && (await this.#escolher("Texto para colunas", `Já existem dados em ${ocupadas} ${ocupadas === 1 ? "célula" : "células"} à direita. Substituir?`, ["Substituir", "Cancelar"])) !== "Substituir") return;
+    this.#aplicar("Texto para colunas", mudancas);
+  }
+
+  #dialogoSeparadores(): Promise<{ separadores: string[]; juntar: boolean } | null> {
+    return new Promise((responder) => {
+      const fundo = document.createElement("div");
+      Object.assign(fundo.style, { position: "fixed", inset: "0", zIndex: "1000", display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(0,0,0,.35)" });
+      const caixa = document.createElement("form");
+      caixa.setAttribute("role", "dialog");
+      caixa.setAttribute("aria-label", "Texto para colunas");
+      Object.assign(caixa.style, { display: "flex", flexDirection: "column", gap: "8px", width: "320px", maxWidth: "92%", padding: "16px", borderRadius: "10px", background: v("faixaBg"), color: v("botaoTexto"), border: `1px solid ${v("borda")}`, font: "13px system-ui, sans-serif" });
+      const titulo = document.createElement("strong");
+      titulo.textContent = "Texto para colunas";
+      const opcao = (t: string, marcada: boolean): { l: HTMLLabelElement; el: HTMLInputElement } => {
+        const el = document.createElement("input");
+        el.type = "checkbox";
+        el.checked = marcada;
+        const l = document.createElement("label");
+        l.append(el, " " + t);
+        Object.assign(l.style, { display: "flex", gap: "6px", alignItems: "center" });
+        return { l, el };
+      };
+      const fixos: Array<[string, string, boolean]> = [["Tabulação", "\t", true], ["Ponto e vírgula", ";", true], ["Vírgula", ",", false], ["Espaço", " ", false]];
+      const marcas = fixos.map(([t, sep, m]) => ({ sep, ...opcao(t, m) }));
+      const outro = opcao("Outro:", false);
+      const outroTexto = document.createElement("input");
+      outroTexto.maxLength = 1;
+      outroTexto.setAttribute("aria-label", "Outro separador");
+      Object.assign(outroTexto.style, { width: "3em", padding: "2px 6px", borderRadius: "6px", border: `1px solid ${v("borda")}`, background: "transparent", color: "inherit", font: "inherit" });
+      outroTexto.addEventListener("input", () => (outro.el.checked = outroTexto.value !== ""));
+      outro.l.append(outroTexto);
+      const juntar = opcao("Separadores seguidos contam como um", false);
+      const botoes = document.createElement("div");
+      Object.assign(botoes.style, { display: "flex", justifyContent: "flex-end", gap: "8px" });
+      const botao = (t: string, tipo: "submit" | "button"): HTMLButtonElement => {
+        const b = document.createElement("button");
+        b.type = tipo;
+        b.textContent = t;
+        Object.assign(b.style, { padding: "5px 14px", borderRadius: "6px", border: `1px solid ${v("borda")}`, background: "transparent", color: "inherit", font: "inherit", cursor: "pointer" });
+        return b;
+      };
+      const cancelar = botao("Cancelar", "button");
+      botoes.append(cancelar, botao("OK", "submit"));
+      caixa.append(titulo, ...marcas.map((x) => x.l), outro.l, juntar.l, botoes);
+      fundo.append(caixa);
+      const fechar = (x: { separadores: string[]; juntar: boolean } | null): void => {
+        fundo.remove();
+        this.#rolagem.focus({ preventScroll: true });
+        responder(x);
+      };
+      caixa.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const separadores = marcas.filter((x) => x.el.checked).map((x) => x.sep);
+        if (outro.el.checked && outroTexto.value) separadores.push(outroTexto.value);
+        if (separadores.length) fechar({ separadores, juntar: juntar.el.checked });
+      });
+      cancelar.addEventListener("click", () => fechar(null));
+      fundo.addEventListener("keydown", (e) => {
+        e.stopPropagation();
+        if (e.key === "Escape") fechar(null);
+      });
+      this.#raiz.append(fundo);
+      marcas[0]!.el.focus();
+    });
+  }
+
+  /** Caixa com "tem cabeçalho" e uma caixinha por coluna do intervalo (todas marcadas). */
+  #dialogoColunas(tituloTexto: string, explicacao: string, area: Intervalo, cabecalho: boolean): Promise<{ cabecalho: boolean; colunas: number[] } | null> {
+    const aba = this.#aba!;
+    return new Promise((responder) => {
+      const fundo = document.createElement("div");
+      Object.assign(fundo.style, { position: "fixed", inset: "0", zIndex: "1000", display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(0,0,0,.35)" });
+      const caixa = document.createElement("form");
+      caixa.setAttribute("role", "dialog");
+      caixa.setAttribute("aria-label", tituloTexto);
+      Object.assign(caixa.style, { display: "flex", flexDirection: "column", gap: "10px", width: "360px", maxWidth: "92%", padding: "16px", borderRadius: "10px", background: v("faixaBg"), color: v("botaoTexto"), border: `1px solid ${v("borda")}`, font: "13px system-ui, sans-serif" });
+      const titulo = document.createElement("strong");
+      titulo.textContent = tituloTexto;
+      const texto = document.createElement("div");
+      texto.textContent = explicacao;
+      const rotulo = (input: HTMLInputElement, t: string): HTMLLabelElement => {
+        const l = document.createElement("label");
+        l.append(input, " " + t);
+        Object.assign(l.style, { display: "flex", gap: "6px", alignItems: "center" });
+        return l;
+      };
+      const cab = document.createElement("input");
+      cab.type = "checkbox";
+      cab.checked = cabecalho;
+      const lista = document.createElement("div");
+      Object.assign(lista.style, { display: "flex", flexDirection: "column", gap: "4px", maxHeight: "240px", overflow: "auto", padding: "6px", border: `1px solid ${v("borda")}`, borderRadius: "6px" });
+      const caixas: Array<{ c: number; el: HTMLInputElement }> = [];
+      const montar = (): void => {
+        const marcadas = new Map(caixas.map((x) => [x.c, x.el.checked]));
+        caixas.length = 0;
+        lista.replaceChildren();
+        for (let c = area.c1; c <= area.c2; c++) {
+          const el = document.createElement("input");
+          el.type = "checkbox";
+          el.checked = marcadas.get(c) ?? true;
+          const t = cab.checked ? aba.celulas.get(chave(area.l1, c))?.texto : "";
+          lista.append(rotulo(el, t ? `${t} (coluna ${indiceParaColuna(c)})` : `Coluna ${indiceParaColuna(c)}`));
+          caixas.push({ c, el });
+        }
+      };
+      montar();
+      cab.addEventListener("change", montar);
+      const botoes = document.createElement("div");
+      Object.assign(botoes.style, { display: "flex", justifyContent: "flex-end", gap: "8px" });
+      const botao = (t: string, tipo: "submit" | "button"): HTMLButtonElement => {
+        const b = document.createElement("button");
+        b.type = tipo;
+        b.textContent = t;
+        Object.assign(b.style, { padding: "5px 14px", borderRadius: "6px", border: `1px solid ${v("borda")}`, background: "transparent", color: "inherit", font: "inherit", cursor: "pointer" });
+        return b;
+      };
+      const cancelar = botao("Cancelar", "button");
+      botoes.append(cancelar, botao("OK", "submit"));
+      caixa.append(titulo, texto, rotulo(cab, "Meus dados têm cabeçalho"), lista, botoes);
+      fundo.append(caixa);
+      const fechar = (x: { cabecalho: boolean; colunas: number[] } | null): void => {
+        fundo.remove();
+        this.#rolagem.focus({ preventScroll: true });
+        responder(x);
+      };
+      caixa.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const colunas = caixas.filter((x) => x.el.checked).map((x) => x.c);
+        if (colunas.length) fechar({ cabecalho: cab.checked, colunas });
+      });
+      cancelar.addEventListener("click", () => fechar(null));
+      fundo.addEventListener("keydown", (e) => {
+        e.stopPropagation();
+        if (e.key === "Escape") fechar(null);
+      });
+      this.#raiz.append(fundo);
+      cab.focus();
+    });
+  }
+
   #dialogoOrdem(area: Intervalo, cabecalho: boolean, colAtiva: number): Promise<{ cabecalho: boolean; niveis: NivelOrdem[] } | null> {
     const aba = this.#aba!;
     return new Promise((responder) => {
@@ -2630,6 +2813,8 @@ export class VisualizadorPlanilha {
       },
       ordenar: (cresc) => this.#ordenar(cresc),
       ordenarPersonalizado: () => void this.classificarPersonalizado(),
+      removerDuplicados: () => void this.removerDuplicados(),
+      textoParaColunas: () => void this.textoParaColunas(),
       grafico: (tipo) => void this.inserirGrafico(tipo),
       filtro: () => this.alternarFiltro(),
       validacao: () => void this.editarValidacao(),

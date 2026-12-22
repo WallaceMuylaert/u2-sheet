@@ -279,24 +279,115 @@ export function mudancasOrdenarPor(aba: Aba, i: Intervalo, niveis: NivelOrdem[])
     }
     return a.de - b.de;
   });
+  return mudancasReordenar(aba, i, ordenadas.map((o) => o.de));
+}
+
+/**
+ * Põe nas linhas do intervalo, de cima para baixo, as linhas `origens` (números de linha da planilha), com nota e link.
+ * Se vierem menos origens que linhas, o que sobra embaixo fica vazio.
+ */
+function mudancasReordenar(aba: Aba, i: Intervalo, origens: number[]): Mudanca[] {
   const m: Mudanca[] = [];
-  ordenadas.forEach((o, n) => {
+  for (let n = 0; n <= i.l2 - i.l1; n++) {
     const l = i.l1 + n;
-    o.cels.forEach((cel, j) => {
-      const c = i.c1 + j;
+    const de = origens[n];
+    for (let c = i.c1; c <= i.c2; c++) {
       const aqui = chave(l, c);
-      const de = chave(o.de, c);
+      const k = de === undefined ? undefined : chave(de, c);
+      const cel = k === undefined ? undefined : aba.celulas.get(k);
       const antes: Anexos = { nota: aba.comentarios?.get(aqui), link: aba.links?.get(aqui) };
-      const depois: Anexos = { nota: aba.comentarios?.get(de), link: aba.links?.get(de) };
+      const depois: Anexos = k === undefined ? {} : { nota: aba.comentarios?.get(k), link: aba.links?.get(k) };
       const anexoMudou = antes.nota !== depois.nota || antes.link !== depois.link;
       if (aba.celulas.get(aqui) !== cel || anexoMudou) {
         const mu = mudanca(aba, l, c, cel);
         if (anexoMudou) mu.anexos = { antes, depois };
         m.push(mu);
       }
-    });
-  });
+    }
+  }
   return m;
+}
+
+/** Valor de uma célula para comparar duplicados: texto sem diferença de maiúsculas (como o Excel). */
+function chaveDuplicado(cel: Celula | undefined): string {
+  const v = cel?.valor;
+  if (v === null || v === undefined || v === "") return "v";
+  if (typeof v === "string") return "s" + v.toLocaleLowerCase("pt-BR");
+  return typeof v + String(v);
+}
+
+/**
+ * "Remover duplicados": mantém a primeira linha de cada combinação de valores nas `colunas` e sobe as outras,
+ * só dentro do intervalo (as células fora dele não se mexem). Devolve as mudanças e quantas linhas saíram.
+ */
+export function mudancasRemoverDuplicados(aba: Aba, i: Intervalo, colunas: number[]): { mudancas: Mudanca[]; removidas: number } {
+  if (!colunas.length || aba.mesclagens.some((m) => m.l1 <= i.l2 && m.l2 >= i.l1 && m.c1 <= i.c2 && m.c2 >= i.c1)) return { mudancas: [], removidas: 0 };
+  const vistas = new Set<string>();
+  const ficam: number[] = [];
+  for (let l = i.l1; l <= i.l2; l++) {
+    const k = JSON.stringify(colunas.map((c) => chaveDuplicado(aba.celulas.get(chave(l, c)))));
+    if (vistas.has(k)) continue;
+    vistas.add(k);
+    ficam.push(l);
+  }
+  const removidas = i.l2 - i.l1 + 1 - ficam.length;
+  return { mudancas: removidas ? mudancasReordenar(aba, i, ficam) : [], removidas };
+}
+
+/** Divide uma linha de texto pelos separadores; aspas duplas protegem o separador ("a;b" fica junto). */
+export function dividirTexto(texto: string, separadores: string[], juntarSeguidos: boolean): string[] {
+  const partes: string[] = [];
+  let atual = "";
+  let aspas = false;
+  let ultimoFoiSep = false;
+  for (let k = 0; k < texto.length; k++) {
+    const ch = texto[k]!;
+    if (ch === '"') {
+      if (aspas && texto[k + 1] === '"') {
+        atual += '"';
+        k++;
+      } else aspas = !aspas;
+      ultimoFoiSep = false;
+      continue;
+    }
+    if (!aspas && separadores.includes(ch)) {
+      if (!(juntarSeguidos && ultimoFoiSep)) partes.push(atual);
+      atual = "";
+      ultimoFoiSep = true;
+      continue;
+    }
+    atual += ch;
+    ultimoFoiSep = false;
+  }
+  partes.push(atual);
+  return partes;
+}
+
+/**
+ * "Texto para colunas": o texto de cada célula da 1ª coluna do intervalo é dividido e as partes vão para ela e as da direita,
+ * interpretadas como se digitadas (número, data, %). `ocupadas` conta as células da direita que já tinham algo e serão sobrescritas.
+ */
+export function mudancasTextoParaColunas(planilha: Planilha, aba: Aba, i: Intervalo, separadores: string[], juntarSeguidos: boolean, regiao: Regiao = PT_BR): { mudancas: Mudanca[]; ocupadas: number; colunas: number } {
+  const m: Mudanca[] = [];
+  let ocupadas = 0;
+  let colunas = 1;
+  if (!separadores.length) return { mudancas: m, ocupadas, colunas };
+  for (let l = i.l1; l <= i.l2; l++) {
+    const cel = aba.celulas.get(chave(l, i.c1));
+    if (!cel || cel.formula !== undefined || typeof cel.valor !== "string") continue;
+    const partes = dividirTexto(cel.valor, separadores, juntarSeguidos);
+    if (partes.length < 2) continue;
+    colunas = Math.max(colunas, partes.length);
+    partes.forEach((t, j) => {
+      const c = i.c1 + j;
+      if (j > 0) {
+        const ali = aba.celulas.get(chave(l, c));
+        if (ali && (ali.valor !== null || ali.formula !== undefined)) ocupadas++;
+      }
+      m.push(mudancaTexto(planilha, aba, l, c, t.trim() === "" ? "" : t, regiao));
+    });
+  }
+  return { mudancas: m, ocupadas, colunas };
 }
 
 /** Ctrl+D / Ctrl+R: repete a primeira linha (ou coluna) da seleção nas demais. */

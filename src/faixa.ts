@@ -44,6 +44,10 @@ export interface AcoesEdicao {
   limpar(modo: "tudo" | "conteudo" | "formatos"): void;
   ordenar(crescente: boolean): void;
   ordenarPersonalizado(): void;
+  /** Dados → Remover duplicados: escolhe as colunas e apaga as linhas repetidas da seleção. */
+  removerDuplicados(): void;
+  /** Dados → Texto para colunas: divide a coluna selecionada por um separador. */
+  textoParaColunas(): void;
   preencher(sentido: "baixo" | "direita"): void;
   autoSoma(): void;
   filtro(): void;
@@ -146,6 +150,8 @@ export interface Faixa {
 /** Ícones (traços de 24x24, estilo contorno). */
 const ICONES: Record<string, string> = {
   funil: "M4 5h16l-6 7v6l-4 2v-8z",
+  duplicados: "M4 5h10v4H4z M4 11h10v4H4z M16 12l4 4 M20 12l-4 4 M4 17h10",
+  colunasTexto: "M4 5h16v14H4z M12 5v14 M7 9l-2 3 2 3 M17 9l2 3-2 3",
   link: "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1",
   nota: "M4 4h16v12H9l-5 4z M8 9h8 M8 12h5",
   orientacaoTexto: "M5 19l7-7 M12 12l2-5 5 5-5 2z M4 20h6",
@@ -565,6 +571,7 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
       ),
       grupo(grandes("Filtro", "Liga ou desliga o filtro na tabela selecionada (Ctrl+Shift+L)", "funil", () => ed.filtro()), grandes("Localizar", "Localizar e substituir (Ctrl+F / Ctrl+H)", "lupa", () => ed.localizar(true))),
       grupo(grandes("Classificar A→Z", "Ordena as linhas da seleção pela coluna da célula ativa, do menor para o maior", "az", () => ed.ordenar(true)), grandes("Classificar Z→A", "Ordena as linhas da seleção pela coluna da célula ativa, do maior para o menor", "za", () => ed.ordenar(false)), grandes("Personalizada", "Classifica por mais de uma coluna (ex.: setor e depois nome)", "az", () => ed.ordenarPersonalizado())),
+      grupo(grandes("Remover duplicados", "Apaga as linhas repetidas da seleção, mantendo a primeira", "duplicados", () => ed.removerDuplicados()), grandes("Texto para colunas", "Divide o texto de uma coluna em várias, por um separador (vírgula, ponto e vírgula…)", "colunasTexto", () => ed.textoParaColunas())),
       grupo(grandes("Para baixo", "Repete a primeira linha da seleção nas outras (Ctrl+D)", "preencherBaixo", () => ed.preencher("baixo")), grandes("À direita", "Repete a primeira coluna da seleção nas outras (Ctrl+R)", "direita", () => ed.preencher("direita"))),
     ];
     inserir = [

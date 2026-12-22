@@ -34,6 +34,7 @@ Segue [Versionamento Semântico](https://semver.org/lang/pt-BR/). Enquanto a ver
 - **Filtro por condição** ("maior que", "contém", 10 primeiros, acima da média, por mês…) vindo do arquivo é lido, reaplicado e gravado. Criar uma condição pela tela ainda não.
 - **Validação que olha outra aba** (o formato novo do Excel) é lida.
 - **Alternar entre ver e editar** sem recriar a planilha: `definirEditavel(sim)` e `definirFaixa(sim)` mantêm a seleção, a rolagem e o Ctrl+Z; `editavel` diz como está; `rotuloSalvar` troca o texto do botão de salvar.
+- **Remover duplicados** e **Texto para colunas** na guia Dados.
 - **Ctrl+Z também para** largura de coluna, altura de linha, ajuste ao conteúdo e congelar painéis.
 - **Celular:** toque, rolar, segurar e arrastar para selecionar, pinça para o zoom.
 - **Leitor de tela:** anúncio da célula ativa.

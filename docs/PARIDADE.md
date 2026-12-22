@@ -104,8 +104,8 @@ Legenda do U2: ✅ feito · 🟡 parcial · ❌ falta. Caixinha: `[x]` quando o 
 | Tabelas (estilos, totais, filtro) | sim | ✅ | gravadas como tabela de verdade | [x] |
 | Validação de dados (lista, número, data, fórmula) | sim | ✅ | | [x] |
 | Tabela dinâmica | sim | ❌ | | [ ] |
-| Remover duplicados | não citado | ❌ | | [ ] |
-| Texto para colunas | não citado | ❌ | | [ ] |
+| Remover duplicados | não citado | ✅ | Dados → Remover duplicados: escolhe as colunas, com ou sem cabeçalho; maiúsculas não contam; só mexe dentro da seleção; nota e link vão junto | [x] |
+| Texto para colunas | não citado | ✅ | Dados → Texto para colunas: tabulação, `;`, `,`, espaço ou outro; aspas protegem o separador; as partes viram número/data; avisa antes de sobrescrever | [x] |
 | Agrupar linhas e colunas (estrutura de tópicos) | sim (tópicos e subtotais) | ✅ | guia Dados → Agrupar/Desagrupar/Nível; quadradinho + e − no resumo; até 7 níveis; lido e gravado no `.xlsx`; o resumo fica sempre depois do grupo; `.xls`, `.xlsb` e `.ods` ainda não leem os níveis | [x] |
 
 ## Objetos
