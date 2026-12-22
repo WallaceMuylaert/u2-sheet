@@ -16,7 +16,7 @@ Legenda do U2: ✅ feito · 🟡 parcial · ❌ falta. Caixinha: `[x]` quando o 
 - **MCP, CLI e canal de controle** para agentes de IA rodarem qualquer comando da faixa.
 - **Idioma da interface** (espanhol) com nomes de função, vírgula decimal e `;` como separador.
 - **Teclas de acesso da faixa** (Alt ou F10, como `H A C`) e atalhos de colar especial.
-- **Sparklines, formas, caixas de texto** (o U2 mantém no arquivo, mas não mostra) e **tabela dinâmica** (o U2 ainda não tem).
+- **Formas e caixas de texto** (o U2 mantém no arquivo, mas não mostra), **criar sparklines** e **tabela dinâmica** (o U2 ainda não tem).
 
 ## Como usar
 
@@ -118,7 +118,7 @@ Legenda do U2: ✅ feito · 🟡 parcial · ❌ falta. Caixinha: `[x]` quando o 
 | Combinação, radar, bolhas, cascata | não citado (cita 17 tipos, sem a lista) | ❌ | | [ ] |
 | Imagens (inserir, mover, redimensionar) | sim (e imagem dentro da célula) | ✅ | | [x] |
 | Formas e caixas de texto | sim | 🟡 | mantidas no arquivo; não aparecem na tela | [ ] |
-| Sparklines | sim | 🟡 | mantidos no arquivo; não aparecem na tela | [ ] |
+| Sparklines | sim | 🟡 | aparecem na tela (linha, colunas, ganhos/perdas, cor de negativos, marcadores) e são mantidos no arquivo; não se cria nem edita pela tela, nem saem na impressão | [ ] |
 | Notas (comentários simples) | sim (comentários) | ✅ | | [x] |
 | Comentários em conversa (threads) | não citado | ❌ | | [ ] |
 | Links externos e internos | sim | ✅ | `javascript:`, `file:`, `data:` bloqueados | [x] |

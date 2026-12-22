@@ -12,6 +12,7 @@ import { dividirCabecalho, juntarCabecalho, type PartesDoTexto } from "./cabecal
 import { acharNome, comandoDefinirNome, comandoExcluirNome, comandoRenomearNome, erroDeRenomear, destinoDoNome, erroDoNomeDefinido, refDoIntervalo } from "./nomes";
 import { abasVisiveis, comandoOcultarAba, abaVazia, comandoDuplicarAba, comandoExcluirAba, comandoMoverAba, comandoNovaAba, comandoRenomearAba, erroDoNome, nomeLivre } from "./abas";
 import { areaDaAlca, mudancasAutoPreencher, type Sentido } from "./autopreencher";
+import { desenharSparkline, lerSparklines, valoresSparkline, type GrupoSparkline } from "./sparklines";
 import { aplicarFiltro, mostrarTudo, valoresDaColuna, valoresMarcados, xmlCondicao, type OperadorFiltro } from "./filtro";
 import { localizar, mudancasSubstituir, type OpcoesBusca, type Posicionada } from "./localizar";
 import { formatoDeGravacao } from "./arquivo";
@@ -4231,6 +4232,20 @@ export class VisualizadorPlanilha {
     });
   }
 
+  /** Minigráficos da aba por célula; refeito só quando o XML guardado muda (o objeto nunca é alterado no lugar). */
+  readonly #cacheSparklines = new WeakMap<string[], Map<string, { g: GrupoSparkline; s: GrupoSparkline["itens"][number] }>>();
+  #sparklinesDa(aba: Aba): Map<string, { g: GrupoSparkline; s: GrupoSparkline["itens"][number] }> | null {
+    const xmls = aba.preservado?.sparklines;
+    if (!xmls?.length) return null;
+    let m = this.#cacheSparklines.get(xmls);
+    if (!m) {
+      m = new Map();
+      for (const g of lerSparklines(xmls, this.#planilha?.tema ?? [])) for (const s of g.itens) m.set(chave(s.l, s.c), { g, s });
+      this.#cacheSparklines.set(xmls, m);
+    }
+    return m;
+  }
+
   #desenharRegiao(
     ctx: CanvasRenderingContext2D, aba: Aba, estilos: Estilo[], l1: number, l2: number, c1: number, c2: number,
     fx: (c: number) => number, fy: (l: number) => number, larguraVisivel: number, alturaVisivel: number,
@@ -4303,9 +4318,12 @@ export class VisualizadorPlanilha {
     // linha ou coluna oculta tem tamanho zero: barra, ícone e triângulo não podem vazar para a vizinha
     const aparece = (r: { w: number; h: number }): boolean => r.w > 0 && r.h > 0;
 
-    // 3) barras de dados, ícones e texto
+    // 3) minigráficos, barras de dados, ícones e texto
+    const minis = this.#sparklinesDa(aba);
     for (const { l, c } of lista) {
       if (cobertas.has(chave(l, c))) continue;
+      const mini = minis?.get(chave(l, c));
+      if (mini && this.#planilha && aparece(retangulo(l, c))) desenharSparkline(ctx, mini.g, valoresSparkline(this.#planilha, aba, mini.s), retangulo(l, c));
       const ef = efeito(l, c);
       if (ef?.barra && aparece(retangulo(l, c))) {
         const r = retangulo(l, c);
