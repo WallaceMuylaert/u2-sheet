@@ -89,3 +89,27 @@ describe("impressão", () => {
     expect(html).toContain(`left:${x}px;top:${y}px;width:100px;height:50px`);
   });
 });
+
+describe("quebras de página manuais", async () => {
+  const { lerCsv } = await import("../src/csv");
+  it("linha começa página nova; coluna divide em outra tabela", () => {
+    const p = lerCsv("a;b;c\n1;2;3\n4;5;6\n7;8;9");
+    const aba = p.abas[0]!;
+    aba.preservado = { quebrasLinhas: [2], quebrasColunas: [2] };
+    const html = htmlDeImpressao(aba, p.estilos, {});
+    const tabelas = html.split("<table").slice(1);
+    expect(tabelas).toHaveLength(2);
+    expect(tabelas[1]).toContain("break-before:page");
+    expect(tabelas[1]).toContain(">9<");
+    expect(tabelas[0]).not.toContain(">9<");
+    // a 3ª linha (índice 2) começa página nova nas duas tabelas
+    for (const t of tabelas) expect(t.match(/<tr style="[^"]*break-before:page/g)).toHaveLength(1);
+  });
+
+  it("quebra na primeira linha da área não gera página em branco", () => {
+    const p = lerCsv("a\n1");
+    const aba = p.abas[0]!;
+    aba.preservado = { quebrasLinhas: [0] };
+    expect(htmlDeImpressao(aba, p.estilos, {})).not.toContain("break-before");
+  });
+});

@@ -35,6 +35,7 @@ Segue [Versionamento Semântico](https://semver.org/lang/pt-BR/). Enquanto a ver
 - **Validação que olha outra aba** (o formato novo do Excel) é lida.
 - **Alternar entre ver e editar** sem recriar a planilha: `definirEditavel(sim)` e `definirFaixa(sim)` mantêm a seleção, a rolagem e o Ctrl+Z; `editavel` diz como está; `rotuloSalvar` troca o texto do botão de salvar.
 - **Minigráficos (sparklines)** do arquivo aparecem nas células: linha, colunas e ganhos/perdas.
+- **Impressão respeita as quebras de página** do arquivo (de linha e de coluna).
 - **Remover duplicados** e **Texto para colunas** na guia Dados.
 - **Ctrl+Z também para** largura de coluna, altura de linha, ajuste ao conteúdo e congelar painéis.
 - **Celular:** toque, rolar, segurar e arrastar para selecionar, pinça para o zoom.

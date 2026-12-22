@@ -95,10 +95,19 @@ thead{display:table-header-group}
     for (let l = mg.l1; l <= mg.l2; l++) for (let c = mg.c1; c <= mg.c2; c++) if (l !== mg.l1 || c !== mg.c1) cobertas.add(chave(l, c));
   }
 
-  const linha = (l: number): string => {
+  // quebras de página manuais (Layout → Quebras no Excel): linha nova começa página; coluna nova divide a tabela
+  const quebrasL = new Set((aba.preservado?.quebrasLinhas ?? []).filter((l) => l > r.l1 && l <= r.l2));
+  const blocos: number[][] = [[]];
+  const quebrasC = new Set(aba.preservado?.quebrasColunas ?? []);
+  for (const c of colunas) {
+    if (quebrasC.has(c) && blocos.at(-1)!.length) blocos.push([]);
+    blocos.at(-1)!.push(c);
+  }
+
+  const linha = (l: number, cols: number[] = colunas, quebra = false): string => {
     const alt = aba.alturasLinhas.get(l) ?? aba.alturaPadrao;
-    let h = `<tr style="height:${alt}px">`;
-    for (const c of colunas) {
+    let h = `<tr style="height:${alt}px${quebra ? ";break-before:page;page-break-before:always" : ""}">`;
+    for (const c of cols) {
       const k = chave(l, c);
       if (cobertas.has(k)) continue;
       const cel = aba.celulas.get(k);
@@ -146,19 +155,29 @@ thead{display:table-header-group}
   };
 
   const rep = cfg.repetirLinhas;
-  let thead = "";
-  let corpo = "";
-  for (let l = r.l1; l <= r.l2; l++) {
-    if (aba.ocultaLinhas.has(l)) continue;
-    if (rep && l >= rep.l1 && l <= rep.l2) thead += linha(l);
-    else corpo += linha(l);
-  }
-  // linhas repetidas fora da área também entram no cabeçalho
-  if (rep && (rep.l2 < r.l1 || rep.l1 > r.l2)) {
-    thead = "";
-    for (let l = rep.l1; l <= rep.l2; l++) if (!aba.ocultaLinhas.has(l)) thead += linha(l);
-  }
-  const cols = colunas.map((c) => `<col style="width:${largura(c)}px">`).join("");
+  const montar = (cols: number[]): { thead: string; corpo: string } => {
+    let thead = "";
+    let corpo = "";
+    let quebraPendente = false;
+    for (let l = r.l1; l <= r.l2; l++) {
+      if (quebrasL.has(l)) quebraPendente = true;
+      if (aba.ocultaLinhas.has(l)) continue;
+      if (rep && l >= rep.l1 && l <= rep.l2) thead += linha(l, cols);
+      else {
+        corpo += linha(l, cols, quebraPendente && corpo !== "");
+        quebraPendente = false;
+      }
+    }
+    // linhas repetidas fora da área também entram no cabeçalho
+    if (rep && (rep.l2 < r.l1 || rep.l1 > r.l2)) {
+      thead = "";
+      for (let l = rep.l1; l <= rep.l2; l++) if (!aba.ocultaLinhas.has(l)) thead += linha(l, cols);
+    }
+    return { thead, corpo };
+  };
+  const { thead, corpo } = montar(blocos[0]!);
+  const largBloco = (cols: number[]): number => cols.reduce((s, c) => s + largura(c), 0);
+  const cols = blocos[0]!.map((c) => `<col style="width:${largura(c)}px">`).join("");
   const zoom = escala < 1 ? ` style="zoom:${escala.toFixed(4)}"` : "";
 
   // gráficos e imagens: posição na área = posição na planilha menos a do canto da área
@@ -176,11 +195,17 @@ thead{display:table-header-group}
       const pos = posicaoAbsoluta(aba, o);
       const x = pos.x - canto.x;
       const y = pos.y - canto.y + altCab;
-      if (x + o.largura <= 0 || y + o.altura <= 0 || x >= total || y >= altArea + altCab) continue;
+      if (x + o.largura <= 0 || y + o.altura <= 0 || x >= largBloco(blocos[0]!) || y >= altArea + altCab) continue;
       flutuantes += `<img alt="" src="${esc(o.src)}" style="position:absolute;left:${Math.round(x)}px;top:${Math.round(y)}px;width:${Math.round(o.largura)}px;height:${Math.round(o.altura)}px">`;
     }
   }
   const tabela = `<table><colgroup>${cols}</colgroup>${thead ? `<thead>${thead}</thead>` : ""}<tbody>${corpo}</tbody></table>`;
-  const envolta = flutuantes ? `<div style="position:relative;width:${total}px;overflow:hidden">${tabela}${flutuantes}</div>` : tabela;
-  return `${cabeca}<div${zoom}>${envolta}</div></body></html>`;
+  const envolta = flutuantes ? `<div style="position:relative;width:${largBloco(blocos[0]!)}px;overflow:hidden">${tabela}${flutuantes}</div>` : tabela;
+  // as outras faixas de colunas (depois de uma quebra de coluna) saem em páginas seguintes; gráficos e imagens só na primeira
+  let resto = "";
+  for (const b of blocos.slice(1)) {
+    const m2 = montar(b);
+    resto += `<table style="break-before:page;page-break-before:always"><colgroup>${b.map((c) => `<col style="width:${largura(c)}px">`).join("")}</colgroup>${m2.thead ? `<thead>${m2.thead}</thead>` : ""}<tbody>${m2.corpo}</tbody></table>`;
+  }
+  return `${cabeca}<div${zoom}>${envolta}${resto}</div></body></html>`;
 }
