@@ -14,7 +14,8 @@
     "prepublishOnly": "npm run typecheck && npm test && npm run build"
   },
   "dependencies": {
-    "fflate": "^0.8.2"
+    "fflate": "^0.8.2",
+    "u2-sheet": "^0.2.0"
   },
   "devDependencies": {
     "playwright-core": "^1.66.0",
