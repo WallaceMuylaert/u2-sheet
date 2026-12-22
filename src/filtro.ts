@@ -86,6 +86,40 @@ function umaCondicao(operador: string, val: string): (cel: Celula | undefined) =
   };
 }
 
+/** Condições que a tela oferece no filtro de uma coluna. */
+export type OperadorFiltro = "igual" | "diferente" | "maior" | "maiorIgual" | "menor" | "menorIgual" | "comeca" | "termina" | "contem" | "naoContem" | "acimaMedia" | "abaixoMedia";
+
+/**
+ * Monta o XML da condição como o Excel grava (`customFilters` ou `dynamicFilter`). `valor` vem como a pessoa digitou:
+ * "2,5" vira 2.5 quando a coluna é numérica. Média: calculada aqui com os números da coluna (o Excel guarda o valor).
+ */
+export function xmlCondicao(aba: Aba, f: Filtro, c: number, op: OperadorFiltro, valor: string): string | null {
+  const X = (t: string): string => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  if (op === "acimaMedia" || op === "abaixoMedia") {
+    const nums: number[] = [];
+    for (let l = f.intervalo.l1 + 1; l <= f.intervalo.l2; l++) {
+      const x = numeroDe(aba.celulas.get(chave(l, c)));
+      if (x !== null) nums.push(x);
+    }
+    if (!nums.length) return null;
+    const media = nums.reduce((a, b) => a + b, 0) / nums.length;
+    return `<dynamicFilter type="${op === "acimaMedia" ? "aboveAverage" : "belowAverage"}" val="${media}"/>`;
+  }
+  const t = valor.trim();
+  if (!t && op !== "igual" && op !== "diferente") return null;
+  const numero = /^-?\d+([.,]\d+)?$/.test(t) ? t.replace(",", ".") : null;
+  const literal = t.replace(/[~*?]/g, "~$&");
+  const [operador, val] =
+    op === "comeca" ? ["equal", `${literal}*`] :
+    op === "termina" ? ["equal", `*${literal}`] :
+    op === "contem" ? ["equal", `*${literal}*`] :
+    op === "naoContem" ? ["notEqual", `*${literal}*`] :
+    op === "igual" ? ["equal", numero ?? t] :
+    op === "diferente" ? ["notEqual", numero ?? t] :
+    [{ maior: "greaterThan", maiorIgual: "greaterThanOrEqual", menor: "lessThan", menorIgual: "lessThanOrEqual" }[op], numero ?? t];
+  return `<customFilters><customFilter${operador === "equal" ? "" : ` operator="${operador}"`} val="${X(val)}"/></customFilters>`;
+}
+
 /** Transforma a condição do arquivo num teste; null se ela não pode ser refeita aqui. */
 export function lerCondicao(xml: string): ((cel: Celula | undefined) => boolean) | null {
   const custom = primeiro(xml, "customFilters");

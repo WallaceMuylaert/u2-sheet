@@ -1,4 +1,4 @@
-import { chave, type Aba, type Celula, type Estilo, type Flutuante, type Grafico, type Imagem, type RegraCondicional, type Intervalo, type Validacao, type Tabela, type EstiloCondicional, type Comentario, type Link, type TipoGrafico, type Planilha } from "./model";
+import { chave, type Aba, type Celula, type Estilo, type Flutuante, type Grafico, type Imagem, type RegraCondicional, type Intervalo, type Validacao, type Tabela, type EstiloCondicional, type Comentario, type Link, type TipoGrafico, type Planilha, type Filtro } from "./model";
 import { ajusteDoEstiloPronto } from "./estilosPadrao";
 import { comandoAgrupar, comandoAlternarGrupo, comandoDesagrupar, comandoMostrarNivel, grupoDoResumo, nivelDe, nivelMaximo, recolhido } from "./grupos";
 import { MARGENS_PRONTAS, PAPEIS, PAPEL_PADRAO, POLEGADA_EM_CM, type Papel } from "./papel";
@@ -12,7 +12,7 @@ import { dividirCabecalho, juntarCabecalho, type PartesDoTexto } from "./cabecal
 import { acharNome, comandoDefinirNome, comandoExcluirNome, comandoRenomearNome, erroDeRenomear, destinoDoNome, erroDoNomeDefinido, refDoIntervalo } from "./nomes";
 import { abasVisiveis, comandoOcultarAba, abaVazia, comandoDuplicarAba, comandoExcluirAba, comandoMoverAba, comandoNovaAba, comandoRenomearAba, erroDoNome, nomeLivre } from "./abas";
 import { areaDaAlca, mudancasAutoPreencher, type Sentido } from "./autopreencher";
-import { aplicarFiltro, mostrarTudo, valoresDaColuna, valoresMarcados } from "./filtro";
+import { aplicarFiltro, mostrarTudo, valoresDaColuna, valoresMarcados, xmlCondicao, type OperadorFiltro } from "./filtro";
 import { localizar, mudancasSubstituir, type OpcoesBusca, type Posicionada } from "./localizar";
 import { formatoDeGravacao } from "./arquivo";
 import { lerEmSegundoPlano } from "./segundoPlano";
@@ -862,15 +862,33 @@ export class VisualizadorPlanilha {
 
   /** Mostra só as linhas cujo texto na coluna está em `marcados` (null = todas). */
   filtrarColuna(c: number, marcados: Iterable<string> | null): void {
-    const aba = this.#aba;
-    const f = aba?.filtro;
-    if (!aba || !f) return;
+    const f = this.#aba?.filtro;
+    if (!f) return;
     const colunas = new Map(f.colunas);
     if (marcados === null) colunas.delete(c);
     else colunas.set(c, new Set(marcados));
     const condicoes = new Map(f.condicoes);
     condicoes.delete(c);
-    const novo = { ...f, colunas, condicoes: condicoes.size ? condicoes : undefined };
+    this.#trocarFiltro({ ...f, colunas, condicoes: condicoes.size ? condicoes : undefined });
+  }
+
+  /** Filtra a coluna por uma condição ("maior que 10", "contém ana"…). Devolve false se a condição não vale. */
+  filtrarPorCondicao(c: number, op: OperadorFiltro, valor: string): boolean {
+    const aba = this.#aba;
+    const f = aba?.filtro;
+    if (!aba || !f) return false;
+    const xml = xmlCondicao(aba, f, c, op, valor);
+    if (!xml) return false;
+    const colunas = new Map(f.colunas);
+    colunas.delete(c);
+    this.#trocarFiltro({ ...f, colunas, condicoes: new Map(f.condicoes).set(c, xml) });
+    return true;
+  }
+
+  #trocarFiltro(novo: Filtro): void {
+    const aba = this.#aba;
+    const f = aba?.filtro;
+    if (!aba || !f) return;
     const ocultas = new Set(aba.ocultaLinhas);
     const fazer = (): void => {
       aba.filtro = novo;
@@ -998,7 +1016,30 @@ export class VisualizadorPlanilha {
       if (porCondicao && caixas.every(([t, i]) => i.checked === atuais!.has(t))) return;
       this.filtrarColuna(c, marcados.length === valores.length ? null : marcados);
     });
-    caixa.append(lista, aplicar, botao("Limpar filtro desta coluna", () => this.filtrarColuna(c, null)));
+    // condição: operador + valor
+    const cond = document.createElement("div");
+    Object.assign(cond.style, { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "4px" });
+    const campo = { padding: "3px 6px", borderRadius: "6px", border: `1px solid ${v("borda")}`, background: "transparent", color: "inherit", font: "inherit", minWidth: "0" };
+    const op = document.createElement("select");
+    op.setAttribute("aria-label", "Condição");
+    Object.assign(op.style, campo);
+    const ops: Array<[OperadorFiltro, string]> = [["igual", "É igual a"], ["diferente", "É diferente de"], ["maior", "Maior que"], ["maiorIgual", "Maior ou igual a"], ["menor", "Menor que"], ["menorIgual", "Menor ou igual a"], ["comeca", "Começa com"], ["termina", "Termina com"], ["contem", "Contém"], ["naoContem", "Não contém"], ["acimaMedia", "Acima da média"], ["abaixoMedia", "Abaixo da média"]];
+    for (const [val, t] of ops) {
+      const o = new Option(t, val);
+      Object.assign(o.style, { background: v("faixaBg"), color: v("botaoTexto") });
+      op.append(o);
+    }
+    op.value = "maior";
+    const val = document.createElement("input");
+    val.setAttribute("aria-label", "Valor da condição");
+    Object.assign(val.style, campo);
+    op.addEventListener("change", () => (val.disabled = op.value === "acimaMedia" || op.value === "abaixoMedia"));
+    const porCond = botao("Filtrar por condição", () => this.filtrarPorCondicao(c, op.value as OperadorFiltro, val.value));
+    val.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") porCond.click();
+    });
+    cond.append(op, val);
+    caixa.append(lista, aplicar, cond, porCond, botao("Limpar filtro desta coluna", () => this.filtrarColuna(c, null)));
     this.#raiz.append(caixa);
     this.#posicionarFlutuante(caixa, x, y);
     this.#fecharAoClicarFora(caixa);

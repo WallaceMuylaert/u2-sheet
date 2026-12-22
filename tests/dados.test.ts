@@ -66,3 +66,38 @@ describe("texto para colunas", () => {
     expect(valor(a, 2, 1)).toBe(3);
   });
 });
+
+describe("filtro por condição criado pela tela", async () => {
+  const { xmlCondicao, aplicarFiltro, lerCondicao } = await import("../src/filtro");
+  const montar = () => {
+    const a = lerCsv("Nome;Valor\nAna;10\nBia;2,5\nCaio;30\nana maria;4").abas[0]!;
+    const f = { intervalo: { l1: 0, c1: 0, l2: 4, c2: 1 }, colunas: new Map<number, Set<string>>() };
+    return { a, f };
+  };
+  const visiveis = (a: ReturnType<typeof montar>["a"]) => [1, 2, 3, 4].filter((l) => !a.ocultaLinhas.has(l));
+
+  it("maior que, com vírgula decimal", () => {
+    const { a, f } = montar();
+    const xml = xmlCondicao(a, f, 1, "maior", "3,5")!;
+    expect(xml).toBe('<customFilters><customFilter operator="greaterThan" val="3.5"/></customFilters>');
+    aplicarFiltro(a, { ...f, condicoes: new Map([[1, xml]]) });
+    expect(visiveis(a)).toEqual([1, 3, 4]);
+  });
+
+  it("contém e começa com, sem diferença de maiúsculas; curinga digitado vale como texto", () => {
+    const { a, f } = montar();
+    aplicarFiltro(a, { ...f, condicoes: new Map([[0, xmlCondicao(a, f, 0, "contem", "AN")!]]) });
+    expect(visiveis(a)).toEqual([1, 4]);
+    aplicarFiltro(a, { ...f, condicoes: new Map([[0, xmlCondicao(a, f, 0, "comeca", "c")!]]) });
+    expect(visiveis(a)).toEqual([3]);
+    expect(lerCondicao(xmlCondicao(a, f, 0, "contem", "a*")!)!({ valor: "xa*y", texto: "xa*y", estilo: 0 })).toBe(true);
+    expect(lerCondicao(xmlCondicao(a, f, 0, "contem", "a*")!)!({ valor: "xaby", texto: "xaby", estilo: 0 })).toBe(false);
+  });
+
+  it("acima da média e valor vazio", () => {
+    const { a, f } = montar();
+    aplicarFiltro(a, { ...f, condicoes: new Map([[1, xmlCondicao(a, f, 1, "acimaMedia", "")!]]) });
+    expect(visiveis(a)).toEqual([3]); // média 11,625
+    expect(xmlCondicao(a, f, 1, "maior", " ")).toBeNull();
+  });
+});

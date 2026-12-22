@@ -99,7 +99,7 @@ Legenda do U2: ✅ feito · 🟡 parcial · ❌ falta. Caixinha: `[x]` quando o 
 | Recurso | ArtCraft | U2 | Nota | OK |
 | --- | --- | --- | --- | --- |
 | Filtro por valores | sim | ✅ | | [x] |
-| Filtro por condição ("maior que…") | não citado | 🟡 | lê, aplica e grava o do arquivo; não cria pela tela | [ ] |
+| Filtro por condição ("maior que…") | não citado | ✅ | pela seta do filtro: igual, diferente, maior, menor, começa, termina, contém, não contém, acima/abaixo da média; também lê e grava as do arquivo (10 primeiros, por mês…) | [x] |
 | Classificar (A–Z, Z–A, personalizada até 3 critérios) | sim | ✅ | notas e links acompanham | [x] |
 | Tabelas (estilos, totais, filtro) | sim | ✅ | gravadas como tabela de verdade | [x] |
 | Validação de dados (lista, número, data, fórmula) | sim | ✅ | | [x] |
