@@ -6,7 +6,7 @@ import { lerCondicionais, lerDxfs } from "./condicionalXlsx";
 import { lerValidacoes } from "./validacao";
 import { caminhoDasRelacoes, lerDesenhosDaAba, relacoes } from "./leitorGraficos";
 import { lerTabela } from "./tabela";
-import { lerComentarios, lerLinks } from "./notas";
+import { lerComentarios, lerConversas, lerLinks, lerPessoas } from "./notas";
 import { lerTema, resolverCor, type CorXml } from "./cores";
 import { chave, marcarDerrames, LIMITE_DE_CELULAS, type NomeDefinido, type Aba, type Borda, type Celula, type ConfigImpressao, type Estilo, type Flutuante, type Planilha, type TextoRico, type Valor } from "./model";
 import { FORMATOS_EMBUTIDOS, PT_BR, formatarValor, type Regiao } from "./numfmt";
@@ -469,7 +469,6 @@ const PARTES_NAO_GRAVADAS: Array<[RegExp, string]> = [
   [/^xl\/(slicers|timelines)\//, "segmentação de dados e linha do tempo"],
   [/^xl\/vbaProject\.bin$/, "macros"],
   [/^xl\/externalLinks\//, "vínculos com outros arquivos"],
-  [/^xl\/threadedComments\//, "conversas nos comentários (viram notas)"],
   [/^xl\/(ctrlProps|activeX|embeddings)\//, "controles e objetos incorporados"],
   [/^xl\/diagrams\//, "SmartArt"],
   [/^xl\/charts\/chartEx/, "gráficos de tipos que o U2 não conhece"],
@@ -483,7 +482,7 @@ export function lerXlsx(bytes: Uint8Array, opcoes: OpcoesLeitura = {}): Planilha
   const avisar = (o: string): void => void naoGravados.add(o);
   const zip = unzipSync(bytes, { filter: (f) => {
     for (const [re, o] of PARTES_NAO_GRAVADAS) if (re.test(f.name)) avisar(o);
-    return /^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|styles\.xml|theme\/theme1\.xml|worksheets\/[^/]+\.xml|worksheets\/_rels\/[^/]+\.rels|drawings\/[^/]+\.xml|drawings\/_rels\/[^/]+\.rels|charts\/chart[^/]*\.xml|tables\/[^/]+\.xml|comments[^/]*\.xml|comments\/[^/]+\.xml|media\/[^/]+)$/.test(f.name);
+    return /^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|styles\.xml|theme\/theme1\.xml|worksheets\/[^/]+\.xml|worksheets\/_rels\/[^/]+\.rels|drawings\/[^/]+\.xml|drawings\/_rels\/[^/]+\.rels|charts\/chart[^/]*\.xml|tables\/[^/]+\.xml|comments[^/]*\.xml|comments\/[^/]+\.xml|threadedComments\/[^/]+\.xml|persons\/[^/]+\.xml|media\/[^/]+)$/.test(f.name);
   } });
   const ler = (p: string): string | null => (zip[p] ? strFromU8(zip[p]!) : null);
   const workbook = ler("xl/workbook.xml");
@@ -593,6 +592,16 @@ function lerNotasELinks(aba: Aba, caminho: string, xml: string, ler: (p: string)
     if (!c) continue;
     const m = lerComentarios(c, (ref) => lerReferencia(ref));
     if (m.size) aba.comentarios = m;
+  }
+  // comentários em conversa (Excel 365): substituem a versão antiga das mesmas células
+  for (const r of relacoes(relsXml, caminho).values()) {
+    if (!/\/threadedComment$/.test(r.tipo)) continue;
+    const c = ler(r.alvo);
+    if (!c) continue;
+    const relWb = els(ler("xl/_rels/workbook.xml.rels") ?? "", "Relationship").find((x) => /\/person$/.test(attr(x, "Type") ?? ""));
+    const alvoPessoas = relWb ? `xl/${(attr(relWb, "Target") ?? "").replace(/^\/?xl\//, "").replace(/^\//, "")}` : "xl/persons/person.xml";
+    const conversas = lerConversas(c, lerPessoas(ler(alvoPessoas) ?? ""), (ref) => lerReferencia(ref));
+    if (conversas.size) aba.comentarios = new Map([...(aba.comentarios ?? []), ...conversas]);
   }
 }
 

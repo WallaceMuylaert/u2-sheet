@@ -388,6 +388,13 @@ export interface Tabela {
 export interface Comentario {
   autor: string;
   texto: string;
+  /** Comentário em conversa (Excel 365): tem data e respostas; sem isto é a nota clássica. */
+  conversa?: boolean | undefined;
+  /** ISO 8601. */
+  data?: string | undefined;
+  respostas?: Array<{ autor: string; texto: string; data?: string | undefined }> | undefined;
+  /** Conversa marcada como resolvida. */
+  resolvido?: boolean | undefined;
 }
 
 /** Hiperlink: endereço externo (https, mailto) ou lugar da própria planilha ("Aba!A1"). */

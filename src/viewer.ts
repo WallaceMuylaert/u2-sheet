@@ -1106,13 +1106,22 @@ export class VisualizadorPlanilha {
     b.setAttribute("role", "tooltip");
     Object.assign(b.style, { position: "fixed", zIndex: "950", maxWidth: "280px", padding: "6px 9px", borderRadius: "4px", background: nota ? "#FFFFE1" : v("faixaBg"), color: nota ? "#222" : v("botaoTexto"), border: `1px solid ${nota ? "#A0A0A0" : v("borda")}`, boxShadow: "0 3px 10px rgba(0,0,0,.2)", font: "12px system-ui, sans-serif", pointerEvents: "none", whiteSpace: "pre-wrap", overflowWrap: "anywhere" });
     if (nota) {
-      if (nota.autor) {
-        const a = document.createElement("strong");
-        a.textContent = `${nota.autor}:`;
-        a.style.display = "block";
-        b.append(a);
-      }
-      b.append(nota.texto);
+      // conversa: cada mensagem com o autor e a data; nota: autor e texto
+      const quando = (d?: string): string => (d ? ` · ${new Date(d.endsWith("Z") ? d : `${d}Z`).toLocaleDateString(this.#regiao.decimal === "," ? "pt-BR" : "en-US")}` : "");
+      const msgs = nota.conversa ? [{ autor: nota.autor, texto: nota.texto, data: nota.data }, ...(nota.respostas ?? [])] : [{ autor: nota.autor, texto: nota.texto, data: undefined }];
+      msgs.forEach((m, i) => {
+        const bloco = document.createElement("div");
+        if (i) Object.assign(bloco.style, { marginTop: "6px", paddingTop: "6px", borderTop: "1px solid #ddd" });
+        if (m.autor || m.data) {
+          const a = document.createElement("strong");
+          a.textContent = `${m.autor || "Anônimo"}${nota.conversa ? quando(m.data) : ""}:`;
+          a.style.display = "block";
+          bloco.append(a);
+        }
+        bloco.append(m.texto);
+        b.append(bloco);
+      });
+      if (nota.resolvido) b.append(Object.assign(document.createElement("div"), { textContent: "✓ Resolvido" }));
     }
     if (link) {
       const t = document.createElement("div");
@@ -1147,6 +1156,27 @@ export class VisualizadorPlanilha {
     this.#irParaEndereco(ref);
   }
 
+  /** Comentário em conversa: começa uma na célula ativa ou responde à que já existe. */
+  async comentar(): Promise<void> {
+    const aba = this.#aba;
+    const a = this.#sel;
+    if (!aba || !a || !this.#editavel) return;
+    const k = chave(a.l, a.c);
+    const atual = aba.comentarios?.get(k);
+    const autor = this.#opcoes.autor ?? "";
+    const agora = new Date().toISOString();
+    if (atual && !atual.conversa) {
+      void this.#escolher("Comentário", "Esta célula já tem uma nota. Edite a nota (Shift+F2) ou apague-a para começar uma conversa.", ["OK"]);
+      return;
+    }
+    const texto = await this.#perguntar(atual ? "Responder:" : "Comentário (começa uma conversa):", "", true);
+    if (texto === null || !texto.trim()) return;
+    const novo: Comentario = atual
+      ? { ...atual, respostas: [...(atual.respostas ?? []), { autor, texto: texto.trim(), data: agora }] }
+      : { autor, texto: texto.trim(), conversa: true, data: agora, respostas: [] };
+    this.#trocarPorCelula("comentarios", k, novo, atual ? "Responder comentário" : "Novo comentário");
+  }
+
   /** Cria, troca ou apaga (texto vazio) a nota da célula ativa. */
   async editarComentario(): Promise<void> {
     const aba = this.#aba;
@@ -1156,7 +1186,8 @@ export class VisualizadorPlanilha {
     const atual = aba.comentarios?.get(k);
     const texto = await this.#perguntar(atual ? "Nota da célula (apague o texto para excluir):" : "Nota da célula:", atual?.texto ?? "", true);
     if (texto === null || texto === (atual?.texto ?? "")) return;
-    const novo: Comentario | null = texto.trim() ? { autor: atual?.autor ?? this.#opcoes.autor ?? "", texto } : null;
+    // numa conversa, editar troca só o texto da 1ª mensagem (as respostas ficam)
+    const novo: Comentario | null = texto.trim() ? { ...(atual ?? {}), autor: atual?.autor ?? this.#opcoes.autor ?? "", texto } : null;
     this.#trocarPorCelula("comentarios", k, novo, novo ? (atual ? "Editar nota" : "Nova nota") : "Excluir nota");
   }
 
@@ -3024,6 +3055,7 @@ export class VisualizadorPlanilha {
       nomes: () => void this.gerenciarNomes(),
       tabela: (acao) => this.tabela(acao),
       comentario: () => void this.editarComentario(),
+      comentar: () => void this.comentar(),
       link: () => void this.editarLink(),
       estadoTabela: () => this.#estadoTabela(),
       limparValidacao: () => this.limparValidacao(),

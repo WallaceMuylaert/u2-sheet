@@ -14,6 +14,72 @@ const ref = (k: string): string => {
   return `${col(c)}${l + 1}`;
 };
 
+// ------------------------------------------------------------------ comentários em conversa (Excel 365)
+
+const NS_TC = "http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments";
+
+/** Pessoas (xl/persons/person.xml): id -> nome. */
+export function lerPessoas(xml: string): Map<string, string> {
+  return new Map(els(xml, "person").map((p) => [attr(p, "id") ?? "", decodificar(attr(p, "displayName") ?? "")] as const));
+}
+
+/** Lê xl/threadedComments/threadedCommentN.xml: uma conversa por célula, com as respostas em ordem. */
+export function lerConversas(xml: string, pessoas: Map<string, string>, lerRef: (r: string) => { l: number; c: number }): Map<string, Comentario> {
+  const m = new Map<string, Comentario>();
+  const porId = new Map<string, Comentario>();
+  const itens = els(xml, "threadedComment").map((e) => ({
+    ref: attr(e, "ref") ?? "",
+    id: attr(e, "id") ?? "",
+    pai: attr(e, "parentId"),
+    autor: pessoas.get(attr(e, "personId") ?? "") ?? "",
+    data: attr(e, "dT") ?? undefined,
+    feito: attr(e, "done") === "1",
+    texto: decodificar(primeiro(e.miolo ?? "", "text")?.miolo ?? ""),
+  }));
+  for (const t of itens) {
+    if (t.pai || !t.ref) continue;
+    const { l, c } = lerRef(t.ref.split(":")[0]!);
+    const x: Comentario = { autor: t.autor, texto: t.texto, conversa: true, respostas: [], ...(t.data ? { data: t.data } : {}), ...(t.feito ? { resolvido: true } : {}) };
+    m.set(chave(l, c), x);
+    porId.set(t.id, x);
+  }
+  for (const t of itens) if (t.pai) porId.get(t.pai)?.respostas!.push({ autor: t.autor, texto: t.texto, ...(t.data ? { data: t.data } : {}) });
+  return m;
+}
+
+let contadorGuid = 0;
+/** GUID no formato do Excel ({8-4-4-4-12}, maiúsculas). */
+export function novoGuid(): string {
+  const h = (n: number): string => Array.from({ length: n }, () => Math.floor(Math.random() * 16).toString(16)).join("");
+  contadorGuid++;
+  return `{${h(8)}-${h(4)}-4${h(3)}-${"89AB"[contadorGuid % 4]}${h(3)}-${h(12)}}`.toUpperCase();
+}
+
+/** Texto da versão antiga que o Excel grava junto (Excel 2016 e anteriores, e outros programas, leem esta). */
+export function textoLegado(x: Comentario): string {
+  const resp = (x.respostas ?? []).map((r) => `\nReply:\n    ${r.texto}`).join("");
+  return `[Threaded comment]\n\nYour version of Excel allows you to read this threaded comment; however, any edits to it will get removed if the file is opened in a newer version of Excel. Learn more: https://go.microsoft.com/fwlink/?linkid=870924\n\nComment:\n    ${x.texto}${resp}`;
+}
+
+/** XML das conversas de uma aba e o id (GUID) de cada uma, para a versão antiga apontar ("tc={id}"). */
+export function xmlConversas(m: Map<string, Comentario>, idPessoa: (nome: string) => string): { xml: string; ids: Map<string, string> } {
+  const ids = new Map<string, string>();
+  const itens: string[] = [];
+  const data = (d?: string): string => (d ?? new Date().toISOString()).replace(/Z$/, "").replace(/(\.\d{2})\d*$/, "$1");
+  for (const [k, x] of m) {
+    if (!x.conversa) continue;
+    const id = novoGuid();
+    ids.set(k, id);
+    itens.push(`<threadedComment ref="${ref(k)}" dT="${data(x.data)}" personId="${idPessoa(x.autor)}" id="${id}"${x.resolvido ? ' done="1"' : ""}><text>${escaparXml(x.texto)}</text></threadedComment>`);
+    for (const r of x.respostas ?? []) itens.push(`<threadedComment ref="${ref(k)}" dT="${data(r.data)}" personId="${idPessoa(r.autor)}" id="${novoGuid()}" parentId="${id}"><text>${escaparXml(r.texto)}</text></threadedComment>`);
+  }
+  return { xml: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><ThreadedComments xmlns="${NS_TC}" xmlns:x="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${itens.join("")}</ThreadedComments>`, ids };
+}
+
+export function xmlPessoas(pessoas: Map<string, string>): string {
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><personList xmlns="${NS_TC}" xmlns:x="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${[...pessoas].map(([nome, id]) => `<person displayName="${escaparXml(nome || "Autor")}" id="${id}" userId="${escaparXml(nome || "Autor")}" providerId="None"/>`).join("")}</personList>`;
+}
+
 /** Lê xl/commentsN.xml. `lerRef` converte "B3" em {l, c}. */
 export function lerComentarios(xml: string, lerRef: (r: string) => { l: number; c: number }): Map<string, Comentario> {
   const autores = els(primeiro(xml, "authors")?.miolo ?? "", "author").map((a) => decodificar(a.miolo));
@@ -34,9 +100,11 @@ export function lerComentarios(xml: string, lerRef: (r: string) => { l: number; 
   return m;
 }
 
-export function xmlComentarios(m: Map<string, Comentario>): string {
-  const autores = [...new Set([...m.values()].map((x) => x.autor))];
+export function xmlComentarios(m: Map<string, Comentario>, conversas: Map<string, string> = new Map()): string {
+  const autorDe = (k: string, x: Comentario): string => (conversas.has(k) ? `tc=${conversas.get(k)}` : x.autor);
+  const autores = [...new Set([...m].map(([k, x]) => autorDe(k, x)))];
   const itens = [...m].map(([k, x]) => {
+    if (conversas.has(k)) return `<comment ref="${ref(k)}" authorId="${autores.indexOf(autorDe(k, x))}" shapeId="0"><text><t xml:space="preserve">${escaparXml(textoLegado(x))}</t></text></comment>`;
     const nome = x.autor ? `<r><rPr><b/><sz val="9"/><rFont val="Tahoma"/></rPr><t xml:space="preserve">${escaparXml(x.autor)}:\n</t></r>` : "";
     return `<comment ref="${ref(k)}" authorId="${autores.indexOf(x.autor)}"><text>${nome}<r><rPr><sz val="9"/><rFont val="Tahoma"/></rPr><t xml:space="preserve">${escaparXml(x.texto)}</t></r></text></comment>`;
   });

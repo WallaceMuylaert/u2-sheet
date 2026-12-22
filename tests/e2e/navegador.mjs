@@ -1608,6 +1608,18 @@ console.log("Dados: texto para colunas, remover duplicados, auditoria, filtro po
   ok((await gEd()).tipo === "coluna" && (await gEd()).max === undefined, "Ctrl+Z volta o gráfico como era");
   await p.evaluate(() => window.__v.desfazer());
   await p.keyboard.press("Escape");
+  // comentário em conversa: começa e responde
+  await clicar(p, 24, 3);
+  await p.evaluate(() => { void window.__v.comentar(); });
+  await p.locator("[role=dialog] textarea").fill("Isto confere?");
+  await p.getByRole("button", { name: "OK" }).click();
+  await p.evaluate(() => { void window.__v.comentar(); });
+  await p.locator("[role=dialog] textarea").fill("Confere sim");
+  await p.getByRole("button", { name: "OK" }).click();
+  const conv = await p.evaluate(() => window.__v.planilha.abas[0].comentarios?.get("24,3"));
+  ok(conv?.conversa && conv.texto === "Isto confere?" && conv.respostas?.[0]?.texto === "Confere sim", "comentário em conversa com resposta");
+  await p.keyboard.press("Control+z");
+  ok((await p.evaluate(() => window.__v.planilha.abas[0].comentarios?.get("24,3")?.respostas?.length)) === 0, "Ctrl+Z tira a resposta");
   // proteção: com senha, digitar numa célula bloqueada é recusado; a liberada aceita
   await clicar(p, 24, 2);
   await p.evaluate(() => window.__v.formatar?.({ bloqueada: false }));

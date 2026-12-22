@@ -16,7 +16,7 @@ import { xmlColunasDoFiltro } from "./filtro";
 import { xmlExtensoes, xmlQuebras } from "./preservar";
 import { xmlValidacoes } from "./validacao";
 import { xmlTabela } from "./tabela";
-import { xmlComentarios, xmlLinks, xmlVmlDasNotas } from "./notas";
+import { novoGuid, xmlComentarios, xmlConversas, xmlLinks, xmlPessoas, xmlVmlDasNotas } from "./notas";
 import { xmlDoDesenho, xmlDoGrafico } from "./escreverGraficos";
 
 /** Grava a planilha em .xlsx. Guarda o que o leitor entende: valores, fórmulas, estilos, mesclagens, tamanhos, painéis congelados. */
@@ -203,6 +203,12 @@ export function escreverXlsx(p: Planilha): Uint8Array {
   const dxfs = new Pool();
   const midias = new Set<string>();
   let nImagens = 0;
+  // pessoas dos comentários em conversa (uma lista para o arquivo todo)
+  const pessoas = new Map<string, string>();
+  const idPessoa = (nome: string): string => {
+    if (!pessoas.has(nome)) pessoas.set(nome, novoGuid());
+    return pessoas.get(nome)!;
+  };
   const rel = (id: number, tipo: string, alvo: string): string => `<Relationship Id="rId${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${tipo}" Target="${alvo}"/>`;
   const relacoes = (xs: string[]): Uint8Array => strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${xs.join("")}</Relationships>`);
   abas.forEach((a, i) => {
@@ -228,7 +234,16 @@ export function escreverXlsx(p: Planilha): Uint8Array {
     let idVml: string | null = null;
     if (a.comentarios?.size) {
       const n = ++nNotas;
-      arquivos[`xl/comments${n}.xml`] = strToU8(xmlComentarios(a.comentarios));
+      // conversas: a parte nova (threadedComments) e, junto, a versão antiga que os outros programas leem
+      let idsConversas = new Map<string, string>();
+      if ([...a.comentarios.values()].some((x) => x.conversa)) {
+        const t = xmlConversas(a.comentarios, idPessoa);
+        idsConversas = t.ids;
+        arquivos[`xl/threadedComments/threadedComment${n}.xml`] = strToU8(t.xml);
+        extras.push(`<Override PartName="/xl/threadedComments/threadedComment${n}.xml" ContentType="application/vnd.ms-excel.threadedcomments+xml"/>`);
+        relsAba.push(`<Relationship Id="rId${proximo++}" Type="http://schemas.microsoft.com/office/2017/10/relationships/threadedComment" Target="../threadedComments/threadedComment${n}.xml"/>`);
+      }
+      arquivos[`xl/comments${n}.xml`] = strToU8(xmlComentarios(a.comentarios, idsConversas));
       arquivos[`xl/drawings/vmlDrawing${n}.vml`] = strToU8(xmlVmlDasNotas(a.comentarios, n));
       extras.push(`<Override PartName="/xl/comments${n}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml"/>`);
       midias.add('<Default Extension="vml" ContentType="application/vnd.openxmlformats-officedocument.vmlDrawing"/>');
@@ -267,8 +282,12 @@ export function escreverXlsx(p: Planilha): Uint8Array {
     arquivos["xl/theme/theme1.xml"] = strToU8(p.temaXml);
     extras.push('<Override PartName="/xl/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>');
   }
+  if (pessoas.size) {
+    arquivos["xl/persons/person.xml"] = strToU8(xmlPessoas(pessoas));
+    extras.push('<Override PartName="/xl/persons/person.xml" ContentType="application/vnd.ms-excel.person+xml"/>');
+  }
   arquivos["xl/workbook.xml"] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook ${NS} ${NS_R}>${p.protecao ?? ""}<bookViews><workbookView/></bookViews><sheets>${abas.map((a, i) => `<sheet name="${escaparXml(a.nome.slice(0, 31))}" sheetId="${i + 1}"${a.oculta ? ` state="${a.oculta}"` : ""} r:id="rId${i + 1}"/>`).join("")}</sheets>${xmlNomesDefinidos(p, abas)}</workbook>`);
-  arquivos["xl/_rels/workbook.xml.rels"] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${abas.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}<Relationship Id="rId${abas.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId${abas.length + 2}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/>${p.temaXml ? `<Relationship Id="rId${abas.length + 3}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/theme1.xml"/>` : ""}</Relationships>`);
+  arquivos["xl/_rels/workbook.xml.rels"] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${abas.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}<Relationship Id="rId${abas.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId${abas.length + 2}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/>${p.temaXml ? `<Relationship Id="rId${abas.length + 3}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/theme1.xml"/>` : ""}${pessoas.size ? `<Relationship Id="rId${abas.length + 4}" Type="http://schemas.microsoft.com/office/2017/10/relationships/person" Target="persons/person.xml"/>` : ""}</Relationships>`);
   arquivos["_rels/.rels"] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`);
   arquivos["[Content_Types].xml"] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${[...midias].join("")}<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${abas.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>${extras.join("")}</Types>`);
   return zipSync(arquivos);

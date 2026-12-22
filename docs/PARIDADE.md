@@ -120,7 +120,7 @@ Legenda do U2: ✅ feito · 🟡 parcial · ❌ falta. Caixinha: `[x]` quando o 
 | Formas e caixas de texto | sim | 🟡 | aparecem na tela (retângulo, elipse, losango, triângulo, setas, linhas, texto com cor e alinhamento) e são mantidas no arquivo; grupos e imagens dentro de formas não aparecem; não se cria, move nem edita pela tela; não saem na impressão | [ ] |
 | Sparklines | sim | 🟡 | aparecem na tela (linha, colunas, ganhos/perdas, cor de negativos, marcadores) e são mantidos no arquivo; não se cria nem edita pela tela, nem saem na impressão | [ ] |
 | Notas (comentários simples) | sim (comentários) | ✅ | | [x] |
-| Comentários em conversa (threads) | não citado | ❌ | | [ ] |
+| Comentários em conversa (threads) | não citado | ✅ | lidos e gravados no formato do Excel 365 (`threadedComments` e pessoas, com a versão antiga junto); balão mostra autor, data e respostas; Inserir → Comentário começa ou responde; resolvido é mantido | [x] |
 | Links externos e internos | sim | ✅ | `javascript:`, `file:`, `data:` bloqueados | [x] |
 
 ## Impressão

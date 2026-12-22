@@ -72,6 +72,8 @@ export interface AcoesEdicao {
   condicional(tipo: TipoRapido): void;
   tabela(acao: AcaoTabela): void;
   comentario(): void;
+  /** Comentário em conversa: começa ou responde. */
+  comentar(): void;
   link(): void;
   /** Como está a tabela da célula ativa (null = a célula não está numa tabela). */
   estadoTabela(): EstadoTabela | null;
@@ -593,7 +595,7 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
     ];
     inserir = [
       grupo(grandes("Tabela", "Transforma a seleção em tabela, com cabeçalho e filtro (Ctrl+T)", "tabela", () => ed.tabela("criar")), grandes("Imagem", "Insere uma imagem do computador na célula ativa", "imagem", () => ed.imagem())),
-      grupo(grandes("Link", "Liga a célula a um site, e-mail ou outra parte da planilha (Ctrl+K)", "link", () => ed.link()), grandes("Nota", "Escreve uma nota na célula; o triângulo vermelho mostra que ela tem nota (Shift+F2)", "nota", () => ed.comentario())),
+      grupo(grandes("Link", "Liga a célula a um site, e-mail ou outra parte da planilha (Ctrl+K)", "link", () => ed.link()), grandes("Nota", "Escreve uma nota na célula; o triângulo vermelho mostra que ela tem nota (Shift+F2)", "nota", () => ed.comentario()), grandes("Comentário", "Começa uma conversa na célula, ou responde à que já existe (como os comentários do Excel 365)", "nota", () => ed.comentar())),
       grupo(
         grandes("Colunas", "Gráfico de colunas com os dados selecionados", "gColuna", () => ed.grafico("coluna")),
         grandes("Barras", "Gráfico de barras com os dados selecionados", "gBarra", () => ed.grafico("barra")),
