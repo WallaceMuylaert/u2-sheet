@@ -75,7 +75,7 @@ Legenda do U2: ✅ feito · 🟡 parcial · ❌ falta. Caixinha: `[x]` quando o 
 | Bordas | sim (Formatar células) | ✅ | | [x] |
 | Formato do número (moeda, %, data, hora) | sim | ✅ | | [x] |
 | Formatação condicional (regras, escalas, barras, ícones) | sim (regras, escalas, barras, ícones) | ✅ | | [x] |
-| Estilos de célula ("Bom", "Ruim", "Título") | sim | 🟡 | 18 prontos em Formatar → Estilos de célula…; aplicam o formato direto, sem gravar o nome do estilo no arquivo nem criar estilos próprios | [ ] |
+| Estilos de célula ("Bom", "Ruim", "Título") | sim | 🟡 | 18 prontos em Formatar → Estilos de célula…; o nome é gravado no `.xlsx` (`cellStyles`, com o `builtinId` do Excel) e lido de volta, também os estilos próprios do arquivo; falta criar estilos próprios pela tela | [ ] |
 | Temas de cor do documento | sim | 🟡 | lê e grava o tema do arquivo; não troca | [ ] |
 | Tema claro e escuro da tela | sim | ✅ | `claro`, `escuro`, `auto` | [x] |
 

@@ -1,3 +1,4 @@
+import { nomeDoPronto } from "./estilosPadrao";
 import { strFromU8, unzipSync } from "fflate";
 import { PAPEL_PADRAO, papelDoCodigo } from "./papel";
 import { ancoraDePosicao, posicaoAbsoluta } from "./grafico";
@@ -73,6 +74,14 @@ function lerEstilos(xml: string | null, tema: string[]): Estilo[] {
 
   const xfs = els(primeiro(xml, "cellXfs")?.miolo ?? "", "xf");
   if (xfs.length === 0) return [ESTILO_PADRAO];
+  // estilos de célula com nome (cellStyles): xfId -> nome e builtinId
+  const nomesDeEstilo = new Map<number, { nome: string; id?: number }>();
+  for (const cs of els(primeiro(xml, "cellStyles")?.miolo ?? "", "cellStyle")) {
+    const xfId = Number(attr(cs, "xfId") ?? -1);
+    const bi = attr(cs, "builtinId");
+    const nome = attr(cs, "name") ?? "";
+    if (xfId > 0 && nome && bi !== "0") nomesDeEstilo.set(xfId, bi === null ? { nome } : { nome, id: Number(bi) });
+  }
   return xfs.map((xf) => {
     const fonte = fontes[Number(attr(xf, "fontId") ?? 0)];
     const id = Number(attr(xf, "numFmtId") ?? 0);
@@ -107,6 +116,11 @@ function lerEstilos(xml: string | null, tema: string[]): Estilo[] {
     if (rot === 255) est.rotacao = 255;
     else if (rot >= 1 && rot <= 90) est.rotacao = rot;
     else if (rot >= 91 && rot <= 180) est.rotacao = 90 - rot;
+    const nomeado = nomesDeEstilo.get(Number(attr(xf, "xfId") ?? 0));
+    if (nomeado) {
+      est.nomeEstilo = (nomeado.id !== undefined ? nomeDoPronto(nomeado.id) : null) ?? nomeado.nome;
+      if (nomeado.id !== undefined) est.idEstilo = nomeado.id;
+    }
     const prot = primeiro(xf.miolo, "protection");
     if (["0", "false"].includes(attr(prot, "locked") ?? "")) est.bloqueada = false;
     if (["1", "true"].includes(attr(prot, "hidden") ?? "")) est.formulaOculta = true;

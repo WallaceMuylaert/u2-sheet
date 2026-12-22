@@ -2827,7 +2827,8 @@ export class VisualizadorPlanilha {
       formato: (cod) => this.#formatar({ formato: cod }),
       estiloPronto: (nome) => {
         const a = ajusteDoEstiloPronto(nome);
-        if (a) this.#formatar(a);
+        // o nome vai junto: ao salvar, a célula fica com o estilo "Bom" (e não só com as cores dele)
+        if (a) this.#formatar({ ...a, nomeEstilo: nome === "Normal" ? undefined : nome, idEstilo: undefined });
       },
       mesclar: () => this.#mesclarOuDesfazer(),
       bordas: (t) => {

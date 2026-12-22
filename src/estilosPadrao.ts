@@ -31,3 +31,31 @@ export const ESTILOS_PRONTOS: Array<{ nome: string; grupo: string; ajuste: Ajust
 ];
 
 export const ajusteDoEstiloPronto = (nome: string): AjusteEstilo | null => ESTILOS_PRONTOS.find((e) => e.nome === nome)?.ajuste ?? null;
+
+/** `builtinId` do Excel e o nome em inglês gravado no arquivo, para cada estilo pronto. */
+export const IDS_DOS_PRONTOS: Record<string, { id: number; ingles: string }> = {
+  Bom: { id: 26, ingles: "Good" },
+  Ruim: { id: 27, ingles: "Bad" },
+  Neutro: { id: 28, ingles: "Neutral" },
+  Entrada: { id: 20, ingles: "Input" },
+  "Saída": { id: 21, ingles: "Output" },
+  "Cálculo": { id: 22, ingles: "Calculation" },
+  "Célula de verificação": { id: 23, ingles: "Check Cell" },
+  Nota: { id: 10, ingles: "Note" },
+  "Texto de aviso": { id: 11, ingles: "Warning Text" },
+  "Texto explicativo": { id: 53, ingles: "Explanatory Text" },
+  "Título": { id: 15, ingles: "Title" },
+  "Título 1": { id: 16, ingles: "Heading 1" },
+  "Título 2": { id: 17, ingles: "Heading 2" },
+  "Título 3": { id: 18, ingles: "Heading 3" },
+  Total: { id: 25, ingles: "Total" },
+  Moeda: { id: 4, ingles: "Currency" },
+  Porcentagem: { id: 5, ingles: "Percent" },
+  "Separador de milhar": { id: 3, ingles: "Comma" },
+};
+
+/** Nome em português de um estilo pronto pelo `builtinId` (null se não é um dos nossos). */
+export function nomeDoPronto(id: number): string | null {
+  for (const [nome, x] of Object.entries(IDS_DOS_PRONTOS)) if (x.id === id) return nome;
+  return null;
+}

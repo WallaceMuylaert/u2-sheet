@@ -1,3 +1,4 @@
+import { IDS_DOS_PRONTOS } from "./estilosPadrao";
 import { strToU8, zipSync } from "fflate";
 import { PAPEIS, PAPEL_PADRAO } from "./papel";
 import { grupoDoResumo, nivelMaximo, recolhido, type Eixo } from "./grupos";
@@ -64,6 +65,14 @@ function xmlEstilos(estilos: Estilo[], dxfs: string[] = []): string {
   fundos.id('<fill><patternFill patternType="none"/></fill>');
   fundos.id('<fill><patternFill patternType="gray125"/></fill>');
   const formatos = new Map<string, number>();
+  // estilos de célula com nome: um xf em cellStyleXfs e um cellStyle para cada nome
+  const nomeados = new Map<string, { xf: number; nome: string; id?: number | undefined; base: Estilo }>();
+  for (const e of estilos) {
+    if (!e.nomeEstilo || nomeados.has(e.nomeEstilo)) continue;
+    const pronto = IDS_DOS_PRONTOS[e.nomeEstilo];
+    const id = e.idEstilo ?? pronto?.id;
+    nomeados.set(e.nomeEstilo, { xf: nomeados.size + 1, nome: pronto && id === pronto.id ? pronto.ingles : e.nomeEstilo, id, base: e });
+  }
   const xfs = (estilos.length ? estilos : [] as Estilo[]).map((e) => {
     const f = fontes.id(xmlFonte(e));
     const fu = e.fundo ? fundos.id(`<fill><patternFill patternType="solid"><fgColor rgb="${argb(e.fundo)}"/><bgColor indexed="64"/></patternFill></fill>`) : 0;
@@ -78,11 +87,18 @@ function xmlEstilos(estilos: Estilo[], dxfs: string[] = []): string {
     const al = alinha ? `<alignment${e.alinhamentoH !== "general" ? ` horizontal="${e.alinhamentoH}"` : ""}${e.alinhamentoV !== "bottom" ? ` vertical="${e.alinhamentoV}"` : ""}${rot ? ` textRotation="${rot}"` : ""}${e.quebra ? ' wrapText="1"' : ""}${e.recuo ? ` indent="${e.recuo}"` : ""}/>` : "";
     const prot = `${e.bloqueada === false ? ' locked="0"' : ""}${e.formulaOculta ? ' hidden="1"' : ""}`;
     const miolo = al + (prot ? `<protection${prot}/>` : "");
-    const attrs = `numFmtId="${nf}" fontId="${f}" fillId="${fu}" borderId="${b}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"${alinha ? ' applyAlignment="1"' : ""}${prot ? ' applyProtection="1"' : ""}`;
+    const attrs = `numFmtId="${nf}" fontId="${f}" fillId="${fu}" borderId="${b}" xfId="${(e.nomeEstilo && nomeados.get(e.nomeEstilo)?.xf) || 0}" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"${alinha ? ' applyAlignment="1"' : ""}${prot ? ' applyProtection="1"' : ""}`;
     return miolo ? `<xf ${attrs}>${miolo}</xf>` : `<xf ${attrs}/>`;
   });
+  // o xf de cada estilo nomeado repete a aparência da primeira célula que o usa (é o que o Excel aplica ao escolher o estilo)
+  const xfsDeEstilo = [...nomeados.values()].map(({ base }) => {
+    const nf = IDS_EMBUTIDOS.get(base.formato) ?? (base.formato === "General" ? 0 : (formatos.get(base.formato) ?? 0));
+    const fu = base.fundo ? fundos.id(`<fill><patternFill patternType="solid"><fgColor rgb="${argb(base.fundo)}"/><bgColor indexed="64"/></patternFill></fill>`) : 0;
+    return `<xf numFmtId="${nf}" fontId="${fontes.id(xmlFonte(base))}" fillId="${fu}" borderId="${bordas.id(xmlBorda(base.bordas))}"/>`;
+  });
+  const cellStyles = [`<cellStyle name="Normal" xfId="0" builtinId="0"/>`, ...[...nomeados.values()].map((n) => `<cellStyle name="${escaparXml(n.nome)}" xfId="${n.xf}"${n.id !== undefined ? ` builtinId="${n.id}"` : ""}/>`)];
   const nfXml = [...formatos].map(([cod, id]) => `<numFmt numFmtId="${id}" formatCode="${escaparXml(cod)}"/>`).join("");
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet ${NS}>${formatos.size ? `<numFmts count="${formatos.size}">${nfXml}</numFmts>` : ""}<fonts count="${fontes.itens.length}">${fontes.itens.join("")}</fonts><fills count="${fundos.itens.length}">${fundos.itens.join("")}</fills><borders count="${bordas.itens.length}">${bordas.itens.join("")}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${xfs.length}">${xfs.join("")}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>${dxfs.length ? `<dxfs count="${dxfs.length}">${dxfs.join("")}</dxfs>` : ""}</styleSheet>`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet ${NS}>${formatos.size ? `<numFmts count="${formatos.size}">${nfXml}</numFmts>` : ""}<fonts count="${fontes.itens.length}">${fontes.itens.join("")}</fonts><fills count="${fundos.itens.length}">${fundos.itens.join("")}</fills><borders count="${bordas.itens.length}">${bordas.itens.join("")}</borders><cellStyleXfs count="${1 + xfsDeEstilo.length}"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>${xfsDeEstilo.join("")}</cellStyleXfs><cellXfs count="${xfs.length}">${xfs.join("")}</cellXfs><cellStyles count="${cellStyles.length}">${cellStyles.join("")}</cellStyles>${dxfs.length ? `<dxfs count="${dxfs.length}">${dxfs.join("")}</dxfs>` : ""}</styleSheet>`;
 }
 
 const EXTENSOES: Record<string, string> = { "image/png": "png", "image/jpeg": "jpeg", "image/gif": "gif", "image/bmp": "bmp", "image/svg+xml": "svg", "image/webp": "webp", "image/tiff": "tiff", "image/x-emf": "emf", "image/x-wmf": "wmf" };

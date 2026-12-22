@@ -29,6 +29,10 @@ export interface Estilo {
   /** A fórmula não aparece no Excel quando a aba está protegida. */
   formulaOculta?: true | undefined;
   bordas: { esq?: Borda | undefined; dir?: Borda | undefined; cima?: Borda | undefined; baixo?: Borda | undefined };
+  /** Estilo de célula com nome ("Bom", "Título 1", ou um criado no Excel), gravado em `cellStyles`. Sem ele: "Normal". */
+  nomeEstilo?: string | undefined;
+  /** `builtinId` do Excel quando o estilo é um dos prontos (o Excel mostra o nome no idioma dele). */
+  idEstilo?: number | undefined;
 }
 
 export type Valor = string | number | boolean | null;
