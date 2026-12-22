@@ -1,4 +1,5 @@
 import { attr, decodificar, els, primeiro } from "./xml";
+import { autossuficiente } from "./preservar";
 import type { Flutuante, Grafico, Imagem, SerieGrafico, TipoGrafico } from "./model";
 
 /** Leitura dos gráficos de uma aba: planilha → drawing (âncoras) → chart (tipo, séries, título, legenda). */
@@ -108,10 +109,12 @@ const MIMES: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpe
 type ComFim = Flutuante & { _fim?: { l: number; c: number; dx: number; dy: number } };
 
 /** Lê gráficos e imagens de uma aba. `ler` devolve o texto de um arquivo do zip e `bytes` o conteúdo cru. */
-export function lerDesenhosDaAba(caminhoDaAba: string, ler: (p: string) => string | null, bytes: (p: string) => Uint8Array | null): { graficos: Grafico[]; imagens: Imagem[] } {
+export function lerDesenhosDaAba(caminhoDaAba: string, ler: (p: string) => string | null, bytes: (p: string) => Uint8Array | null): { graficos: Grafico[]; imagens: Imagem[]; formas: string[]; avisos: string[] } {
   const relsAba = relacoes(ler(caminhoDasRelacoes(caminhoDaAba)), caminhoDaAba);
   const graficos: Grafico[] = [];
   const imagens: Imagem[] = [];
+  const formas: string[] = [];
+  const avisos: string[] = [];
   for (const rel of relsAba.values()) {
     if (!rel.tipo.endsWith("/drawing")) continue;
     const desenho = ler(rel.alvo);
@@ -142,13 +145,23 @@ export function lerDesenhosDaAba(caminhoDaAba: string, ler: (p: string) => strin
         const alvo = relsDes.get(ch[1]!);
         const xmlChart = alvo ? ler(alvo.alvo) : null;
         const dados = xmlChart ? lerGrafico(xmlChart) : null;
-        if (!xmlChart || !dados) continue;
+        if (!xmlChart || !dados) {
+          avisos.push("gráficos de tipos que o U2 não conhece");
+          continue;
+        }
         const g: Grafico = { ...dados, ...posicao, ...tamanho, xmlOriginal: xmlChart };
         if (fim || (g.largura > 0 && g.altura > 0)) graficos.push(completar(g));
         continue;
       }
       const blip = /<(?:\w+:)?blip\s[^>]*?r:embed="([^"]+)"/.exec(a);
-      if (!blip) continue;
+      if (!blip) {
+        const antes = desenho.slice(0, m.index);
+        const dentroDeAlternativa = (antes.match(/<(?:\w+:)?AlternateContent[\s>]/g)?.length ?? 0) > (antes.match(/<\/(?:\w+:)?AlternateContent>/g)?.length ?? 0);
+        const forma = lerForma(a, /<(?![?!])[^>]*>/.exec(desenho)?.[0] ?? "", dentroDeAlternativa, avisos);
+        if (forma) formas.push(forma);
+        continue;
+      }
+      if (/<(?:\w+:)?grpSp[\s>]/.test(a)) avisos.push("grupos de formas com imagens");
       const alvo = relsDes.get(blip[1]!);
       const dados = alvo ? bytes(alvo.alvo) : null;
       if (!alvo || !dados) continue;
@@ -157,5 +170,21 @@ export function lerDesenhosDaAba(caminhoDaAba: string, ler: (p: string) => strin
       if (fim || (img.largura > 0 && img.altura > 0)) imagens.push(completar(img));
     }
   }
-  return { graficos, imagens };
+  return { graficos, imagens, formas, avisos };
+}
+
+/** Forma, caixa de texto, conector ou grupo: a âncora inteira, para devolver ao salvar (o U2 não desenha). */
+function lerForma(ancora: string, raiz: string, dentroDeAlternativa: boolean, avisos: string[]): string | null {
+  if (/<(?:sle|sle15|tsle):/.test(ancora)) avisos.push("segmentação de dados e linha do tempo");
+  else if (/<dgm:relIds\s/.test(ancora)) avisos.push("SmartArt");
+  else if (dentroDeAlternativa || /<(?:\w+:)?contentPart\s/.test(ancora)) avisos.push("controles e objetos incorporados");
+  else if (/<(?:\w+:)?(sp|cxnSp|grpSp)[\s>]/.test(ancora)) {
+    // o link da forma mora num arquivo à parte, que não é gravado
+    const semLink = ancora.replace(/<(\w+:)?(hlinkClick|hlinkHover)(\s[^>]*?)?(\/>|>[\s\S]*?<\/(\w+:)?\2>)/g, "");
+    if (semLink !== ancora) avisos.push("links em formas");
+    const xml = /\sr:\w+="/.test(semLink) ? null : autossuficiente(semLink.replace(/\smacro="[^"]*"/g, ' macro=""'), raiz);
+    if (!xml) avisos.push("algumas formas");
+    return xml;
+  }
+  return null;
 }

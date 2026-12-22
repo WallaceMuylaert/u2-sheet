@@ -59,6 +59,7 @@ Ao tirar da tela, chame `v.destruir()`. Para só ler os dados, sem tela: `lerArq
 | `maxCelulas` | teto de células lidas por aba | 2 milhões |
 | `fontesDaWeb` | baixa fontes gratuitas que faltarem (Google Fonts) | `true` |
 | `nomeDoArquivo`, `autor` | nome ao salvar; autor das notas | — |
+| `rotuloSalvar` | texto do botão de salvar | `"Salvar .xlsx"` (com `aoSalvar`, `"Salvar"`) |
 | `aoAlterar`, `aoSalvar`, `aoAbrirLink` | ganchos | — |
 
 ## Edição
@@ -174,7 +175,8 @@ v.ocultarCarregando();
 
 Métodos mais usados do `VisualizadorPlanilha` (todos documentados nos tipos):
 
-- **Arquivo:** `abrir`, `definirPlanilha`, `salvar`, `exportar`, `imprimir`, `destruir`.
+- **Arquivo:** `abrir`, `definirPlanilha`, `salvar`, `exportar`, `imprimir`, `destruir`, `naoGravados` (o que o arquivo aberto perderia ao salvar).
+- **Ver ou editar:** `definirEditavel(sim)`, `definirFaixa(sim)` e `editavel`; trocar não perde a seleção, a rolagem nem o Ctrl+Z.
 - **Células:** `definirCelula`, `colarTexto`, `editarCelula`, `selecao`, `desfazer`, `refazer`.
 - **Visual:** `definirZoom`, `definirTema`, `alternarGrade`, `alternarCabecalhos`, `alternarBarraDeFormula`, `alternarCongelar`, `ajustarColunas`, `ajustarLinhas`.
 - **Recursos:** `tabela`, `editarValidacao`, `editarComentario`, `editarLink`, `classificarPersonalizado`, `alternarFiltro`, `inserirGrafico`, `inserirImagem`, `formatarCondicional`, `configurarImpressao`, `ocultarAba`.
@@ -186,11 +188,11 @@ Funções soltas (rodam sem tela): `lerArquivo`, `lerXlsx`, `escreverXlsx`, `ler
 ```bash
 npm install
 npm run dev        # playground local
-npm test           # 334 testes de lógica
+npm test           # 353 testes de lógica
 npm run typecheck
 npm run build      # gera ./dist (o que vai para o npm)
 npm run build:demo # gera ./site (o que vai para o GitHub Pages)
-npm run e2e        # 286 verificações no navegador de verdade
+npm run e2e        # 311 verificações no navegador de verdade
 ```
 
 O `e2e` precisa do `npm run dev` ligado e de `PLAYWRIGHT_CHROMIUM=/caminho/do/chrome`. O playground é publicado pelo GitHub Actions a cada push na `main` (`.github/workflows/pages.yml`; em **Settings → Pages → Source: GitHub Actions**).
@@ -199,14 +201,15 @@ O `e2e` precisa do `npm run dev` ligado e de `PLAYWRIGHT_CHROMIUM=/caminho/do/ch
 
 - `.xls` do Excel 95 e arquivos com senha; nos `.xls` e `.xlsb`, as matrizes literais (e nomes definidos cuja definição não é uma referência simples); no `.xls`, os gráficos, as imagens e os links; no `.xlsb`, a formatação condicional, a validação e as tabelas (o `.xlsx` lê tudo isso).
 - Matriz dinâmica só quando a fórmula **começa** com `CLASSIFICAR`, `FILTRAR`, `ÚNICO`, `SEQUÊNCIA` ou `TRANSPOR` (ex.: `=CLASSIFICAR(FILTRAR(...))` espalha; `=TRANSPOR(A1:C3)*2` não). Faltam `CLASSIFICARPOR`, `ESCOLHERCOLS` e afins; constantes de matriz só com números, textos, lógicos e erros.
-- Formas e caixas de texto, sparklines, tabelas dinâmicas, filtros por condição ("maior que…") de outros programas.
+- Tabelas dinâmicas. Formas, caixas de texto e minigráficos (sparklines) não aparecem na tela, mas continuam no `.xlsx` ao salvar. O filtro por condição ("maior que…") que vem no arquivo funciona e é mantido, mas não dá para criar um pela tela.
+- A proteção de aba e de células é mantida no arquivo, mas não impede a edição no U2.
 - Editar séries, eixos e cores de um gráfico pela tela.
 - Estilos de célula com **nome** gravado no arquivo (os prontos "Bom", "Ruim", "Título" existem, mas aplicam só o formato) e as guias Fórmulas e Revisão.
 - Notas em conversa (comentários encadeados): o texto é lido, mas gravado como nota simples.
 - Em Linux sem a Calibri, é usada a Carlito (de mesma medida), se houver acesso ao Google Fonts.
 
-O que o leitor ainda não entende (formas, por exemplo) **não é gravado** ao salvar; por isso, com arquivos muito elaborados, prefira salvar uma cópia.
+Alguns recursos **não são gravados** ao salvar: tabela dinâmica (ficam os valores), macros, segmentação de dados, vínculos com outros arquivos, controles e SmartArt, entre outros. Quando o arquivo aberto tem algum deles, o U2 avisa ao editar; nesse caso, guarde o original.
 
 ## Licença
 
-MIT. Veja `LICENSE` e `NOTICE`. Inspirado no gridcraft (storytold), sem uso do código dele; as marcas ArtCraft/GridCraft não são usadas aqui.
+MIT. Veja `LICENSE` e `NOTICE`.

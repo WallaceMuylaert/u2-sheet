@@ -1,6 +1,7 @@
 import type { Comando } from "./edicao";
 import { renomearAbaNaFormula } from "./formulas";
 import type { Aba, Planilha } from "./model";
+import { renomearNoPreservado } from "./preservar";
 
 /** Criar, renomear e excluir abas, ajustando as fórmulas e os gráficos que apontam para elas. */
 
@@ -79,6 +80,11 @@ function trocarReferencias(p: Planilha, de: string, para: string | null): () => 
       const xml = g.xmlOriginal;
       g.xmlOriginal = undefined;
       desfazer.push(() => void (g.xmlOriginal = xml));
+    }
+    if (aba.preservado) {
+      const antes = aba.preservado;
+      aba.preservado = renomearNoPreservado(antes, de, para);
+      desfazer.push(() => void (aba.preservado = antes));
     }
     for (const r of aba.condicionais ?? []) r.formulas?.forEach((_, i) => trocar(r.formulas as unknown as Record<number, string>, i));
     for (const v of aba.validacoes ?? []) for (const k of ["formula1", "formula2"] as const) if (v[k] && !v[k]!.startsWith('"')) trocar(v, k);
@@ -183,6 +189,7 @@ export function copiarAba(p: Planilha, aba: Aba): Aba {
     const novo = `${t.nome}_${n}`;
     usados.add(novo.toLowerCase());
     trocas.push([t.nome, novo]);
+    if (copia.filtro?.tabela === t.nome) copia.filtro.tabela = novo;
     t.nome = novo;
   }
   if (trocas.length) {
@@ -191,6 +198,7 @@ export function copiarAba(p: Planilha, aba: Aba): Aba {
       for (const [de, para] of trocas) cel.formula = cel.formula.replace(new RegExp(`\\b${de.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=\\[)`, "g"), para);
     }
   }
+  if (copia.preservado) copia.preservado = renomearNoPreservado(copia.preservado, aba.nome, copia.nome);
   for (const g of copia.graficos ?? []) {
     for (const s of g.series) for (const k of ["nomeRef", "categorias", "valores", "x"] as const) if (typeof s[k] === "string") s[k] = renomearAbaNaFormula(s[k] as string, aba.nome, copia.nome) as never;
     g.xmlOriginal = undefined; // o gráfico é gerado de novo ao salvar

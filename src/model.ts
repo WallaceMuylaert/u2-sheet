@@ -24,6 +24,10 @@ export interface Estilo {
   /** Orientação do texto em graus: de -90 a 90 (positivo sobe); 255 = letras empilhadas. */
   rotacao?: number | undefined;
   formato: string; // código de formato numérico
+  /** Só `false`: célula liberada para edição quando a aba está protegida (o padrão é bloqueada). O U2 não impõe a proteção. */
+  bloqueada?: false | undefined;
+  /** A fórmula não aparece no Excel quando a aba está protegida. */
+  formulaOculta?: true | undefined;
   bordas: { esq?: Borda | undefined; dir?: Borda | undefined; cima?: Borda | undefined; baixo?: Borda | undefined };
 }
 
@@ -41,6 +45,14 @@ export interface Celula {
   derrame?: { filas: number; cols: number };
   /** Só nas células preenchidas por um derrame: a origem. Não é dado do usuário; some e volta a cada cálculo. */
   deOrigem?: { l: number; c: number };
+  /** Texto com partes em formatos diferentes, como veio do arquivo. Vale enquanto o texto for o mesmo; a tela mostra sem as diferenças. */
+  rico?: TextoRico | undefined;
+}
+
+export interface TextoRico {
+  texto: string;
+  /** Miolo do `<si>` do arquivo. */
+  xml: string;
 }
 
 /** Planilhas que têm resultados derramados: nelas todo recálculo é completo (a ordem e as células vizinhas importam). */
@@ -155,6 +167,39 @@ export interface Aba {
   impressao?: ConfigImpressao | undefined;
   /** Nomes definidos só desta aba (escopo local). */
   nomes?: NomeDefinido[] | undefined;
+  /** O que o U2 não edita nem mostra, mas devolve ao salvar (ver `preservar.ts`). Nunca é alterado no lugar. */
+  preservado?: Preservado | undefined;
+}
+
+/** Formato padrão de uma faixa de colunas (0-based, inclusiva). */
+export interface FaixaDeEstilo {
+  de: number;
+  ate: number;
+  estilo: number;
+}
+
+/** Partes do arquivo guardadas para não se perderem ao salvar. Os textos são XML do próprio arquivo. */
+export interface Preservado {
+  protecao?: string | undefined;
+  corAba?: string | undefined;
+  opcoesImpressao?: string | undefined;
+  /** Atributos da vista (zoom, zeros, da direita para a esquerda). */
+  vista?: string | undefined;
+  /** Escala da impressão, em %. */
+  escala?: number | undefined;
+  /** "Ajustar para N páginas" como estava no arquivo (0 = quantas precisar). */
+  ajustePagina?: { largura: number; altura: number } | undefined;
+  /** Quebras de página manuais: índice da primeira linha (ou coluna) da página nova. */
+  quebrasLinhas?: number[] | undefined;
+  quebrasColunas?: number[] | undefined;
+  /** Formato padrão de linhas e colunas inteiras. */
+  estiloLinhas?: Map<number, number> | undefined;
+  estiloColunas?: FaixaDeEstilo[] | undefined;
+  sparklines?: string[] | undefined;
+  /** Formatação condicional dos Excel mais novos (ícones extras, regra que olha outra aba). */
+  condicionais14?: string[] | undefined;
+  /** Formas, caixas de texto e conectores (âncora inteira). */
+  formas?: string[] | undefined;
 }
 
 /** Nome definido: `ref` é a fórmula do Excel que ele representa (ex.: Dados!$A$1:$B$5, ou 1.21), sem o "=". */
@@ -197,6 +242,12 @@ export interface Planilha {
   estilos: Estilo[];
   /** Cores do tema do arquivo (12, na ordem do .xlsx: escuro 1, claro 1, escuro 2, claro 2, destaque 1 a 6...). */
   tema?: string[] | undefined;
+  /** Arquivo do tema (`theme1.xml`), devolvido ao salvar. */
+  temaXml?: string | undefined;
+  /** Proteção da estrutura da pasta (`workbookProtection`), devolvida ao salvar. */
+  protecao?: string | undefined;
+  /** O que o arquivo tinha e que o U2 não grava, em palavras (ex.: "tabela dinâmica"). */
+  naoGravados?: string[] | undefined;
 }
 
 /** Quantas células a leitura carrega por padrão (cerca de 250 mil linhas de 8 colunas). */
@@ -271,6 +322,8 @@ export interface Filtro {
   /** Filtro do cabeçalho de uma tabela (gravado dentro dela, não na aba). */
   tabela?: string | undefined;
   colunas: Map<number, Set<string>>;
+  /** Colunas filtradas por condição ("maior que", "contém", 10 maiores, datas): o XML do arquivo, usado também para filtrar. */
+  condicoes?: Map<number, string> | undefined;
 }
 
 /** Validação de dados (lista suspensa, número inteiro, data...). Nomes de `tipo` e `operador` iguais aos do .xlsx. */

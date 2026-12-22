@@ -12,11 +12,11 @@ const bool = (v: string | null, padrao: boolean): boolean => (v === null ? padra
 const TIPOS = new Set(["list", "whole", "decimal", "date", "time", "textLength", "custom", "any"]);
 
 export function lerValidacoes(xmlAba: string, lerIntervalo: (ref: string) => Intervalo): Validacao[] {
-  const bloco = primeiro(xmlAba, "dataValidations");
-  if (!bloco) return [];
+  // o segundo bloco (x14, no fim da aba) traz as listas que olham outra aba: o intervalo e as fórmulas vêm em elementos
+  const blocos = els(xmlAba, "dataValidations");
   const saida: Validacao[] = [];
-  for (const e of els(bloco.miolo, "dataValidation")) {
-    const intervalos = (attr(e, "sqref") ?? "").split(/\s+/).filter(Boolean).map(lerIntervalo);
+  for (const e of blocos.flatMap((b) => els(b.miolo, "dataValidation"))) {
+    const intervalos = (attr(e, "sqref") ?? primeiro(e.miolo, "sqref")?.miolo ?? "").split(/\s+/).filter(Boolean).map(lerIntervalo);
     const tipo = attr(e, "type") ?? "any";
     if (!intervalos.length || !TIPOS.has(tipo)) continue;
     const f1 = primeiro(e.miolo, "formula1");
@@ -31,8 +31,8 @@ export function lerValidacoes(xmlAba: string, lerIntervalo: (ref: string) => Int
     };
     const op = attr(e, "operator");
     if (op && op !== "between") v.operador = op; // "entre" é o padrão: igual com ou sem o atributo
-    if (f1) v.formula1 = decodificar(f1.miolo).replace(/^=/, "");
-    if (f2) v.formula2 = decodificar(f2.miolo).replace(/^=/, "");
+    if (f1) v.formula1 = decodificar(primeiro(f1.miolo, "f")?.miolo ?? f1.miolo).replace(/^=/, "");
+    if (f2) v.formula2 = decodificar(primeiro(f2.miolo, "f")?.miolo ?? f2.miolo).replace(/^=/, "");
     const estilo = attr(e, "errorStyle");
     if (estilo === "warning" || estilo === "information") v.estiloErro = estilo;
     for (const [a, k] of [["errorTitle", "tituloErro"], ["error", "mensagemErro"], ["promptTitle", "tituloEntrada"], ["prompt", "mensagemEntrada"]] as const) {

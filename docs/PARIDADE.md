@@ -16,7 +16,7 @@ Legenda do U2: ✅ feito · 🟡 parcial · ❌ falta. Caixinha: `[x]` quando o 
 - **MCP, CLI e canal de controle** para agentes de IA rodarem qualquer comando da faixa.
 - **Idioma da interface** (espanhol) com nomes de função, vírgula decimal e `;` como separador.
 - **Teclas de acesso da faixa** (Alt ou F10, como `H A C`) e atalhos de colar especial.
-- **Sparklines, formas, caixas de texto, tabela dinâmica** (o U2 ainda não tem).
+- **Sparklines, formas, caixas de texto** (o U2 mantém no arquivo, mas não mostra) e **tabela dinâmica** (o U2 ainda não tem).
 
 ## Como usar
 
@@ -62,7 +62,7 @@ Legenda do U2: ✅ feito · 🟡 parcial · ❌ falta. Caixinha: `[x]` quando o 
 | Pincel de formatação | não citado | ✅ | | [x] |
 | Autoajuste inteligente ao colar | não citado | ❌ | | [ ] |
 | Várias seleções (Ctrl + clique) | não citado | ❌ | | [ ] |
-| Proteger planilha / células | não citado | ❌ | | [ ] |
+| Proteger planilha / células | não citado | 🟡 | mantida no arquivo; o U2 não impede a edição | [ ] |
 
 ## Formatação
 
@@ -76,7 +76,7 @@ Legenda do U2: ✅ feito · 🟡 parcial · ❌ falta. Caixinha: `[x]` quando o 
 | Formato do número (moeda, %, data, hora) | sim | ✅ | | [x] |
 | Formatação condicional (regras, escalas, barras, ícones) | sim (regras, escalas, barras, ícones) | ✅ | | [x] |
 | Estilos de célula ("Bom", "Ruim", "Título") | sim | 🟡 | 18 prontos em Formatar → Estilos de célula…; aplicam o formato direto, sem gravar o nome do estilo no arquivo nem criar estilos próprios | [ ] |
-| Temas de cor do documento | sim | 🟡 | lê o tema do arquivo; não troca | [ ] |
+| Temas de cor do documento | sim | 🟡 | lê e grava o tema do arquivo; não troca | [ ] |
 | Tema claro e escuro da tela | sim | ✅ | `claro`, `escuro`, `auto` | [x] |
 
 ## Fórmulas
@@ -99,7 +99,7 @@ Legenda do U2: ✅ feito · 🟡 parcial · ❌ falta. Caixinha: `[x]` quando o 
 | Recurso | ArtCraft | U2 | Nota | OK |
 | --- | --- | --- | --- | --- |
 | Filtro por valores | sim | ✅ | | [x] |
-| Filtro por condição ("maior que…") | não citado | ❌ | | [ ] |
+| Filtro por condição ("maior que…") | não citado | 🟡 | lê, aplica e grava o do arquivo; não cria pela tela | [ ] |
 | Classificar (A–Z, Z–A, personalizada até 3 critérios) | sim | ✅ | notas e links acompanham | [x] |
 | Tabelas (estilos, totais, filtro) | sim | ✅ | gravadas como tabela de verdade | [x] |
 | Validação de dados (lista, número, data, fórmula) | sim | ✅ | | [x] |
@@ -117,8 +117,8 @@ Legenda do U2: ✅ feito · 🟡 parcial · ❌ falta. Caixinha: `[x]` quando o 
 | Editar séries, eixos e cores do gráfico | parcial (painel de formato; profundidade é prioridade futura) | ❌ | | [ ] |
 | Combinação, radar, bolhas, cascata | não citado (cita 17 tipos, sem a lista) | ❌ | | [ ] |
 | Imagens (inserir, mover, redimensionar) | sim (e imagem dentro da célula) | ✅ | | [x] |
-| Formas e caixas de texto | sim | ❌ | | [ ] |
-| Sparklines | sim | ❌ | | [ ] |
+| Formas e caixas de texto | sim | 🟡 | mantidas no arquivo; não aparecem na tela | [ ] |
+| Sparklines | sim | 🟡 | mantidos no arquivo; não aparecem na tela | [ ] |
 | Notas (comentários simples) | sim (comentários) | ✅ | | [x] |
 | Comentários em conversa (threads) | não citado | ❌ | | [ ] |
 | Links externos e internos | sim | ✅ | `javascript:`, `file:`, `data:` bloqueados | [x] |
@@ -131,7 +131,7 @@ Legenda do U2: ✅ feito · 🟡 parcial · ❌ falta. Caixinha: `[x]` quando o 
 | Orientação, ajustar à largura, área, linhas repetidas | sim (configurações de impressão) | ✅ | lido e gravado no `.xlsx` | [x] |
 | Margens e tamanho do papel pela tela | sim (configurações de impressão) | ✅ | Layout → Margens e papel: margens em cm (Normal, Larga, Estreita ou as suas) e papel A4, A3, A5, Carta ou Legal; no `.xlsx` | [x] |
 | Cabeçalho e rodapé, numeração de páginas | não citado | ✅ | esquerda/centro/direita, &P &N &D &A &F, no `.xlsx`; sai no Chrome/Edge (Firefox ignora); primeira página e páginas pares diferentes também | [x] |
-| Quebras de página manuais e visualização | sim (visualização de quebras) | ❌ | | [ ] |
+| Quebras de página manuais e visualização | sim (visualização de quebras) | 🟡 | mantidas no arquivo; a impressão do U2 não usa | [ ] |
 
 ## Tela, celular e acessibilidade
 

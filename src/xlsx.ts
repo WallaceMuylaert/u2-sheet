@@ -7,10 +7,12 @@ import { caminhoDasRelacoes, lerDesenhosDaAba, relacoes } from "./leitorGraficos
 import { lerTabela } from "./tabela";
 import { lerComentarios, lerLinks } from "./notas";
 import { lerTema, resolverCor, type CorXml } from "./cores";
-import { chave, marcarDerrames, LIMITE_DE_CELULAS, type NomeDefinido, type Aba, type Borda, type Celula, type ConfigImpressao, type Estilo, type Flutuante, type Planilha, type Valor } from "./model";
+import { chave, marcarDerrames, LIMITE_DE_CELULAS, type NomeDefinido, type Aba, type Borda, type Celula, type ConfigImpressao, type Estilo, type Flutuante, type Planilha, type TextoRico, type Valor } from "./model";
 import { FORMATOS_EMBUTIDOS, PT_BR, formatarValor, type Regiao } from "./numfmt";
 import { attr, decodificar, els, primeiro, textoT, type El } from "./xml";
 import { copiarFormula } from "./formulas";
+import { lerColunasDoFiltro } from "./filtro";
+import { guardarPreservado, lerPreservado } from "./preservar";
 
 export interface OpcoesLeitura {
   regiao?: Regiao;
@@ -105,6 +107,9 @@ function lerEstilos(xml: string | null, tema: string[]): Estilo[] {
     if (rot === 255) est.rotacao = 255;
     else if (rot >= 1 && rot <= 90) est.rotacao = rot;
     else if (rot >= 91 && rot <= 180) est.rotacao = 90 - rot;
+    const prot = primeiro(xf.miolo, "protection");
+    if (["0", "false"].includes(attr(prot, "locked") ?? "")) est.bloqueada = false;
+    if (["1", "true"].includes(attr(prot, "hidden") ?? "")) est.formulaOculta = true;
     return est;
   });
 }
@@ -198,7 +203,27 @@ function dadosDaAba(xml: string): string {
   return xml.slice(xml.indexOf(">", i) + 1, j);
 }
 
-function lerAba(nome: string, xmlCompleto: string, compartilhadas: string[], estilos: Estilo[], regiao: Regiao, maxCelulas: number): Aba {
+/** Células vazias só com formato (número, fonte, liberada na proteção) guardadas por aba; o resto delas não faz falta. */
+const LIMITE_DE_VAZIAS = 200_000;
+
+/** Texto de um `<si>` ou `<is>`; com partes em formatos diferentes, guarda também o XML, para devolver ao salvar. */
+function lerTexto(miolo: string): string | TextoRico {
+  const texto = textoT(miolo);
+  if (!/<r[\s>]/.test(miolo)) return texto;
+  return { texto, xml: miolo.replace(/<rPh[\s\S]*?<\/rPh>/g, "").replace(/<phoneticPr(\s[^>]*)?(\/>|>[\s\S]*?<\/phoneticPr>)/g, "") };
+}
+
+interface ContextoDaAba {
+  compartilhadas: Array<string | TextoRico>;
+  estilos: Estilo[];
+  regiao: Regiao;
+  maxCelulas: number;
+  /** Datas contadas a partir de 1904 (arquivos de Mac antigos). */
+  base1904: boolean;
+  avisar: (o: string) => void;
+}
+
+function lerAba(nome: string, xmlCompleto: string, { compartilhadas, estilos, regiao, maxCelulas, base1904, avisar }: ContextoDaAba): Aba {
   const aba: Aba = {
     nome, linhas: 0, colunas: 0, celulas: new Map(), largurasColunas: new Map(), alturasLinhas: new Map(),
     larguraPadrao: 64, alturaPadrao: Math.round(15 * PX_POR_PONTO), mesclagens: [],
@@ -231,6 +256,9 @@ function lerAba(nome: string, xmlCompleto: string, compartilhadas: string[], est
     }
   }
 
+  const preservado = lerPreservado(xml, avisar);
+  const ehData = base1904 ? estilos.map((e) => /[dmy]/i.test(e.formato.replace(/"[^"]*"|\[[^\]]*\]/g, ""))) : [];
+  let vazias = 0;
   let total = 0;
   const dados = dadosDaAba(xmlCompleto);
   // fórmula compartilhada: a 1ª célula traz o texto; as outras só o número do grupo (si)
@@ -242,14 +270,20 @@ function lerAba(nome: string, xmlCompleto: string, compartilhadas: string[], est
     const vBruto = conteudo(miolo, "v") ?? "";
     let valor: Valor = null;
     let erro = false;
-    if (tipo === "s") valor = compartilhadas[Number(vBruto)] ?? "";
-    else if (tipo === "inlineStr") valor = textoT(primeiro(miolo, "is")?.miolo ?? miolo);
+    let rico: TextoRico | undefined;
+    const texto = (t: string | TextoRico): string => {
+      if (typeof t === "string") return t;
+      rico = t;
+      return t.texto;
+    };
+    if (tipo === "s") valor = texto(compartilhadas[Number(vBruto)] ?? "");
+    else if (tipo === "inlineStr") valor = texto(lerTexto(primeiro(miolo, "is")?.miolo ?? miolo));
     else if (tipo === "b") valor = vBruto === "1";
     else if (tipo === "str") valor = decodificar(vBruto);
     else if (tipo === "e") {
       valor = decodificar(vBruto);
       erro = true;
-    } else if (vBruto !== "") valor = Number(vBruto);
+    } else if (vBruto !== "") valor = Number(vBruto) + (ehData[estilo] ? 1462 : 0);
     let f: string | undefined;
     let derrameLido: { filas: number; cols: number } | undefined;
     const ef = miolo.includes("<f") ? primeiro(miolo, "f") : undefined;
@@ -270,7 +304,10 @@ function lerAba(nome: string, xmlCompleto: string, compartilhadas: string[], est
         else if (m) f = copiarFormula(m.formula, l - m.l, c - m.c);
       }
     }
-    if (valor === null && !f && !aba.celulas.has(chave(l, c)) && !estilos[estilo]?.fundo && !Object.keys(estilos[estilo]?.bordas ?? {}).length) return true;
+    if (valor === null && !f && !aba.celulas.has(chave(l, c)) && !estilos[estilo]?.fundo && !Object.keys(estilos[estilo]?.bordas ?? {}).length) {
+      if (estilo && estilos[estilo] && vazias++ < LIMITE_DE_VAZIAS) aba.celulas.set(chave(l, c), { valor: null, texto: "", estilo });
+      return true;
+    }
     if (++total > maxCelulas) {
       aba.cortada = true;
       return false;
@@ -279,6 +316,7 @@ function lerAba(nome: string, xmlCompleto: string, compartilhadas: string[], est
     if (erro) cel.erro = true;
     if (f) cel.formula = f;
     if (derrameLido) cel.derrame = derrameLido;
+    if (rico) cel.rico = rico;
     cel.texto = erro ? String(valor) : formatarValor(valor, estilos[estilo]?.formato ?? "General", regiao);
     aba.celulas.set(chave(l, c), cel);
     return true;
@@ -296,15 +334,21 @@ function lerAba(nome: string, xmlCompleto: string, compartilhadas: string[], est
     if (oc === "1" || oc === "true") aba.ocultaLinhas.add(l);
     const nl = Number(valorAttr(row.attrs, "outlineLevel") ?? 0);
     if (nl >= 1 && nl <= 7) (aba.nivelLinhas ??= new Map()).set(l, Math.trunc(nl));
+    const estiloDaLinha = Number(valorAttr(row.attrs, "s") ?? 0);
+    if (estiloDaLinha && ["1", "true"].includes(valorAttr(row.attrs, "customFormat") ?? "")) (preservado.estiloLinhas ??= new Map()).set(l, estiloDaLinha);
     let seqCol = 0;
     for (const c of celulasDoXml(row.miolo)) {
       const ref = valorAttr(c.attrs, "r");
       const col = ref ? lerReferencia(ref).c : seqCol;
       seqCol = col + 1;
-      if (!lerCelula(l, col, c.attrs, c.miolo)) return aba;
+      if (!lerCelula(l, col, c.attrs, c.miolo)) {
+        guardarPreservado(aba, preservado);
+        return aba;
+      }
     }
   }
 
+  guardarPreservado(aba, preservado);
   for (const m of els(xml, "mergeCell")) {
     const ref = attr(m, "ref");
     if (!ref) continue;
@@ -401,16 +445,35 @@ function lerNomesDeImpressao(workbook: string, porIndice: Map<number, Aba>): voi
   }
 }
 
+/** Arquivos dentro do .xlsx que o U2 não sabe gravar de volta. */
+const PARTES_NAO_GRAVADAS: Array<[RegExp, string]> = [
+  [/^xl\/pivotTables\//, "tabela dinâmica (os valores ficam)"],
+  [/^xl\/(slicers|timelines)\//, "segmentação de dados e linha do tempo"],
+  [/^xl\/vbaProject\.bin$/, "macros"],
+  [/^xl\/externalLinks\//, "vínculos com outros arquivos"],
+  [/^xl\/threadedComments\//, "conversas nos comentários (viram notas)"],
+  [/^xl\/(ctrlProps|activeX|embeddings)\//, "controles e objetos incorporados"],
+  [/^xl\/diagrams\//, "SmartArt"],
+  [/^xl\/charts\/chartEx/, "gráficos de tipos que o U2 não conhece"],
+  [/^xl\/(connections\.xml$|queryTables\/)/, "conexões e consultas a dados"],
+];
+
 export function lerXlsx(bytes: Uint8Array, opcoes: OpcoesLeitura = {}): Planilha {
   const regiao = opcoes.regiao ?? PT_BR;
   const maxCelulas = opcoes.maxCelulas ?? LIMITE_DE_CELULAS;
-  const zip = unzipSync(bytes, { filter: (f) => /^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|styles\.xml|theme\/theme1\.xml|worksheets\/[^/]+\.xml|worksheets\/_rels\/[^/]+\.rels|drawings\/[^/]+\.xml|drawings\/_rels\/[^/]+\.rels|charts\/chart[^/]*\.xml|tables\/[^/]+\.xml|comments[^/]*\.xml|comments\/[^/]+\.xml|media\/[^/]+)$/.test(f.name) });
+  const naoGravados = new Set<string>();
+  const avisar = (o: string): void => void naoGravados.add(o);
+  const zip = unzipSync(bytes, { filter: (f) => {
+    for (const [re, o] of PARTES_NAO_GRAVADAS) if (re.test(f.name)) avisar(o);
+    return /^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|styles\.xml|theme\/theme1\.xml|worksheets\/[^/]+\.xml|worksheets\/_rels\/[^/]+\.rels|drawings\/[^/]+\.xml|drawings\/_rels\/[^/]+\.rels|charts\/chart[^/]*\.xml|tables\/[^/]+\.xml|comments[^/]*\.xml|comments\/[^/]+\.xml|media\/[^/]+)$/.test(f.name);
+  } });
   const ler = (p: string): string | null => (zip[p] ? strFromU8(zip[p]!) : null);
   const workbook = ler("xl/workbook.xml");
   if (!workbook) throw new Error("Arquivo .xlsx inválido: falta xl/workbook.xml.");
 
-  const compartilhadas = els(ler("xl/sharedStrings.xml") ?? "", "si").map((si) => textoT(si.miolo));
-  const tema = lerTema(ler("xl/theme/theme1.xml"));
+  const compartilhadas = els(ler("xl/sharedStrings.xml") ?? "", "si").map((si) => lerTexto(si.miolo));
+  const temaXml = ler("xl/theme/theme1.xml");
+  const tema = lerTema(temaXml);
   const estilos = lerEstilos(ler("xl/styles.xml"), tema);
   const dxfs = lerDxfs(ler("xl/styles.xml"), (e) => corDe(e, tema));
 
@@ -419,6 +482,7 @@ export function lerXlsx(bytes: Uint8Array, opcoes: OpcoesLeitura = {}): Planilha
     rels.set(attr(r, "Id") ?? "", (attr(r, "Target") ?? "").replace(/^\/?(xl\/)?/, ""));
   }
 
+  const base1904 = ["1", "true"].includes(attr(primeiro(workbook, "workbookPr"), "date1904") ?? "");
   const abas: Aba[] = [];
   const porIndice = new Map<number, Aba>();
   let indiceDaAba = -1;
@@ -428,7 +492,7 @@ export function lerXlsx(bytes: Uint8Array, opcoes: OpcoesLeitura = {}): Planilha
     const xmlCompleto = alvo ? ler(`xl/${alvo}`) : null;
     if (xmlCompleto === null) continue;
     const xml = semDadosDaAba(xmlCompleto);
-    const aba = lerAba(attr(s, "name") ?? "Planilha", xmlCompleto, compartilhadas, estilos, regiao, maxCelulas);
+    const aba = lerAba(attr(s, "name") ?? "Planilha", xmlCompleto, { compartilhadas, estilos, regiao, maxCelulas, base1904, avisar });
     const estado = attr(s, "state");
     if (estado === "hidden" || estado === "veryHidden") aba.oculta = estado;
     porIndice.set(indiceDaAba, aba);
@@ -438,6 +502,8 @@ export function lerXlsx(bytes: Uint8Array, opcoes: OpcoesLeitura = {}): Planilha
       const d = lerDesenhosDaAba(`xl/${alvo}`, ler, (c) => zip[c] ?? null);
       if (d.graficos.length) aba.graficos = d.graficos.map((g) => resolverTamanho(aba, g));
       if (d.imagens.length) aba.imagens = d.imagens.map((g) => resolverTamanho(aba, g));
+      if (d.formas.length) aba.preservado = { ...aba.preservado, formas: d.formas };
+      d.avisos.forEach(avisar);
     } catch {
       // Desenho mal formado não pode impedir a abertura da planilha.
     }
@@ -461,16 +527,7 @@ export function lerXlsx(bytes: Uint8Array, opcoes: OpcoesLeitura = {}): Planilha
       const [a, b = a] = refFiltro.split(":") as [string, string?];
       const x = lerReferencia(a);
       const y = lerReferencia(b);
-      const colunas = new Map<number, Set<string>>();
-      for (const fc of els(auto.miolo, "filterColumn")) {
-        const lista = primeiro(fc.miolo, "filters");
-        // filtros por condição (maior que, contém...) não são lidos: as linhas seguem ocultas como vieram
-        if (!lista) continue;
-        const marcados = new Set(els(lista.miolo, "filter").map((f) => attr(f, "val") ?? ""));
-        if (attr(lista, "blank") === "1") marcados.add("");
-        colunas.set(x.c + Number(attr(fc, "colId") ?? 0), marcados);
-      }
-      aba.filtro = { intervalo: { l1: x.l, c1: x.c, l2: y.l, c2: y.c }, colunas };
+      aba.filtro = { intervalo: { l1: x.l, c1: x.c, l2: y.l, c2: y.c }, ...lerColunasDoFiltro(auto.miolo, x.c, avisar) };
     }
     try {
       lerNotasELinks(aba, `xl/${alvo}`, xml, ler);
@@ -478,7 +535,7 @@ export function lerXlsx(bytes: Uint8Array, opcoes: OpcoesLeitura = {}): Planilha
       // nota ou link mal formado não impede abrir
     }
     try {
-      lerTabelasDaAba(aba, `xl/${alvo}`, xml, ler);
+      lerTabelasDaAba(aba, `xl/${alvo}`, xml, ler, avisar);
     } catch {
       // tabela mal formada: as células continuam lá, só sem o estilo de tabela
     }
@@ -487,6 +544,11 @@ export function lerXlsx(bytes: Uint8Array, opcoes: OpcoesLeitura = {}): Planilha
   lerNomesDeImpressao(workbook, porIndice);
   const nomes = lerNomesDefinidos(workbook, porIndice);
   const pasta: Planilha = { abas, estilos, tema, ...(nomes.length ? { nomes } : {}) };
+  // tema com imagem de fundo depende de outro arquivo: fica o padrão
+  if (temaXml && !/\sr:embed="/.test(temaXml)) pasta.temaXml = temaXml;
+  const protecao = primeiro(workbook, "workbookProtection");
+  if (protecao?.attrs.trim()) pasta.protecao = `<workbookProtection ${protecao.attrs.replace(/\s[\w.-]+:[\w.-]+="[^"]*"/g, "").trim()}/>`;
+  if (naoGravados.size) pasta.naoGravados = [...naoGravados];
   marcarDerrames(pasta);
   return pasta;
 }
@@ -516,7 +578,7 @@ function lerNotasELinks(aba: Aba, caminho: string, xml: string, ler: (p: string)
   }
 }
 
-function lerTabelasDaAba(aba: Aba, caminho: string, xml: string, ler: (p: string) => string | null): void {
+function lerTabelasDaAba(aba: Aba, caminho: string, xml: string, ler: (p: string) => string | null, avisar: (o: string) => void): void {
   const partes = els(primeiro(xml, "tableParts")?.miolo ?? "", "tablePart");
   if (!partes.length) return;
   const rels = relacoes(ler(caminhoDasRelacoes(caminho)), caminho);
@@ -528,14 +590,13 @@ function lerTabelasDaAba(aba: Aba, caminho: string, xml: string, ler: (p: string
   };
   for (const parte of partes) {
     const alvo = rels.get(attr(parte, "id") ?? "")?.alvo;
-    const lida = alvo ? lerTabela(ler(alvo) ?? "", intervalo) : null;
+    const lida = alvo ? lerTabela(ler(alvo) ?? "", intervalo, avisar) : null;
     if (!lida) continue;
     (aba.tabelas ??= []).push(lida.tabela);
     // o ▼ do cabeçalho da tabela vira o filtro da aba (se a aba não tiver outro)
     if (lida.filtro && !aba.filtro) {
       const t = lida.tabela;
-      const colunas = new Map([...lida.filtro].map(([c, v]) => [t.intervalo.c1 + c, v] as const));
-      aba.filtro = { intervalo: { ...t.intervalo, l2: t.totais ? t.intervalo.l2 - 1 : t.intervalo.l2 }, colunas, tabela: t.nome };
+      aba.filtro = { intervalo: { ...t.intervalo, l2: t.totais ? t.intervalo.l2 - 1 : t.intervalo.l2 }, ...lida.filtro, tabela: t.nome };
     }
   }
 }

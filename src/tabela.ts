@@ -1,4 +1,5 @@
-import type { Aba, EstiloCondicional, Intervalo, Planilha, Tabela } from "./model";
+import { lerColunasDoFiltro, xmlColunasDoFiltro } from "./filtro";
+import type { Aba, EstiloCondicional, Filtro, Intervalo, Planilha, Tabela } from "./model";
 import { chave } from "./model";
 import { attr, els, primeiro } from "./xml";
 
@@ -12,11 +13,11 @@ export const DESTAQUES_PADRAO = ["#4472C4", "#ED7D31", "#A5A5A5", "#FFC000", "#5
 
 export interface TabelaLida {
   tabela: Tabela;
-  /** Filtro que vinha no cabeçalho (coluna relativa → valores visíveis). */
-  filtro: Map<number, Set<string>> | null;
+  /** Filtro que vinha no cabeçalho. */
+  filtro: Pick<Filtro, "colunas" | "condicoes"> | null;
 }
 
-export function lerTabela(xml: string, lerIntervalo: (ref: string) => Intervalo): TabelaLida | null {
+export function lerTabela(xml: string, lerIntervalo: (ref: string) => Intervalo, avisar: (o: string) => void = () => {}): TabelaLida | null {
   const t = primeiro(xml, "table");
   const ref = attr(t, "ref");
   if (!t || !ref) return null;
@@ -41,18 +42,8 @@ export function lerTabela(xml: string, lerIntervalo: (ref: string) => Intervalo)
       return { ...(f && f !== "none" ? { funcao: f } : {}), ...(r ? { rotulo: r } : {}) };
     });
   }
-  let filtro: Map<number, Set<string>> | null = null;
   const auto = primeiro(t.miolo, "autoFilter");
-  if (auto && tabela.cabecalho) {
-    filtro = new Map();
-    for (const fc of els(auto.miolo, "filterColumn")) {
-      const lista = primeiro(fc.miolo, "filters");
-      if (!lista) continue;
-      const valores = new Set(els(lista.miolo, "filter").map((f) => attr(f, "val") ?? ""));
-      if (attr(lista, "blank") === "1") valores.add("");
-      filtro.set(Number(attr(fc, "colId") ?? 0), valores);
-    }
-  }
+  const filtro = auto && tabela.cabecalho ? lerColunasDoFiltro(auto.miolo, tabela.intervalo.c1, avisar) : null;
   return { tabela, filtro };
 }
 
@@ -77,7 +68,7 @@ export function xmlTabela(aba: Aba, t: Tabela, id: number, ref: (i: Intervalo) =
   if (t.cabecalho) {
     const area = { ...i, l2: t.totais ? i.l2 - 1 : i.l2 };
     const f = aba.filtro?.tabela === t.nome ? aba.filtro : undefined;
-    const colunas = f ? [...f.colunas].map(([c, valores]) => `<filterColumn colId="${c - i.c1}"><filters${valores.has("") ? ' blank="1"' : ""}>${[...valores].filter((v) => v !== "").map((v) => `<filter val="${escaparXml(v)}"/>`).join("")}</filters></filterColumn>`).join("") : "";
+    const colunas = f ? xmlColunasDoFiltro(f, i.c1) : "";
     filtro = `<autoFilter ref="${ref(area)}">${colunas}</autoFilter>`;
   }
   const cols = nomes.map((n, k) => {

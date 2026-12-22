@@ -15,6 +15,8 @@ export interface AcoesEdicao {
   desfazer(): void;
   refazer(): void;
   salvar(): void;
+  /** Texto do botão de salvar; sem isso, "Salvar .xlsx" (baixa o arquivo). */
+  rotuloSalvar?: string;
   colar(): void;
   recortar(): void;
   pincel(): void;
@@ -435,7 +437,7 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
   if (ed) {
     ctl.desfazer = botao("Desfazer", "Desfaz a última alteração (Ctrl+Z)", depois(ed.desfazer), { icone: "desfazer" });
     ctl.refazer = botao("Refazer", "Refaz o que foi desfeito (Ctrl+Y)", depois(ed.refazer), { icone: "refazer" });
-    const salvar = botao("Salvar .xlsx", "Baixa a planilha como arquivo do Excel (Ctrl+S)", depois(ed.salvar), { icone: "salvar" });
+    const salvar = botao(ed.rotuloSalvar ?? "Salvar .xlsx", ed.rotuloSalvar ? "Salva a planilha (Ctrl+S)" : "Baixa a planilha como arquivo do Excel (Ctrl+S)", depois(ed.salvar), { icone: "salvar" });
     const colar = g(botao("Colar", "Cola o que está na área de transferência (Ctrl+V)", depois(ed.colar), { icone: "colar", grande: true, rotulo: "Colar" }));
     const recortar = g(botao("Recortar", "Recorta a seleção (Ctrl+X)", depois(ed.recortar), { icone: "recortar" }));
     ctl.pincel = g(botao("Pincel de formatação", "Copia a formatação da célula e aplica na próxima seleção", depois(ed.pincel), { icone: "pincel" }));

@@ -1,5 +1,6 @@
 import { deslocarFiltro } from "./filtro";
-import { chave, type NomeDefinido, type Aba, type Borda, type Celula, type Estilo, type Intervalo, type Flutuante, type RegraCondicional, type Validacao, type Tabela, type Comentario, type Link, type Filtro, type Planilha, type Valor } from "./model";
+import { deslocarFormulasPreservadas, deslocarPosicoes } from "./preservar";
+import { chave, type NomeDefinido, type Aba, type Borda, type Celula, type Estilo, type Intervalo, type Flutuante, type RegraCondicional, type Validacao, type Tabela, type Comentario, type Link, type Filtro, type Planilha, type Preservado, type Valor } from "./model";
 import { formatarValor, PT_BR, type Regiao } from "./numfmt";
 import { serialDeData } from "./datas";
 import { indiceParaColuna } from "./xlsx";
@@ -164,6 +165,7 @@ export function mudancaTexto(planilha: Planilha, aba: Aba, l: number, c: number,
   if (it.valor === null && !it.formula && !antes) return mudanca(aba, l, c, undefined);
   const fmt = planilha.estilos[estilo]?.formato ?? "General";
   const cel: Celula = { valor: it.valor, texto: "", estilo };
+  if (antes?.rico && it.valor === antes.rico.texto) cel.rico = antes.rico; // confirmou sem mudar o texto
   if (it.formula !== undefined) {
     // Guarda no formato do arquivo (inglês); o valor é calculado por `recalcular`. Fórmula mal escrita fica como #NAME?.
     const guardada = formulaDeTela(it.formula, regiao);
@@ -196,6 +198,8 @@ export function mudancaEstilo(planilha: Planilha, aba: Aba, l: number, c: number
   const depois: Celula = { valor: antes?.valor ?? null, texto: "", estilo };
   if (antes?.erro) depois.erro = true;
   if (antes?.formula !== undefined) depois.formula = antes.formula;
+  // mexer na fonte vale para o texto todo; fundo, bordas e alinhamento não tocam nas partes formatadas
+  if (antes?.rico && !(["negrito", "italico", "sublinhado", "tachado", "fonte", "tamanho", "cor"] as const).some((k) => ajuste[k] !== undefined)) depois.rico = antes.rico;
   depois.texto = antes?.erro ? antes.texto : formatarValor(depois.valor, planilha.estilos[estilo]?.formato ?? "General", regiao);
   return mudanca(aba, l, c, depois);
 }
@@ -340,8 +344,9 @@ export function mudancasLimparFormato(planilha: Planilha, aba: Aba, i: Intervalo
   const m: Mudanca[] = [];
   for (const [l, c] of celulasDoIntervalo(i)) {
     const antes = aba.celulas.get(chave(l, c));
-    if (!antes || antes.estilo === 0) continue;
+    if (!antes || (antes.estilo === 0 && !antes.rico)) continue;
     const depois: Celula = { ...antes, estilo: 0 };
+    delete depois.rico;
     depois.texto = antes.erro ? antes.texto : formatarValor(antes.valor, planilha.estilos[0]?.formato ?? "General", regiao);
     m.push(mudanca(aba, l, c, depois));
   }
@@ -428,6 +433,7 @@ interface FotoAba {
   comentarios: Map<string, Comentario> | undefined;
   links: Map<string, Link> | undefined;
   filtro: Filtro | undefined;
+  preservado: Preservado | undefined;
   objetos: Array<[Flutuante, { l: number; c: number }]>;
 }
 
@@ -443,6 +449,7 @@ function foto(a: Aba): FotoAba {
     comentarios: a.comentarios ? new Map(a.comentarios) : undefined,
     links: a.links ? new Map(a.links) : undefined,
     filtro: a.filtro,
+    preservado: a.preservado,
     objetos: [...(a.graficos ?? []), ...(a.imagens ?? [])].map((o) => [o, { l: o.l, c: o.c }]),
   };
 }
@@ -467,6 +474,7 @@ function restaurar(a: Aba, f: FotoAba): void {
   if (a.links || f.links) a.links = f.links ? new Map(f.links) : undefined;
   for (const [o, p] of f.objetos) Object.assign(o, p);
   if (a.filtro || f.filtro) a.filtro = f.filtro;
+  if (a.preservado || f.preservado) a.preservado = f.preservado;
 }
 
 /** Comando de mudança de estrutura: guarda uma foto antes/depois, então desfazer é sempre exato. */
@@ -474,7 +482,8 @@ function comandoEstrutura(aba: Aba, rotulo: string, operar: () => void, planilha
   let antes: FotoAba | null = null;
   let depois: FotoAba | null = null;
   // Fórmulas de outras abas também são reescritas, então elas entram na foto.
-  const outras = (): Array<[Aba, Map<string, Celula>]> => (planilha ? planilha.abas.filter((a) => a !== aba).map((a) => [a, new Map(a.celulas)] as [Aba, Map<string, Celula>]) : []);
+  type FotoDeOutra = [Aba, Map<string, Celula>, Preservado | undefined];
+  const outras = (): FotoDeOutra[] => (planilha ? planilha.abas.filter((a) => a !== aba).map((a): FotoDeOutra => [a, new Map(a.celulas), a.preservado]) : []);
   // listas de nomes são trocadas por inteiro (nunca mexidas no lugar), então guardar a referência basta
   const nomesAgora = (): Array<[{ nomes?: NomeDefinido[] | undefined }, NomeDefinido[] | undefined]> => (planilha ? [planilha, ...planilha.abas].map((d) => [d, d.nomes] as [{ nomes?: NomeDefinido[] | undefined }, NomeDefinido[] | undefined]) : []);
   let nomesAntes: ReturnType<typeof nomesAgora> = [];
@@ -482,10 +491,13 @@ function comandoEstrutura(aba: Aba, rotulo: string, operar: () => void, planilha
   const voltaNomes = (l: ReturnType<typeof nomesAgora>): void => {
     for (const [d, n] of l) d.nomes = n;
   };
-  let outrasAntes: Array<[Aba, Map<string, Celula>]> = [];
-  let outrasDepois: Array<[Aba, Map<string, Celula>]> = [];
-  const volta = (l: Array<[Aba, Map<string, Celula>]>): void => {
-    for (const [a, m] of l) a.celulas = new Map(m);
+  let outrasAntes: FotoDeOutra[] = [];
+  let outrasDepois: FotoDeOutra[] = [];
+  const volta = (l: FotoDeOutra[]): void => {
+    for (const [a, m, p] of l) {
+      a.celulas = new Map(m);
+      if (a.preservado || p) a.preservado = p;
+    }
   };
   return {
     rotulo,
@@ -522,6 +534,7 @@ function ajustarFormulas(planilha: Planilha | undefined, aba: Aba, eixo: "l" | "
       if (nova !== cel.formula) a.celulas.set(k, { ...cel, formula: nova });
     }
   }
+  for (const a of planilha.abas) if (a.preservado) a.preservado = deslocarFormulasPreservadas(a.preservado, a.nome, aba.nome, eixo, em, n, modo);
   // nomes definidos também apontam para células
   const ajustar = (dono: { nomes?: NomeDefinido[] | undefined }, abaDoNome: string): void => {
     if (dono.nomes) dono.nomes = dono.nomes.map((x) => ({ ...x, ref: deslocarReferencias(x.ref, abaDoNome, aba.nome, eixo, em, n, modo) }));
@@ -643,6 +656,7 @@ function deslocar(aba: Aba, eixo: "l" | "c", em: number, n: number, modo: "inser
     });
   }
   if (aba.filtro) aba.filtro = deslocarFiltro(aba.filtro, eixo, em, n, modo);
+  if (aba.preservado) aba.preservado = deslocarPosicoes(aba.preservado, eixo, em, n, modo);
   for (const o of [...(aba.graficos ?? []), ...(aba.imagens ?? [])]) {
     const i = o[eixo];
     o[eixo] = modo === "inserir" ? (i >= em ? i + n : i) : i < em ? i : Math.max(em, i - n);
@@ -777,6 +791,7 @@ export function mudancasColar(planilha: Planilha, aba: Aba, copia: CopiaInterna,
         const cel: Celula = { valor: destino?.valor ?? null, texto: "", estilo };
         if (destino?.erro) cel.erro = true;
         if (destino?.formula !== undefined) cel.formula = destino.formula;
+        if (destino?.rico) cel.rico = destino.rico;
         cel.texto = destino?.erro ? destino.texto : formatarValor(cel.valor, fmtDe(estilo), regiao);
         m.push(mudanca(aba, l, c, cel));
         continue;

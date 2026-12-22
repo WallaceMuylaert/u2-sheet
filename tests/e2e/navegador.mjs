@@ -1365,6 +1365,132 @@ console.log("Abrir CSV");
   await p.close();
 }
 
+console.log("Alternar entre ver e editar");
+{
+  const p = await abrir();
+  await clicar(p, 20, 0);
+  await p.keyboard.type("antes");
+  await p.keyboard.press("Enter");
+  await clicar(p, 21, 1);
+  await p.evaluate(() => { document.querySelector("canvas").nextElementSibling.scrollTop = 60; });
+  const estado = () => p.evaluate(() => ({ sel: window.__v.selecao?.ativa, topo: document.querySelector("canvas").nextElementSibling.scrollTop, editavel: window.__v.editavel, faixas: document.querySelectorAll("[role=tablist]").length }));
+  const e0 = await estado();
+  await p.evaluate(() => { window.__v.definirEditavel(false); window.__v.definirFaixa(false); });
+  const e1 = await estado();
+  ok(e1.editavel === false && JSON.stringify(e1.sel) === JSON.stringify(e0.sel) && e1.topo === e0.topo, "ver: mantém seleção e rolagem");
+  ok((await p.getByRole("button", { name: "Salvar .xlsx" }).count()) === 0, "ver: sem faixa de edição");
+  await p.evaluate(() => { document.querySelector("canvas").nextElementSibling.scrollTop = 0; });
+  await clicar(p, 20, 0);
+  await p.keyboard.type("x");
+  await p.keyboard.press("Control+z");
+  ok((await celula(p, 20, 0))?.valor === "antes", "ver: digitar e Ctrl+Z não mudam nada");
+  await p.evaluate(() => { window.__v.definirFaixa(true); window.__v.definirEditavel(true); });
+  ok((await p.getByRole("button", { name: "Salvar .xlsx" }).count()) === 1, "editar: a faixa volta, uma só");
+  await clicar(p, 20, 0);
+  await p.keyboard.press("Control+z");
+  ok((await celula(p, 20, 0)) === null, "editar: o Ctrl+Z de antes da troca continua valendo");
+  await clicar(p, 20, 0);
+  await p.evaluate(() => { const i = [...document.querySelectorAll("input")].find((x) => x.style.flex.startsWith("1") && !x.readOnly); i.dataset.barraTeste = "1"; });
+  const fx = p.locator("[data-barra-teste]");
+  await fx.fill("na barra");
+  await p.evaluate(() => window.__v.exportar("xlsx"));
+  ok((await celula(p, 20, 0))?.valor === "na barra", "salvar grava o que estava digitado na barra de fórmulas");
+  await fx.fill("ao sair");
+  await p.evaluate(() => window.__v.definirEditavel(false));
+  ok((await celula(p, 20, 0))?.valor === "ao sair" && (await fx.evaluate((i) => i.readOnly)), "sair da edição grava a barra e a tranca");
+  await p.evaluate(() => window.__v.definirEditavel(true));
+  ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
+  await p.close();
+}
+
+console.log("Largura, altura e painéis entram no Ctrl+Z");
+{
+  const p = await abrir();
+  const larg = (c) => p.evaluate((c) => window.__v.planilha.abas[0].largurasColunas.get(c) ?? null, c);
+  const divisa = async (c) => { const a = await centro(p, 0, c); const w = (await larg(c)) ?? (await p.evaluate(() => window.__v.planilha.abas[0].larguraPadrao)); const r = await p.evaluate(() => document.querySelector("canvas").getBoundingClientRect().top); return { x: a.x + w / 2, y: r + 10 }; };
+  const arrastar = async (c, dx) => { const d = await divisa(c); await p.mouse.move(d.x, d.y); await p.mouse.down(); await p.mouse.move(d.x + dx, d.y, { steps: 4 }); await p.mouse.up(); };
+  const w0 = await larg(2);
+  await arrastar(2, 50);
+  const w1 = await larg(2);
+  ok(w1 !== w0 && (await p.evaluate(() => window.__v.podeDesfazer)), "arrastar a divisa entra no histórico");
+  await p.evaluate(() => window.__v.desfazer());
+  ok((await larg(2)) === w0, "desfazer devolve a largura");
+  await p.evaluate(() => window.__v.refazer());
+  ok((await larg(2)) === w1, "refazer reaplica");
+  await p.evaluate(() => { window.__l = JSON.stringify([...window.__v.planilha.abas[0].largurasColunas]); window.__v.ajustarColunas(); window.__v.desfazer(); });
+  ok(await p.evaluate(() => { const o = (x) => JSON.stringify(x.sort((a, b) => a[0] - b[0])); return o(JSON.parse(window.__l)) === o([...window.__v.planilha.abas[0].largurasColunas]); }), "ajustar todas as colunas é desfeito de uma vez");
+  await clicar(p, 2, 1);
+  const cong = () => p.evaluate(() => { const a = window.__v.planilha.abas[0]; return `${a.congelarLinhas},${a.congelarColunas}`; });
+  const c0 = await cong();
+  await p.evaluate(() => window.__v.alternarCongelar());
+  const c1 = await cong();
+  await p.evaluate(() => window.__v.desfazer());
+  ok(c1 !== c0 && (await cong()) === c0, "congelar painéis é desfeito");
+  await p.close();
+
+  const q = await abrir("&editar=0");
+  await q.evaluate(() => window.__v.ajustarColunas());
+  ok(!(await q.evaluate(() => window.__v.podeDesfazer)), "só vendo, ajustar colunas não conta como alteração");
+  await q.close();
+}
+
+console.log("Arquivo com recursos que o U2 não edita");
+{
+  const { readFileSync } = await import("node:fs");
+  const bytes = [...readFileSync(new URL("../fixtures/preservar.xlsx", import.meta.url))];
+  const comum = await abrir();
+  const avisos = (p) => p.locator("[data-aviso-nao-gravados]").count();
+  ok((await avisos(comum)) === 0, "arquivo comum: sem aviso");
+  await comum.close();
+  const p = await abrir("&editar=0");
+  await p.evaluate(async (arr) => { await window.__v.abrir(new Uint8Array(arr)); }, bytes);
+  await p.waitForTimeout(300);
+  ok((await avisos(p)) === 0, "só vendo: sem aviso");
+  await p.evaluate(() => window.__v.definirEditavel(true));
+  ok((await avisos(p)) === 1 && (await p.locator("[data-aviso-nao-gravados]").innerText()).includes("barras de dados"), "ao editar: avisa o que não será gravado");
+  if (process.env.FOTOS) await p.screenshot({ path: `${process.env.FOTOS}/nao-gravados.png` });
+  const coberto = await p.evaluate(() => {
+    const a = document.querySelector("[data-aviso-nao-gravados]").getBoundingClientRect();
+    return [...document.querySelectorAll("button, input")].some((x) => { const r = x.getBoundingClientRect(); return r.width && !x.closest("[data-aviso-nao-gravados]") && r.left < a.right && r.right > a.left && r.top < a.bottom && r.bottom > a.top; });
+  });
+  ok(!coberto, "o aviso não cobre nenhum botão");
+  await p.getByRole("button", { name: "Fechar aviso" }).click();
+  await p.evaluate(() => { window.__v.definirEditavel(false); window.__v.definirEditavel(true); });
+  ok((await avisos(p)) === 0, "fechado, não volta para o mesmo arquivo");
+
+  // coluna B filtrada por condição (> 30 e < 90)
+  const abrirFiltro = async () => {
+    const a = await p.evaluate(() => { const z = window.__v.planilha.abas[0]; return (z.largurasColunas.get(1) ?? z.larguraPadrao) / 2; });
+    const m = await centro(p, 0, 1);
+    const zoom = await p.evaluate(() => window.__v.zoom);
+    const r = await p.evaluate(() => { const q = document.querySelector("canvas").getBoundingClientRect(); return { l: q.left, t: q.top }; });
+    await p.mouse.click(r.l + (m.x + a - 10 - r.l) * zoom, r.t + (m.y - r.t) * zoom);
+  };
+  // logo abaixo de "Valor" há 3 linhas ocultas com barra de dados: nada delas pode aparecer no pé do cabeçalho
+  const risco = await p.evaluate(() => {
+    const a = window.__v.planilha.abas[0]; const q = document.querySelector("canvas"); const e = q.width / q.getBoundingClientRect().width; const z = window.__v.zoom;
+    const x = 46 + (a.largurasColunas.get(0) ?? a.larguraPadrao) * z + 6; const y = 24 + (a.alturasLinhas.get(0) ?? a.alturaPadrao) * z;
+    const d = q.getContext("2d").getImageData(Math.round(x * e), Math.round((y - 3) * e), 1, 2).data;
+    return [d[0], d[1], d[2], d[4], d[5], d[6]].join();
+  });
+  ok(risco === "255,255,255,255,255,255", `barra de dados de linha oculta não aparece (${risco})`);
+  const caixa = p.getByRole("dialog", { name: "Filtro da coluna" });
+  const filtro = () => p.evaluate(() => { const a = window.__v.planilha.abas[0]; return { cond: a.filtro.condicoes?.size ?? 0, lista: a.filtro.colunas.size, ocultas: a.ocultaLinhas.size }; });
+  const f0 = await filtro();
+  await abrirFiltro();
+  ok((await caixa.count()) === 1 && (await caixa.locator("input:checked").count()) === 5, "a lista do filtro mostra marcados os valores que a condição deixa passar");
+  await caixa.getByRole("button", { name: "Aplicar" }).click();
+  ok(JSON.stringify(await filtro()) === JSON.stringify(f0) && f0.cond === 1, "Aplicar sem mudar nada mantém a condição");
+  await abrirFiltro();
+  await caixa.getByRole("button", { name: "Limpar filtro desta coluna" }).click();
+  const f1 = await filtro();
+  ok(f1.cond === 0 && f1.ocultas === 0, "limpar o filtro tira a condição e mostra as linhas");
+  await p.evaluate(() => window.__v.desfazer());
+  ok(JSON.stringify(await filtro()) === JSON.stringify(f0), "Ctrl+Z devolve a condição");
+  ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
+  await p.close();
+}
+
 await b.close();
 console.log(`\n${total - falhas}/${total} verificações ok`);
 process.exit(falhas ? 1 : 0);

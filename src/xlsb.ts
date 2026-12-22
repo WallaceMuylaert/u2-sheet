@@ -383,6 +383,7 @@ export function lerXlsb(bytes: Uint8Array, opcoes: OpcoesXlsb = {}): Planilha {
       const dz = lerDesenhosDaAba(`xl/${info.alvo}`, (c) => (zip[c] ? strFromU8(zip[c]!) : null), (c) => zip[c] ?? null);
       if (dz.graficos.length) aba.graficos = dz.graficos.map((g) => resolverTamanho(aba, g));
       if (dz.imagens.length) aba.imagens = dz.imagens.map((g) => resolverTamanho(aba, g));
+      if (dz.formas.length) aba.preservado = { ...aba.preservado, formas: dz.formas };
     } catch {
       // desenho mal formado não impede abrir
     }

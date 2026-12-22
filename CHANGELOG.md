@@ -29,6 +29,12 @@ Segue [Versionamento Semântico](https://semver.org/lang/pt-BR/). Enquanto a ver
 - **Classificação personalizada** com até 3 critérios.
 - **Fórmulas:** de ~90 para 155 funções (data, estatística, financeiras, texto, informação); constantes de matriz (`{1,2;3,4}`); referências de tabela (`Tabela1[Coluna]`, `[@Coluna]`); prefixo `_xlfn.` do Excel; fórmulas compartilhadas.
 - **Impressão e PDF** (Ctrl+P): estilos, mesclagens, tabelas, condicional, gráficos e imagens; orientação, ajustar à largura, área de impressão e linhas repetidas, lidas e gravadas no `.xlsx`.
+- **Salvar sem perder o que o U2 não edita:** ao gravar o `.xlsx`, continuam no arquivo o texto com partes formatadas na mesma célula, a proteção (da aba, da pasta e das células), a cor da aba, os minigráficos (sparklines), as formas e caixas de texto, as quebras de página, a escala e as opções de impressão, o tema, o formato de linhas e colunas inteiras e o de células vazias. Acompanham inserir e excluir linhas e colunas e renomear, duplicar e excluir abas. As formas e os minigráficos ainda não aparecem na tela, e a proteção não impede a edição no U2.
+- **Aviso do que não será gravado:** se o arquivo tem algo que se perderia ao salvar (tabela dinâmica, macros, segmentação de dados…), um aviso aparece ao editar; na API, `naoGravados`.
+- **Filtro por condição** ("maior que", "contém", 10 primeiros, acima da média, por mês…) vindo do arquivo é lido, reaplicado e gravado. Criar uma condição pela tela ainda não.
+- **Validação que olha outra aba** (o formato novo do Excel) é lida.
+- **Alternar entre ver e editar** sem recriar a planilha: `definirEditavel(sim)` e `definirFaixa(sim)` mantêm a seleção, a rolagem e o Ctrl+Z; `editavel` diz como está; `rotuloSalvar` troca o texto do botão de salvar.
+- **Ctrl+Z também para** largura de coluna, altura de linha, ajuste ao conteúdo e congelar painéis.
 - **Celular:** toque, rolar, segurar e arrastar para selecionar, pinça para o zoom.
 - **Leitor de tela:** anúncio da célula ativa.
 - **Faixa de ferramentas** com as guias Início, Inserir, Dados, Layout e Exibir.
@@ -44,6 +50,10 @@ Segue [Versionamento Semântico](https://semver.org/lang/pt-BR/). Enquanto a ver
 - `CHAR(128)` e CSVs em Windows-1252 saíam errados no intervalo 128–159.
 - Lista de validação vinda de um intervalo (`=$A$1:$A$5`) era recusada.
 - Salvar apagava os dados das abas ocultas.
+- Arquivos com datas contadas a partir de 1904 (Excel antigo do Mac) mostravam as datas quatro anos antes.
+- Barras de dados, ícones e o triângulo das notas de linhas ocultas deixavam um risco na linha vizinha.
+- Salvar com um texto ainda aberto na barra de fórmulas deixava esse texto de fora.
+- Na cópia de uma aba com tabela filtrada, o filtro apontava para a tabela original.
 
 ## [0.1.0]
 

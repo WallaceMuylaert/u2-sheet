@@ -1,4 +1,5 @@
 import { ancoraDePosicao, PALETA, posicaoAbsoluta } from "./grafico";
+import { xmlFormas } from "./preservar";
 import type { Aba, Flutuante, Grafico, SerieGrafico } from "./model";
 
 /** Gravação dos gráficos: um drawing por aba (com as âncoras) e um chart por gráfico. */
@@ -61,7 +62,7 @@ export function xmlDoGrafico(g: Grafico): string {
 }
 
 /** XML do drawing de uma aba. O i-ésimo objeto (gráfico ou imagem) usa o relacionamento rId{i+1}. */
-export function xmlDoDesenho(aba: Aba, objetos: Flutuante[]): string {
+export function xmlDoDesenho(aba: Aba, objetos: Flutuante[], formas: string[] = []): string {
   const ancoras = objetos.map((g, i) => {
     const p = posicaoAbsoluta(aba, g);
     const a = ancoraDePosicao(aba, p.x, p.y);
@@ -72,5 +73,5 @@ export function xmlDoDesenho(aba: Aba, objetos: Flutuante[]): string {
         : `<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${i + 2}" name="Gráfico ${i + 1}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rId${i + 1}"/></a:graphicData></a:graphic></xdr:graphicFrame>`;
     return `<xdr:oneCellAnchor><xdr:from><xdr:col>${a.c}</xdr:col><xdr:colOff>${e(a.dx)}</xdr:colOff><xdr:row>${a.l}</xdr:row><xdr:rowOff>${e(a.dy)}</xdr:rowOff></xdr:from><xdr:ext cx="${e(g.largura)}" cy="${e(g.altura)}"/>${corpo}<xdr:clientData/></xdr:oneCellAnchor>`;
   });
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">${ancoras.join("")}</xdr:wsDr>`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">${ancoras.join("")}${xmlFormas(formas, objetos.length + 2)}</xdr:wsDr>`;
 }

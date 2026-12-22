@@ -11,6 +11,8 @@ import { indiceParaColuna } from "./xlsx";
 import type { Aba, Borda, Estilo, Planilha } from "./model";
 import { FORMATOS_EMBUTIDOS } from "./numfmt";
 import { xmlCondicionais } from "./condicionalXlsx";
+import { xmlColunasDoFiltro } from "./filtro";
+import { xmlExtensoes, xmlQuebras } from "./preservar";
 import { xmlValidacoes } from "./validacao";
 import { xmlTabela } from "./tabela";
 import { xmlComentarios, xmlLinks, xmlVmlDasNotas } from "./notas";
@@ -74,8 +76,10 @@ function xmlEstilos(estilos: Estilo[], dxfs: string[] = []): string {
     const alinha = e.alinhamentoH !== "general" || e.alinhamentoV !== "bottom" || e.quebra || !!e.recuo || !!e.rotacao;
     const rot = e.rotacao === 255 ? 255 : e.rotacao ? (e.rotacao > 0 ? e.rotacao : 90 - e.rotacao) : 0; // abaixo da horizontal: 90 + graus
     const al = alinha ? `<alignment${e.alinhamentoH !== "general" ? ` horizontal="${e.alinhamentoH}"` : ""}${e.alinhamentoV !== "bottom" ? ` vertical="${e.alinhamentoV}"` : ""}${rot ? ` textRotation="${rot}"` : ""}${e.quebra ? ' wrapText="1"' : ""}${e.recuo ? ` indent="${e.recuo}"` : ""}/>` : "";
-    const attrs = `numFmtId="${nf}" fontId="${f}" fillId="${fu}" borderId="${b}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"${alinha ? ' applyAlignment="1"' : ""}`;
-    return al ? `<xf ${attrs}>${al}</xf>` : `<xf ${attrs}/>`;
+    const prot = `${e.bloqueada === false ? ' locked="0"' : ""}${e.formulaOculta ? ' hidden="1"' : ""}`;
+    const miolo = al + (prot ? `<protection${prot}/>` : "");
+    const attrs = `numFmtId="${nf}" fontId="${f}" fillId="${fu}" borderId="${b}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"${alinha ? ' applyAlignment="1"' : ""}${prot ? ' applyProtection="1"' : ""}`;
+    return miolo ? `<xf ${attrs}>${miolo}</xf>` : `<xf ${attrs}/>`;
   });
   const nfXml = [...formatos].map(([cod, id]) => `<numFmt numFmtId="${id}" formatCode="${escaparXml(cod)}"/>`).join("");
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet ${NS}>${formatos.size ? `<numFmts count="${formatos.size}">${nfXml}</numFmts>` : ""}<fonts count="${fontes.itens.length}">${fontes.itens.join("")}</fonts><fills count="${fundos.itens.length}">${fundos.itens.join("")}</fills><borders count="${bordas.itens.length}">${bordas.itens.join("")}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${xfs.length}">${xfs.join("")}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>${dxfs.length ? `<dxfs count="${dxfs.length}">${dxfs.join("")}</dxfs>` : ""}</styleSheet>`;
@@ -86,12 +90,15 @@ const EXTENSOES: Record<string, string> = { "image/png": "png", "image/jpeg": "j
 const larguraEmCaracteres = (px: number): number => Math.round((px / 7) * 1e6) / 1e6;
 
 function xmlAba(aba: Aba, compartilhadas: Map<string, number>, lista: string[], temDesenho = false, condicionais = "", tabelas: string[] = [], links = "", vml: string | null = null): string {
-  const sst = (t: string): number => {
-    let i = compartilhadas.get(t);
+  const guardado = aba.preservado;
+  // a lista guarda o miolo pronto do <si>: texto comum e texto com partes formatadas nunca se confundem
+  const sst = (cel: import("./model").Celula, t: string): number => {
+    const si = cel.rico?.texto === t ? cel.rico.xml : `<t xml:space="preserve">${escaparXml(t)}</t>`;
+    let i = compartilhadas.get(si);
     if (i === undefined) {
       i = lista.length;
-      lista.push(t);
-      compartilhadas.set(t, i);
+      lista.push(si);
+      compartilhadas.set(si, i);
     }
     return i;
   };
@@ -103,6 +110,7 @@ function xmlAba(aba: Aba, compartilhadas: Map<string, number>, lista: string[], 
   }
   for (const l of aba.alturasLinhas.keys()) if (!porLinha.has(l)) porLinha.set(l, []);
   for (const l of aba.ocultaLinhas) if (!porLinha.has(l)) porLinha.set(l, []);
+  for (const l of guardado?.estiloLinhas?.keys() ?? []) if (!porLinha.has(l)) porLinha.set(l, []);
   // o resumo (a linha depois do grupo) também precisa existir: é nela que o Excel guarda `collapsed`
   for (const l of aba.nivelLinhas?.keys() ?? []) for (const k of [l, l + 1]) if (!porLinha.has(k)) porLinha.set(k, []);
 
@@ -120,18 +128,31 @@ function xmlAba(aba: Aba, compartilhadas: Map<string, number>, lista: string[], 
       if (cel.erro) return `<c r="${ref}"${s} t="e">${f}<v>${escaparXml(String(v ?? "#VALUE!"))}</v></c>`;
       if (typeof v === "number") return `<c r="${ref}"${s}>${f}<v>${Number.isFinite(v) ? String(v) : "0"}</v></c>`;
       if (typeof v === "boolean") return `<c r="${ref}"${s} t="b">${f}<v>${v ? 1 : 0}</v></c>`;
-      if (typeof v === "string" && v !== "") return f ? `<c r="${ref}"${s} t="str">${f}<v>${escaparXml(v)}</v></c>` : `<c r="${ref}"${s} t="s"><v>${sst(v)}</v></c>`;
+      if (typeof v === "string" && v !== "") return f ? `<c r="${ref}"${s} t="str">${f}<v>${escaparXml(v)}</v></c>` : `<c r="${ref}"${s} t="s"><v>${sst(cel, v)}</v></c>`;
       return f ? `<c r="${ref}"${s}>${f}</c>` : `<c r="${ref}"${s}/>`;
     });
-    const attrs = `r="${l + 1}"${ht !== undefined ? ` ht="${ht * 0.75}" customHeight="1"` : ""}${aba.ocultaLinhas.has(l) ? ' hidden="1"' : ""}${aba.nivelLinhas?.get(l) ? ` outlineLevel="${aba.nivelLinhas.get(l)}"` : ""}${recolhidaAbaixo(aba, "linhas", l) ? ' collapsed="1"' : ""}`;
+    const estiloLinha = guardado?.estiloLinhas?.get(l);
+    const attrs = `r="${l + 1}"${estiloLinha ? ` s="${estiloLinha}" customFormat="1"` : ""}${ht !== undefined ? ` ht="${ht * 0.75}" customHeight="1"` : ""}${aba.ocultaLinhas.has(l) ? ' hidden="1"' : ""}${aba.nivelLinhas?.get(l) ? ` outlineLevel="${aba.nivelLinhas.get(l)}"` : ""}${recolhidaAbaixo(aba, "linhas", l) ? ' collapsed="1"' : ""}`;
     return `<row ${attrs}>${cels.join("")}</row>`;
   });
 
   const colunas = new Set<number>([...aba.largurasColunas.keys(), ...aba.ocultaColunas, ...[...(aba.nivelColunas?.keys() ?? [])].flatMap((k) => [k, k + 1])]);
-  const cols = [...colunas].sort((a, b) => a - b).map((c) => {
+  const estilosCol = guardado?.estiloColunas ?? [];
+  const estiloAttr = (e: number | undefined): string => (e ? ` style="${e}"` : "");
+  const colsXml = [...colunas].sort((a, b) => a - b).map((c): [number, string] => {
     const w = aba.largurasColunas.get(c);
-    return `<col min="${c + 1}" max="${c + 1}" width="${larguraEmCaracteres(w ?? aba.larguraPadrao)}" customWidth="1"${aba.ocultaColunas.has(c) ? ' hidden="1"' : ""}${aba.nivelColunas?.get(c) ? ` outlineLevel="${aba.nivelColunas.get(c)}"` : ""}${recolhidaAbaixo(aba, "colunas", c) ? ' collapsed="1"' : ""}/>`;
+    return [c, `<col min="${c + 1}" max="${c + 1}" width="${larguraEmCaracteres(w ?? aba.larguraPadrao)}" customWidth="1"${estiloAttr(estilosCol.find((x) => c >= x.de && c <= x.ate)?.estilo)}${aba.ocultaColunas.has(c) ? ' hidden="1"' : ""}${aba.nivelColunas?.get(c) ? ` outlineLevel="${aba.nivelColunas.get(c)}"` : ""}${recolhidaAbaixo(aba, "colunas", c) ? ' collapsed="1"' : ""}/>`];
   });
+  // colunas só com formato padrão: os trechos entre as que já saíram acima
+  const jaEscritas = colsXml.map(([c]) => c);
+  for (const x of estilosCol) {
+    let de = x.de;
+    for (const c of [...jaEscritas.filter((k) => k >= x.de && k <= x.ate), x.ate + 1]) {
+      if (c > de) colsXml.push([de, `<col min="${de + 1}" max="${c}" width="${larguraEmCaracteres(aba.larguraPadrao)}"${estiloAttr(x.estilo)}/>`]);
+      de = c + 1;
+    }
+  }
+  const cols = colsXml.sort((a, b) => a[0] - b[0]).map(([, x]) => x);
 
   const congelado = aba.congelarLinhas > 0 || aba.congelarColunas > 0;
   const topo = `${indiceParaColuna(aba.congelarColunas)}${aba.congelarLinhas + 1}`;
@@ -140,7 +161,8 @@ function xmlAba(aba: Aba, compartilhadas: Map<string, number>, lista: string[], 
     : "";
   const mesclas = aba.mesclagens.map((m) => `<mergeCell ref="${indiceParaColuna(m.c1)}${m.l1 + 1}:${indiceParaColuna(m.c2)}${m.l2 + 1}"/>`);
 
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet ${NS} ${NS_R}>${aba.impressao?.ajustarLargura ? '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' : ""}<sheetViews><sheetView workbookViewId="0"${aba.mostrarGrade ? "" : ' showGridLines="0"'}>${painel}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="${aba.alturaPadrao * 0.75}" defaultColWidth="${larguraEmCaracteres(aba.larguraPadrao)}"${nivelMaximo(aba, "linhas") ? ` outlineLevelRow="${nivelMaximo(aba, "linhas")}"` : ""}${nivelMaximo(aba, "colunas") ? ` outlineLevelCol="${nivelMaximo(aba, "colunas")}"` : ""}/>${cols.length ? `<cols>${cols.join("")}</cols>` : ""}<sheetData>${linhas.join("")}</sheetData>${xmlFiltro(aba)}${mesclas.length ? `<mergeCells count="${mesclas.length}">${mesclas.join("")}</mergeCells>` : ""}${condicionais}${xmlValidacoes(aba.validacoes ?? [], (m) => `${indiceParaColuna(m.c1)}${m.l1 + 1}:${indiceParaColuna(m.c2)}${m.l2 + 1}`)}${links}${xmlPagina(aba)}${temDesenho ? '<drawing r:id="rId1"/>' : ""}${vml ? `<legacyDrawing r:id="${vml}"/>` : ""}${tabelas.length ? `<tableParts count="${tabelas.length}">${tabelas.map((id) => `<tablePart r:id="${id}"/>`).join("")}</tableParts>` : ""}</worksheet>`;
+  const ajuste = ajusteDePagina(aba);
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet ${NS} ${NS_R}>${guardado?.corAba || ajuste ? `<sheetPr>${guardado?.corAba ?? ""}${ajuste ? '<pageSetUpPr fitToPage="1"/>' : ""}</sheetPr>` : ""}<sheetViews><sheetView workbookViewId="0"${aba.mostrarGrade ? "" : ' showGridLines="0"'}${guardado?.vista ?? ""}>${painel}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="${aba.alturaPadrao * 0.75}" defaultColWidth="${larguraEmCaracteres(aba.larguraPadrao)}"${nivelMaximo(aba, "linhas") ? ` outlineLevelRow="${nivelMaximo(aba, "linhas")}"` : ""}${nivelMaximo(aba, "colunas") ? ` outlineLevelCol="${nivelMaximo(aba, "colunas")}"` : ""}/>${cols.length ? `<cols>${cols.join("")}</cols>` : ""}<sheetData>${linhas.join("")}</sheetData>${guardado?.protecao ?? ""}${xmlFiltro(aba)}${mesclas.length ? `<mergeCells count="${mesclas.length}">${mesclas.join("")}</mergeCells>` : ""}${condicionais}${xmlValidacoes(aba.validacoes ?? [], (m) => `${indiceParaColuna(m.c1)}${m.l1 + 1}:${indiceParaColuna(m.c2)}${m.l2 + 1}`)}${links}${xmlPagina(aba)}${temDesenho ? '<drawing r:id="rId1"/>' : ""}${vml ? `<legacyDrawing r:id="${vml}"/>` : ""}${tabelas.length ? `<tableParts count="${tabelas.length}">${tabelas.map((id) => `<tablePart r:id="${id}"/>`).join("")}</tableParts>` : ""}${xmlExtensoes(guardado)}</worksheet>`;
 }
 
 function xmlFiltro(aba: Aba): string {
@@ -148,11 +170,7 @@ function xmlFiltro(aba: Aba): string {
   // filtro de tabela: vai dentro do arquivo da tabela, não da aba
   if (!f || (f.tabela && aba.tabelas?.some((t) => t.nome === f.tabela))) return "";
   const i = f.intervalo;
-  const colunas = [...f.colunas].sort((a, b) => a[0] - b[0]).map(([c, marcados]) => {
-    const itens = [...marcados].filter((t) => t !== "").map((t) => `<filter val="${escaparXml(t)}"/>`).join("");
-    return `<filterColumn colId="${c - i.c1}"><filters${marcados.has("") ? ' blank="1"' : ""}>${itens}</filters></filterColumn>`;
-  });
-  return `<autoFilter ref="${indiceParaColuna(i.c1)}${i.l1 + 1}:${indiceParaColuna(i.c2)}${i.l2 + 1}">${colunas.join("")}</autoFilter>`;
+  return `<autoFilter ref="${indiceParaColuna(i.c1)}${i.l1 + 1}:${indiceParaColuna(i.c2)}${i.l2 + 1}">${xmlColunasDoFiltro(f, i.c1)}</autoFilter>`;
 }
 
 /** Gera os bytes de um .xlsx. */
@@ -176,7 +194,9 @@ export function escreverXlsx(p: Planilha): Uint8Array {
     const regras = xmlCondicionais(a.condicionais ?? [], (m) => `${indiceParaColuna(m.c1)}${m.l1 + 1}:${indiceParaColuna(m.c2)}${m.l2 + 1}`, (x) => dxfs.id(x));
     const relsAba: string[] = [];
     const idsTabelas: string[] = [];
-    let proximo = objetos.length ? 2 : 1;
+    const formas = a.preservado?.formas ?? [];
+    const temDesenho = objetos.length > 0 || formas.length > 0;
+    let proximo = temDesenho ? 2 : 1;
     const ref = (m: { l1: number; c1: number; l2: number; c2: number }): string => `${indiceParaColuna(m.c1)}${m.l1 + 1}:${indiceParaColuna(m.c2)}${m.l2 + 1}`;
     for (const t of a.tabelas ?? []) {
       const n = ++nTabelas;
@@ -200,13 +220,13 @@ export function escreverXlsx(p: Planilha): Uint8Array {
       idVml = `rId${proximo}`;
       relsAba.push(rel(proximo++, "vmlDrawing", `../drawings/vmlDrawing${n}.vml`));
     }
-    arquivos[`xl/worksheets/sheet${i + 1}.xml`] = strToU8(xmlAba(a, compartilhadas, lista, objetos.length > 0, regras, idsTabelas, links.xml, idVml));
-    if (!objetos.length) {
+    arquivos[`xl/worksheets/sheet${i + 1}.xml`] = strToU8(xmlAba(a, compartilhadas, lista, temDesenho, regras, idsTabelas, links.xml, idVml));
+    if (!temDesenho) {
       if (relsAba.length) arquivos[`xl/worksheets/_rels/sheet${i + 1}.xml.rels`] = relacoes(relsAba);
       return;
     }
     const d = ++nDesenhos;
-    arquivos[`xl/drawings/drawing${d}.xml`] = strToU8(xmlDoDesenho(a, objetos));
+    arquivos[`xl/drawings/drawing${d}.xml`] = strToU8(xmlDoDesenho(a, objetos, formas));
     extras.push(`<Override PartName="/xl/drawings/drawing${d}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>`);
     arquivos[`xl/worksheets/_rels/sheet${i + 1}.xml.rels`] = relacoes([rel(1, "drawing", `../drawings/drawing${d}.xml`), ...relsAba]);
     const rels = objetos.map((g, k) => {
@@ -224,23 +244,41 @@ export function escreverXlsx(p: Planilha): Uint8Array {
     });
     arquivos[`xl/drawings/_rels/drawing${d}.xml.rels`] = relacoes(rels);
   });
-  const sst = lista.map((t) => `<si><t xml:space="preserve">${escaparXml(t)}</t></si>`).join("");
+  const sst = lista.map((si) => `<si>${si}</si>`).join("");
   arquivos["xl/sharedStrings.xml"] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><sst ${NS} count="${lista.length}" uniqueCount="${lista.length}">${sst}</sst>`);
   arquivos["xl/styles.xml"] = strToU8(xmlEstilos(p.estilos, dxfs.itens));
-  arquivos["xl/workbook.xml"] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook ${NS} ${NS_R}><bookViews><workbookView/></bookViews><sheets>${abas.map((a, i) => `<sheet name="${escaparXml(a.nome.slice(0, 31))}" sheetId="${i + 1}"${a.oculta ? ` state="${a.oculta}"` : ""} r:id="rId${i + 1}"/>`).join("")}</sheets>${xmlNomesDefinidos(p, abas)}</workbook>`);
-  arquivos["xl/_rels/workbook.xml.rels"] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${abas.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}<Relationship Id="rId${abas.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId${abas.length + 2}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/></Relationships>`);
+  if (p.temaXml) {
+    arquivos["xl/theme/theme1.xml"] = strToU8(p.temaXml);
+    extras.push('<Override PartName="/xl/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>');
+  }
+  arquivos["xl/workbook.xml"] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook ${NS} ${NS_R}>${p.protecao ?? ""}<bookViews><workbookView/></bookViews><sheets>${abas.map((a, i) => `<sheet name="${escaparXml(a.nome.slice(0, 31))}" sheetId="${i + 1}"${a.oculta ? ` state="${a.oculta}"` : ""} r:id="rId${i + 1}"/>`).join("")}</sheets>${xmlNomesDefinidos(p, abas)}</workbook>`);
+  arquivos["xl/_rels/workbook.xml.rels"] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${abas.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}<Relationship Id="rId${abas.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId${abas.length + 2}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/>${p.temaXml ? `<Relationship Id="rId${abas.length + 3}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/theme1.xml"/>` : ""}</Relationships>`);
   arquivos["_rels/.rels"] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`);
   arquivos["[Content_Types].xml"] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${[...midias].join("")}<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${abas.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>${extras.join("")}</Types>`);
   return zipSync(arquivos);
 }
 
-/** `pageMargins` e `pageSetup` (só se a aba tiver configuração de página). */
+/** "Ajustar para N páginas": o que foi escolhido no U2 (uma de largura) ou, sem isso, o que veio no arquivo. */
+function ajusteDePagina(aba: Aba): { largura: number; altura: number } | null {
+  const doArquivo = aba.preservado?.ajustePagina;
+  if (aba.impressao?.ajustarLargura) return { largura: 1, altura: doArquivo?.altura ?? 0 };
+  // largura 1 e o ajuste desligado: foi desligado aqui
+  return doArquivo && doArquivo.largura !== 1 ? doArquivo : null;
+}
+
+/** Opções, margens, papel, cabeçalho, rodapé e quebras (só o que a aba tiver). */
 function xmlPagina(aba: Aba): string {
-  const cfg = aba.impressao;
-  if (!cfg || (!cfg.paisagem && !cfg.ajustarLargura && !cfg.margens && !cfg.papel && !cfg.cabecalho && !cfg.rodape && !cfg.primeiraDiferente && !cfg.paresDiferentes)) return "";
-  const m = cfg.margens ?? { esq: 0.7, dir: 0.7, cima: 0.75, baixo: 0.75 };
-  const ps = [cfg.paisagem ? ' orientation="landscape"' : "", cfg.ajustarLargura ? ' fitToWidth="1" fitToHeight="0"' : ""].join("");
-  return `<pageMargins left="${m.esq}" right="${m.dir}" top="${m.cima}" bottom="${m.baixo}" header="0.3" footer="0.3"/>${ps || cfg.papel ? `<pageSetup paperSize="${PAPEIS[cfg.papel ?? PAPEL_PADRAO].codigo}"${ps}/>` : ""}${xmlCabecalhoRodape(cfg)}`;
+  const cfg = aba.impressao ?? {};
+  const guardado = aba.preservado;
+  const ajuste = ajusteDePagina(aba);
+  const escala = ajuste ? undefined : guardado?.escala;
+  let pagina = "";
+  if (cfg.paisagem || ajuste || escala || cfg.margens || cfg.papel || cfg.cabecalho || cfg.rodape || cfg.primeiraDiferente || cfg.paresDiferentes) {
+    const m = cfg.margens ?? { esq: 0.7, dir: 0.7, cima: 0.75, baixo: 0.75 };
+    const ps = [escala ? ` scale="${escala}"` : "", ajuste ? ` fitToWidth="${ajuste.largura}" fitToHeight="${ajuste.altura}"` : "", cfg.paisagem ? ' orientation="landscape"' : ""].join("");
+    pagina = `<pageMargins left="${m.esq}" right="${m.dir}" top="${m.cima}" bottom="${m.baixo}" header="0.3" footer="0.3"/>${ps || cfg.papel ? `<pageSetup paperSize="${PAPEIS[cfg.papel ?? PAPEL_PADRAO].codigo}"${ps}/>` : ""}${xmlCabecalhoRodape(cfg)}`;
+  }
+  return (guardado?.opcoesImpressao ?? "") + pagina + xmlQuebras(guardado);
 }
 
 /** `headerFooter`: ímpares (odd), pares (even) e primeira página (first), na ordem que o Excel exige. */
