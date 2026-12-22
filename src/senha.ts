@@ -1,0 +1,172 @@
+import { lerFluxoOle, ehOle } from "./xls";
+import { attr, primeiro } from "./xml";
+
+/**
+ * Arquivo do Office protegido por senha para abrir (Arquivo → Proteger pasta de trabalho → Criptografar com senha).
+ * O .xlsx fica dentro de um arquivo composto (OLE), cifrado com AES. Aqui: o formato "Agile" (Office 2010 em diante)
+ * e o "Standard" (Office 2007), com a WebCrypto do navegador ou do Node 18+.
+ */
+
+/** Erro de quem precisa pedir a senha (ou dizer que ela está errada). */
+export class SenhaNecessaria extends Error {
+  constructor(readonly errada = false) {
+    super(errada ? "A senha está incorreta." : "Este arquivo está protegido por senha.");
+    this.name = "SenhaNecessaria";
+  }
+}
+
+/** O arquivo é um pacote do Office cifrado com senha? */
+export function estaCriptografado(bytes: Uint8Array): boolean {
+  if (!ehOle(bytes)) return false;
+  try {
+    return lerFluxoOle(bytes, ["EncryptionInfo"]) !== null && lerFluxoOle(bytes, ["EncryptedPackage"]) !== null;
+  } catch {
+    return false;
+  }
+}
+
+const HASHES: Record<string, string> = { SHA512: "SHA-512", "SHA-512": "SHA-512", SHA384: "SHA-384", SHA256: "SHA-256", SHA1: "SHA-1", "SHA-1": "SHA-1" };
+
+const sutil = (): SubtleCrypto => globalThis.crypto.subtle;
+const buf = (b: Uint8Array): Uint8Array<ArrayBuffer> => (b.buffer instanceof ArrayBuffer && b.byteOffset === 0 && b.byteLength === b.buffer.byteLength ? (b as Uint8Array<ArrayBuffer>) : new Uint8Array(b));
+
+async function hash(nome: string, ...partes: Uint8Array[]): Promise<Uint8Array> {
+  const total = partes.reduce((n, p) => n + p.length, 0);
+  const junto = new Uint8Array(total);
+  let o = 0;
+  for (const p of partes) {
+    junto.set(p, o);
+    o += p.length;
+  }
+  return new Uint8Array(await sutil().digest(nome, junto));
+}
+
+const utf16le = (s: string): Uint8Array => {
+  const b = new Uint8Array(s.length * 2);
+  for (let i = 0; i < s.length; i++) {
+    b[2 * i] = s.charCodeAt(i) & 0xff;
+    b[2 * i + 1] = s.charCodeAt(i) >> 8;
+  }
+  return b;
+};
+const u32le = (n: number): Uint8Array => {
+  const b = new Uint8Array(4);
+  new DataView(b.buffer).setUint32(0, n >>> 0, true);
+  return b;
+};
+const deBase64 = (t: string): Uint8Array => Uint8Array.from(atob(t), (ch) => ch.charCodeAt(0));
+/** Corta ou completa (com 0x36, como manda a especificação) até `n` bytes. */
+const ajustar = (b: Uint8Array, n: number, enche = 0x36): Uint8Array => {
+  if (b.length >= n) return b.slice(0, n);
+  const r = new Uint8Array(n).fill(enche);
+  r.set(b);
+  return r;
+};
+
+/**
+ * AES-CBC sem preenchimento (a WebCrypto só decifra com PKCS#7): cifra um bloco de preenchimento válido
+ * encadeado ao último bloco do texto e o acrescenta, para que a decifragem tire exatamente esse bloco.
+ */
+async function aesCbcSemPreenchimento(chave: Uint8Array, iv: Uint8Array, dados: Uint8Array): Promise<Uint8Array> {
+  const k = await sutil().importKey("raw", buf(chave), "AES-CBC", false, ["encrypt", "decrypt"]);
+  const ultimo = dados.length >= 16 ? dados.slice(dados.length - 16) : iv;
+  const extra = new Uint8Array(await sutil().encrypt({ name: "AES-CBC", iv: buf(ultimo) }, k, new Uint8Array(16).fill(16))).slice(0, 16);
+  const tudo = new Uint8Array(dados.length + 16);
+  tudo.set(dados);
+  tudo.set(extra, dados.length);
+  return new Uint8Array(await sutil().decrypt({ name: "AES-CBC", iv: buf(iv) }, k, tudo));
+}
+
+/** AES-ECB (Standard): bloco a bloco, como CBC com vetor zero. */
+async function aesEcb(chave: Uint8Array, dados: Uint8Array): Promise<Uint8Array> {
+  const saida = new Uint8Array(dados.length);
+  const zero = new Uint8Array(16);
+  for (let o = 0; o + 16 <= dados.length; o += 16) saida.set(await aesCbcSemPreenchimento(chave, zero, dados.subarray(o, o + 16)), o);
+  return saida;
+}
+
+const iguais = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
+
+// ------------------------------------------------------------------ Agile
+
+const BLOCO_VERIFICADOR_ENTRADA = new Uint8Array([0xfe, 0xa7, 0xd2, 0x76, 0x3b, 0x4b, 0x9e, 0x79]);
+const BLOCO_VERIFICADOR_VALOR = new Uint8Array([0xd7, 0xaa, 0x0f, 0x6d, 0x30, 0x61, 0x34, 0x4e]);
+const BLOCO_CHAVE = new Uint8Array([0x14, 0x6e, 0x0b, 0xe7, 0xab, 0xac, 0xd0, 0xd6]);
+
+async function agile(info: Uint8Array, pacote: Uint8Array, senha: string): Promise<Uint8Array> {
+  const xml = new TextDecoder().decode(info.subarray(8));
+  const kd = primeiro(xml, "keyData");
+  const ek = primeiro(xml, "encryptedKey");
+  if (!kd || !ek) throw new Error("Criptografia não reconhecida.");
+  const nomeHash = HASHES[(attr(ek, "hashAlgorithm") ?? "SHA512").toUpperCase()];
+  const nomeHashDados = HASHES[(attr(kd, "hashAlgorithm") ?? "SHA512").toUpperCase()];
+  if (!nomeHash || !nomeHashDados || !/AES/i.test(attr(ek, "cipherAlgorithm") ?? "AES")) throw new Error("Criptografia não suportada.");
+  const giros = Number(attr(ek, "spinCount") ?? 100000);
+  const bitsChave = Number(attr(ek, "keyBits") ?? 256) / 8;
+  const blocoEk = Number(attr(ek, "blockSize") ?? 16);
+  const salEk = deBase64(attr(ek, "saltValue") ?? "");
+  // H0 = H(sal + senha); Hn = H(n + Hn-1)
+  let h = await hash(nomeHash, salEk, utf16le(senha));
+  for (let i = 0; i < giros; i++) h = await hash(nomeHash, u32le(i), h);
+  const chaveDe = async (bloco: Uint8Array): Promise<Uint8Array> => ajustar(await hash(nomeHash, h, bloco), bitsChave);
+  const iv = ajustar(salEk, blocoEk);
+  // confere a senha antes de decifrar o pacote inteiro
+  const entrada = await aesCbcSemPreenchimento(await chaveDe(BLOCO_VERIFICADOR_ENTRADA), iv, deBase64(attr(ek, "encryptedVerifierHashInput") ?? ""));
+  const valor = await aesCbcSemPreenchimento(await chaveDe(BLOCO_VERIFICADOR_VALOR), iv, deBase64(attr(ek, "encryptedVerifierHashValue") ?? ""));
+  const esperado = await hash(nomeHash, entrada.subarray(0, salEk.length));
+  if (!iguais(esperado, valor.subarray(0, esperado.length))) throw new SenhaNecessaria(true);
+  const segredo = (await aesCbcSemPreenchimento(await chaveDe(BLOCO_CHAVE), iv, deBase64(attr(ek, "encryptedKeyValue") ?? ""))).subarray(0, Number(attr(kd, "keyBits") ?? 256) / 8);
+  // o pacote: 8 bytes com o tamanho e blocos de 4096, cada um com o seu vetor
+  const tamanho = Number(new DataView(pacote.buffer, pacote.byteOffset, 8).getBigUint64(0, true));
+  const salKd = deBase64(attr(kd, "saltValue") ?? "");
+  const blocoKd = Number(attr(kd, "blockSize") ?? 16);
+  const dados = pacote.subarray(8);
+  const saida = new Uint8Array(Math.ceil(dados.length / 16) * 16);
+  for (let i = 0, o = 0; o < dados.length; i++, o += 4096) {
+    let pedaco = dados.subarray(o, Math.min(o + 4096, dados.length));
+    if (pedaco.length % 16) pedaco = ajustar(pedaco, Math.ceil(pedaco.length / 16) * 16, 0);
+    const ivSeg = ajustar(await hash(nomeHashDados, salKd, u32le(i)), blocoKd);
+    saida.set(await aesCbcSemPreenchimento(segredo, ivSeg, pedaco), o);
+  }
+  return saida.subarray(0, tamanho);
+}
+
+// ------------------------------------------------------------------ Standard (Office 2007)
+
+async function standard(info: Uint8Array, pacote: Uint8Array, senha: string): Promise<Uint8Array> {
+  const d = new DataView(info.buffer, info.byteOffset, info.byteLength);
+  const tamCabecalho = d.getUint32(8, true);
+  const cab = 12;
+  const bitsChave = d.getUint32(cab + 16, true) || 128;
+  const v = cab + tamCabecalho;
+  const tamSal = d.getUint32(v, true);
+  const sal = info.subarray(v + 4, v + 4 + tamSal);
+  const verificador = info.subarray(v + 20, v + 36);
+  const tamHashVer = d.getUint32(v + 36, true);
+  const hashVer = info.subarray(v + 40, v + 40 + 32);
+  let h = await hash("SHA-1", sal, utf16le(senha));
+  for (let i = 0; i < 50000; i++) h = await hash("SHA-1", u32le(i), h);
+  const final = await hash("SHA-1", h, u32le(0));
+  const x1 = await hash("SHA-1", new Uint8Array(64).fill(0x36).map((b, i) => b ^ (final[i] ?? 0)));
+  const x2 = await hash("SHA-1", new Uint8Array(64).fill(0x5c).map((b, i) => b ^ (final[i] ?? 0)));
+  const chave = new Uint8Array([...x1, ...x2]).subarray(0, bitsChave / 8);
+  const ver = await aesEcb(chave, verificador);
+  const hv = await aesEcb(chave, hashVer);
+  if (!iguais(await hash("SHA-1", ver), hv.subarray(0, tamHashVer))) throw new SenhaNecessaria(true);
+  const tamanho = Number(new DataView(pacote.buffer, pacote.byteOffset, 8).getBigUint64(0, true));
+  let dados = pacote.subarray(8);
+  if (dados.length % 16) dados = ajustar(dados, Math.ceil(dados.length / 16) * 16, 0);
+  return (await aesEcb(chave, dados)).subarray(0, tamanho);
+}
+
+/** Decifra e devolve o pacote (o .xlsx de dentro). Senha errada: `SenhaNecessaria(true)`. */
+export async function descriptografar(bytes: Uint8Array, senha: string): Promise<Uint8Array> {
+  const info = lerFluxoOle(bytes, ["EncryptionInfo"]);
+  const pacote = lerFluxoOle(bytes, ["EncryptedPackage"]);
+  if (!info || !pacote) throw new Error("Este arquivo não está criptografado.");
+  const maior = info[0]! | (info[1]! << 8);
+  const menor = info[2]! | (info[3]! << 8);
+  if (maior === 4 && menor === 4) return agile(info, pacote, senha);
+  if ((maior === 3 || maior === 4) && menor === 2) return standard(info, pacote, senha);
+  throw new Error("Este tipo de criptografia (RC4, do Office 97–2003) não é suportado.");
+}

@@ -35,7 +35,7 @@ Legenda do U2: ✅ feito · 🟡 parcial · ❌ falta. Caixinha: `[x]` quando o 
 | Abrir `.ods` | parcial (só valores salvos) | ✅ | valores, fórmulas, estilos, mesclagens | [x] |
 | Abrir `.csv` / `.tsv` / `.txt` | sim | ✅ | separador e codificação descobertos | [x] |
 | Abrir HTML com tabela e XML 2003 | não citado | ✅ | | [x] |
-| Arquivo com senha | não citado | ❌ | | [ ] |
+| Arquivo com senha | não citado | 🟡 | abre `.xlsx` com senha para abrir (criptografia Agile do Office 2010+ e Standard do 2007), pedindo a senha de novo se errada; testado com arquivo cifrado conforme a especificação, **falta conferir com um arquivo do Excel**; não grava com senha; `.xls` com RC4 não abre | [ ] |
 | Salvar `.xlsx` | sim | ✅ | conferido com openpyxl | [x] |
 | Salvar `.csv` / `.tsv` | sim | ✅ | UTF-8 com BOM | [x] |
 | Salvar `.xlsb`, `.xls`, `.ods` | não citado | ❌ | os outros formatos saem como `.xlsx` | [ ] |

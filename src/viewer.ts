@@ -13,6 +13,7 @@ import { dividirCabecalho, juntarCabecalho, type PartesDoTexto } from "./cabecal
 import { acharNome, comandoDefinirNome, comandoExcluirNome, comandoRenomearNome, erroDeRenomear, destinoDoNome, erroDoNomeDefinido, refDoIntervalo } from "./nomes";
 import { abasVisiveis, comandoOcultarAba, abaVazia, comandoDuplicarAba, comandoExcluirAba, comandoMoverAba, comandoNovaAba, comandoRenomearAba, erroDoNome, nomeLivre } from "./abas";
 import { areaDaAlca, mudancasAutoPreencher, type Sentido } from "./autopreencher";
+import { descriptografar, estaCriptografado, SenhaNecessaria } from "./senha";
 import { celulaBloqueada, protecaoDa, senhaConfere, xmlProtecao, type Permissao } from "./protecao";
 import { desenharForma, lerFormas, retanguloDaForma, type Forma } from "./formas";
 import { desenharSparkline, lerSparklines, valoresSparkline, type GrupoSparkline } from "./sparklines";
@@ -417,7 +418,29 @@ export class VisualizadorPlanilha {
    * O conteúdo decide o formato; `nome` só desempata (ex.: .tsv) e vira o nome usado ao salvar.
    */
   async abrir(bytes: Uint8Array | ArrayBuffer, nome?: string): Promise<void> {
-    const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    let b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    // protegido por senha para abrir: pede a senha (de novo, se errada) e abre o que estava cifrado
+    if (estaCriptografado(b)) {
+      let pergunta = `"${nome ?? "Este arquivo"}" está protegido. Senha:`;
+      for (;;) {
+        const senha = await this.#perguntar(pergunta, "", false, true);
+        if (senha === null) return;
+        try {
+          this.mostrarCarregando("Abrindo arquivo protegido…");
+          b = await descriptografar(b, senha);
+          break;
+        } catch (e) {
+          if (!(e instanceof SenhaNecessaria)) {
+            this.ocultarCarregando();
+            void this.#escolher("Arquivo protegido", e instanceof Error ? e.message : String(e), ["OK"]);
+            return;
+          }
+          pergunta = "A senha está incorreta. Tente de novo (maiúsculas e minúsculas contam):";
+        } finally {
+          this.ocultarCarregando();
+        }
+      }
+    }
     if (nome) this.#nomeAberto = nome;
     this.mostrarCarregando();
     try {

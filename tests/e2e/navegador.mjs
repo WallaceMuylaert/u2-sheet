@@ -1,6 +1,7 @@
 // Teste de regressão no navegador de verdade (canvas, teclado, mouse, área de transferência).
 // Uso: npm run dev (outra janela)  e  PLAYWRIGHT_CHROMIUM=/caminho/chrome npm run e2e
 import { chromium } from "playwright-core";
+import { readFileSync } from "node:fs";
 
 const URL_BASE = process.env.URL_BASE ?? "http://localhost:5199/";
 const exe = process.env.PLAYWRIGHT_CHROMIUM;
@@ -1632,6 +1633,24 @@ console.log("Dados: texto para colunas, remover duplicados, auditoria, filtro po
   await p.keyboard.press("Enter");
   await p.waitForFunction(() => !window.__v.protegida);
   ok(true, "senha certa desprotege");
+  ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
+  await p.close();
+}
+
+console.log("Arquivo com senha para abrir");
+{
+  const p = await abrir();
+  const bytes = [...readFileSync(new URL("../fixtures/senha.xlsx", import.meta.url))];
+  await p.evaluate((b) => { void window.__v.abrir(new Uint8Array(b), "senha.xlsx"); }, bytes);
+  const campo = p.locator("input[type=password]");
+  await campo.fill("errada");
+  await p.keyboard.press("Enter");
+  await p.waitForFunction(() => /incorreta/.test(document.querySelector("[role=dialog]")?.getAttribute("aria-label") ?? ""));
+  ok(true, "senha errada pede de novo");
+  await campo.fill("abc123");
+  await p.keyboard.press("Enter");
+  await p.waitForFunction(() => window.__v.planilha.abas[0].celulas.get("1,0")?.valor === "Ana", null, { timeout: 15000 });
+  ok(true, "senha certa abre o arquivo");
   ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
   await p.close();
 }

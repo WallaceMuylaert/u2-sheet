@@ -6,6 +6,7 @@ import { lerOds } from "./ods";
 import { ehOle, lerXls } from "./xls";
 import { lerXlsb } from "./xlsb";
 import { lerXlsx, type OpcoesLeitura } from "./xlsx";
+import { descriptografar, estaCriptografado, SenhaNecessaria } from "./senha";
 
 /** Abre qualquer formato que o Excel abre (e que já sabemos ler): o conteúdo decide, a extensão só desempata. */
 
@@ -59,6 +60,8 @@ export interface OpcoesArquivo extends OpcoesLeitura {
 }
 
 export function lerArquivo(bytes: Uint8Array, opcoes: OpcoesArquivo = {}): Planilha {
+  // com senha para abrir: quem chama pede a senha e usa lerArquivoComSenha
+  if (estaCriptografado(bytes)) throw new SenhaNecessaria();
   const formato = detectarFormato(bytes, opcoes.nome);
   switch (formato) {
     case "xlsx": return lerXlsx(bytes, opcoes);
@@ -71,6 +74,11 @@ export function lerArquivo(bytes: Uint8Array, opcoes: OpcoesArquivo = {}): Plani
     case "xlsb": return lerXlsb(bytes, opcoes);
     default: throw new Error("Este arquivo não parece ser uma planilha.");
   }
+}
+
+/** Abre um arquivo protegido por senha (o .xlsx cifrado do Office). Senha errada: rejeita com `SenhaNecessaria(true)`. */
+export async function lerArquivoComSenha(bytes: Uint8Array, senha: string, opcoes: OpcoesArquivo = {}): Promise<Planilha> {
+  return lerArquivo(estaCriptografado(bytes) ? await descriptografar(bytes, senha) : bytes, opcoes);
 }
 
 /** Formatos que só abrimos: ao salvar, viram .xlsx. CSV e TSV podem ser salvos como vieram. */
