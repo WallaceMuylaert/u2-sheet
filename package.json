@@ -1,6 +1,6 @@
 {
   "name": "u2-sheet",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Visualizador e editor de planilhas .xlsx no navegador, em TypeScript e canvas: fórmulas, gráficos, imagens e formatação condicional.",
   "license": "MIT",
   "type": "module",
