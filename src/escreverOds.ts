@@ -1,0 +1,268 @@
+import { strToU8, zipSync } from "fflate";
+import { dataDeSerial } from "./datas";
+import { analisar, type Nodo } from "./formulas";
+import { chave, type Aba, type Borda, type Celula, type Estilo, type Planilha } from "./model";
+import { formatoEhData } from "./numfmt";
+import { indiceParaColuna } from "./xlsx";
+
+/**
+ * Gravação em .ods (OpenDocument Planilha, do LibreOffice): valores, fórmulas, estilos, formatos comuns de número e data,
+ * mesclagens, larguras, alturas, linhas e colunas ocultas e notas. Gráficos, imagens, tabelas, filtros, validação e
+ * formatação condicional ficam de fora.
+ */
+
+const X = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const CM = (px: number): string => `${(px / (96 / 2.54)).toFixed(3)}cm`;
+
+const NS = [
+  'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"',
+  'xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0"',
+  'xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"',
+  'xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"',
+  'xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"',
+  'xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0"',
+  'xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2"',
+  'xmlns:dc="http://purl.org/dc/elements/1.1/"',
+  'office:version="1.2"',
+].join(" ");
+
+// ------------------------------------------------------------------ fórmulas
+
+const nomeAba = (aba: string | null): string => (aba === null ? "" : /^[A-Za-z_][\w]*$/.test(aba) ? aba : `'${aba.replace(/'/g, "''")}'`);
+const ponto = (p: { l: number; c: number; absL: boolean; absC: boolean }): string => `${p.absC ? "$" : ""}${indiceParaColuna(p.c)}${p.absL ? "$" : ""}${p.l + 1}`;
+
+function nodoOds(n: Nodo): string {
+  switch (n.t) {
+    case "num": return String(n.v);
+    case "str": return `"${n.v.replace(/"/g, '""')}"`;
+    case "bool": return n.v ? "TRUE()" : "FALSE()";
+    case "err": return n.v;
+    case "vazio": return "";
+    case "nome": return n.nome;
+    case "tabelaRef": throw new Error("referência de tabela");
+    case "matriz": return `{${n.v.map((l) => l.map((x) => (typeof x === "object" ? x.erro : typeof x === "string" ? `"${x}"` : String(x))).join(";")).join("|")}}`;
+    case "ref": return `[${nomeAba(n.aba)}.${ponto(n.p)}]`;
+    case "range": return `[${nomeAba(n.aba)}.${ponto(n.a)}:${nomeAba(n.aba) ? nomeAba(n.aba) : ""}.${ponto(n.b)}]`;
+    case "un": return `${n.op}${embrulhar(n.x)}`;
+    case "pct": return `${embrulhar(n.x)}%`;
+    case "fn": return `${n.nome}(${n.args.map(nodoOds).join(";")})`;
+    case "bin": return `${embrulhar(n.a)}${n.op}${embrulhar(n.b)}`;
+  }
+}
+/** Operações dentro de operações vão entre parênteses: não muda o resultado e dispensa a tabela de precedência. */
+const embrulhar = (n: Nodo): string => (n.t === "bin" ? `(${nodoOds(n)})` : nodoOds(n));
+
+/** Fórmula do Excel (como guardada, sem "=") para o OpenFormula do .ods; null se não der para converter. */
+export function formulaParaOds(formula: string): string | null {
+  try {
+    return `of:=${nodoOds(analisar(formula))}`;
+  } catch {
+    return null;
+  }
+}
+
+// ------------------------------------------------------------------ formatos
+
+/** Estilo de dados (number:*-style) para um código de formato; null = "Geral". */
+function estiloDeDados(nome: string, fmt: string): string | null {
+  const f = fmt.split(";")[0]!.replace(/\[[^\]]*\]/g, "");
+  if (fmt === "General" || !f) return null;
+  if (formatoEhData(fmt)) {
+    const partes: string[] = [];
+    for (const m of f.matchAll(/(yyyy|yy|mmmm|mmm|mm|m|dddd|ddd|dd|d|hh|h|ss|s|AM\/PM|"[^"]*"|.)/gi)) {
+      const t = m[0];
+      const curto = t.length === 1;
+      const minutos = /^m{1,2}$/i.test(t) && /h[^a-z]*$/i.test(f.slice(0, m.index)) ;
+      if (/^y/i.test(t)) partes.push(`<number:year${t.length > 2 ? ' number:style="long"' : ""}/>`);
+      else if (/^d{3,4}$/i.test(t)) partes.push(`<number:day-of-week${t.length > 3 ? ' number:style="long"' : ""}/>`);
+      else if (/^d/i.test(t)) partes.push(`<number:day${curto ? "" : ' number:style="long"'}/>`);
+      else if (/^m{3,4}$/i.test(t)) partes.push(`<number:month number:textual="true"${t.length > 3 ? ' number:style="long"' : ""}/>`);
+      else if (/^m/i.test(t)) partes.push(minutos ? `<number:minutes${curto ? "" : ' number:style="long"'}/>` : `<number:month${curto ? "" : ' number:style="long"'}/>`);
+      else if (/^h/i.test(t)) partes.push(`<number:hours${curto ? "" : ' number:style="long"'}/>`);
+      else if (/^s/i.test(t)) partes.push(`<number:seconds${curto ? "" : ' number:style="long"'}/>`);
+      else if (/^am\/pm$/i.test(t)) partes.push("<number:am-pm/>");
+      else partes.push(`<number:text>${X(t.replace(/^"|"$/g, "").replace(/\\/g, ""))}</number:text>`);
+    }
+    return `<number:date-style style:name="${nome}">${partes.join("")}</number:date-style>`;
+  }
+  const casas = /0\.(0+)/.exec(f)?.[1]?.length ?? 0;
+  const grupo = /#,##0|0,000/.test(f);
+  const num = `<number:number number:decimal-places="${casas}" number:min-decimal-places="${casas}" number:min-integer-digits="1"${grupo ? ' number:grouping="true"' : ""}/>`;
+  if (f.includes("%")) return `<number:percentage-style style:name="${nome}">${num}<number:text>%</number:text></number:percentage-style>`;
+  const moeda = /"([^"]*)"/.exec(f)?.[1] ?? (/[$€£¥]/.exec(f)?.[0] ?? null);
+  if (moeda) return `<number:currency-style style:name="${nome}"><number:currency-symbol>${X(moeda.trim())}</number:currency-symbol><number:text> </number:text>${num}</number:currency-style>`;
+  if (/[0#]/.test(f)) return `<number:number-style style:name="${nome}">${num}</number:number-style>`;
+  return null;
+}
+
+const borda = (b: Borda | undefined): string | null => {
+  if (!b) return null;
+  const larg = /thick/.test(b.estilo) ? "2.5pt" : /medium/.test(b.estilo) ? "1.5pt" : "0.75pt";
+  const tipo = /double/.test(b.estilo) ? "double" : /dash|dot/.test(b.estilo) ? "dashed" : "solid";
+  return `${larg} ${tipo} ${b.cor}`;
+};
+
+function estiloDeCelula(nome: string, e: Estilo, dados: string | null): string {
+  const texto = [`fo:font-size="${e.tamanho}pt"`, `style:font-name="${X(e.fonte)}"`];
+  if (e.negrito) texto.push('fo:font-weight="bold"');
+  if (e.italico) texto.push('fo:font-style="italic"');
+  if (e.sublinhado) texto.push('style:text-underline-style="solid" style:text-underline-width="auto" style:text-underline-color="font-color"');
+  if (e.tachado) texto.push('style:text-line-through-style="solid"');
+  if (!e.corAutomatica) texto.push(`fo:color="${e.cor}"`);
+  const cel: string[] = [];
+  if (e.fundo) cel.push(`fo:background-color="${e.fundo}"`);
+  for (const [lado, nomeLado] of [["esq", "left"], ["dir", "right"], ["cima", "top"], ["baixo", "bottom"]] as const) {
+    const b = borda(e.bordas[lado]);
+    if (b) cel.push(`fo:border-${nomeLado}="${b}"`);
+  }
+  if (e.quebra) cel.push('fo:wrap-option="wrap"');
+  cel.push(`style:vertical-align="${e.alinhamentoV === "center" ? "middle" : e.alinhamentoV}"`);
+  if (e.rotacao && e.rotacao !== 255) cel.push(`style:rotation-angle="${(e.rotacao + 360) % 360}"`);
+  const par = e.alinhamentoH === "general" ? "" : `<style:paragraph-properties fo:text-align="${e.alinhamentoH === "left" ? "start" : e.alinhamentoH === "right" ? "end" : e.alinhamentoH === "fill" ? "start" : e.alinhamentoH}"${e.recuo ? ` fo:margin-left="${(e.recuo * 0.25).toFixed(2)}cm"` : ""}/>`;
+  return `<style:style style:name="${nome}" style:family="table-cell" style:parent-style-name="Default"${dados ? ` style:data-style-name="${dados}"` : ""}><style:table-cell-properties ${cel.join(" ")}/>${par}<style:text-properties ${texto.join(" ")}/></style:style>`;
+}
+
+// ------------------------------------------------------------------ células
+
+const ISO = (serial: number): string => {
+  const d = dataDeSerial(serial);
+  const seg = Math.round((serial - Math.floor(serial)) * 86400);
+  const p = (n: number, t = 2): string => String(n).padStart(t, "0");
+  return `${p(d.getUTCFullYear(), 4)}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}${seg ? `T${p(Math.floor(seg / 3600))}:${p(Math.floor(seg / 60) % 60)}:${p(seg % 60)}` : ""}`;
+};
+
+function xmlCelula(p: Planilha, aba: Aba, l: number, c: number, cel: Celula | undefined, estiloNome: (i: number) => string, span: string): string {
+  const nota = aba.comentarios?.get(chave(l, c));
+  const anotacao = nota ? `<office:annotation><dc:creator>${X(nota.autor)}</dc:creator>${nota.texto.split("\n").map((t) => `<text:p>${X(t)}</text:p>`).join("")}</office:annotation>` : "";
+  const st = cel && cel.estilo ? ` table:style-name="${estiloNome(cel.estilo)}"` : "";
+  if (!cel || (cel.valor === null && cel.formula === undefined)) return `<table:table-cell${st}${span}>${anotacao}</table:table-cell>`;
+  const f = cel.formula !== undefined ? formulaParaOds(cel.formula) : null;
+  const at: string[] = [];
+  if (f) at.push(`table:formula="${X(f)}"`);
+  const fmt = p.estilos[cel.estilo]?.formato ?? "General";
+  const v = cel.valor;
+  if (cel.erro) at.push('office:value-type="string" office:string-value=""');
+  else if (typeof v === "number") {
+    if (formatoEhData(fmt)) at.push(`office:value-type="date" office:date-value="${ISO(v)}"`);
+    else if (fmt.includes("%")) at.push(`office:value-type="percentage" office:value="${v}"`);
+    else at.push(`office:value-type="float" office:value="${v}"`);
+  } else if (typeof v === "boolean") at.push(`office:value-type="boolean" office:boolean-value="${v}"`);
+  else at.push('office:value-type="string"');
+  const texto = cel.texto.split("\n").map((t) => `<text:p>${X(t)}</text:p>`).join("");
+  return `<table:table-cell${st} ${at.join(" ")}${span}>${anotacao}${texto}</table:table-cell>`;
+}
+
+export function escreverOds(p: Planilha): Uint8Array {
+  // estilos usados (de célula, de dados, de coluna e de linha)
+  const usados = new Set<number>();
+  for (const aba of p.abas) for (const cel of aba.celulas.values()) if (cel.estilo) usados.add(cel.estilo);
+  const nomeEstilo = (i: number): string => `ce${i}`;
+  const dados: string[] = [];
+  const celulas: string[] = [];
+  for (const i of usados) {
+    const e = p.estilos[i];
+    if (!e) continue;
+    const ds = estiloDeDados(`N${i}`, e.formato);
+    if (ds) dados.push(ds);
+    celulas.push(estiloDeCelula(nomeEstilo(i), e, ds ? `N${i}` : null));
+  }
+  const colunas = new Map<number, string>();
+  const linhas = new Map<number, string>();
+  const estCol = (w: number): string => {
+    if (!colunas.has(w)) colunas.set(w, `co${colunas.size + 1}`);
+    return colunas.get(w)!;
+  };
+  const estLin = (h: number): string => {
+    if (!linhas.has(h)) linhas.set(h, `ro${linhas.size + 1}`);
+    return linhas.get(h)!;
+  };
+
+  const tabelas = p.abas.map((aba) => {
+    const cobertas = new Set<string>();
+    const ancoras = new Map<string, string>();
+    for (const m of aba.mesclagens) {
+      ancoras.set(chave(m.l1, m.c1), ` table:number-columns-spanned="${m.c2 - m.c1 + 1}" table:number-rows-spanned="${m.l2 - m.l1 + 1}"`);
+      for (let l = m.l1; l <= m.l2; l++) for (let c = m.c1; c <= m.c2; c++) if (l !== m.l1 || c !== m.c1) cobertas.add(chave(l, c));
+    }
+    // colunas: largura e visibilidade
+    let cols = "";
+    let ultimaCol = Math.max(aba.colunas - 1, 0);
+    for (const m of aba.mesclagens) ultimaCol = Math.max(ultimaCol, m.c2);
+    for (const k of aba.celulas.keys()) ultimaCol = Math.max(ultimaCol, +k.slice(k.indexOf(",") + 1));
+    for (let c = 0; c <= ultimaCol; c++) {
+      const w = aba.largurasColunas.get(c) ?? aba.larguraPadrao;
+      cols += `<table:table-column table:style-name="${estCol(w)}"${aba.ocultaColunas.has(c) ? ' table:visibility="collapse"' : ""} table:default-cell-style-name="Default"/>`;
+    }
+    // linhas: só até a última usada; vazias seguidas viram uma com "repetida"
+    const porLinha = new Map<number, Array<[number, Celula]>>();
+    for (const [k, cel] of aba.celulas) {
+      const v = k.indexOf(",");
+      const l = +k.slice(0, v);
+      (porLinha.get(l) ?? porLinha.set(l, []).get(l)!).push([+k.slice(v + 1), cel]);
+    }
+    for (const k of aba.comentarios?.keys() ?? []) {
+      const v = k.indexOf(",");
+      const l = +k.slice(0, v);
+      if (!porLinha.has(l)) porLinha.set(l, []);
+      const lista = porLinha.get(l)!;
+      if (!lista.some(([c]) => c === +k.slice(v + 1))) lista.push([+k.slice(v + 1), undefined as unknown as Celula]);
+    }
+    let rows = "";
+    let vazias = 0;
+    const despejarVazias = (): void => {
+      if (vazias) rows += `<table:table-row table:style-name="${estLin(aba.alturaPadrao)}"${vazias > 1 ? ` table:number-rows-repeated="${vazias}"` : ""}><table:table-cell/></table:table-row>`;
+      vazias = 0;
+    };
+    let ultimaLinha = aba.linhas - 1;
+    for (const l of porLinha.keys()) ultimaLinha = Math.max(ultimaLinha, l);
+    for (const m of aba.mesclagens) ultimaLinha = Math.max(ultimaLinha, m.l2);
+    for (const l of aba.alturasLinhas.keys()) ultimaLinha = Math.max(ultimaLinha, l);
+    for (let l = 0; l <= ultimaLinha; l++) {
+      const lista = (porLinha.get(l) ?? []).sort((a, b) => a[0] - b[0]);
+      const especial = aba.alturasLinhas.has(l) || aba.ocultaLinhas.has(l);
+      if (!lista.length && !especial && !aba.mesclagens.some((m) => l >= m.l1 && l <= m.l2)) {
+        vazias++;
+        continue;
+      }
+      despejarVazias();
+      let r = `<table:table-row table:style-name="${estLin(aba.alturasLinhas.get(l) ?? aba.alturaPadrao)}"${aba.ocultaLinhas.has(l) ? ' table:visibility="collapse"' : ""}>`;
+      let proxima = 0;
+      let ultimaColuna = -1;
+      for (const [c] of lista) ultimaColuna = Math.max(ultimaColuna, c);
+      for (const m of aba.mesclagens) if (l >= m.l1 && l <= m.l2) ultimaColuna = Math.max(ultimaColuna, m.c2);
+      for (let c = 0; c <= ultimaColuna; c++) {
+        const k = chave(l, c);
+        const cel = aba.celulas.get(k);
+        const temAlgo = cobertas.has(k) || ancoras.has(k) || !!cel || aba.comentarios?.has(k);
+        if (!temAlgo) continue;
+        if (c > proxima) r += `<table:table-cell${c - proxima > 1 ? ` table:number-columns-repeated="${c - proxima}"` : ""}/>`;
+        r += cobertas.has(k) ? "<table:covered-table-cell/>" : xmlCelula(p, aba, l, c, cel, nomeEstilo, ancoras.get(k) ?? "");
+        proxima = c + 1;
+      }
+      if (proxima === 0) r += "<table:table-cell/>";
+      rows += `${r}</table:table-row>`;
+    }
+    despejarVazias();
+    return `<table:table table:name="${X(aba.nome)}" table:style-name="ta1">${cols}${rows}</table:table>`;
+  });
+
+  const automaticos = [
+    '<style:style style:name="ta1" style:family="table" style:master-page-name="Default"><style:table-properties table:display="true" style:writing-mode="lr-tb"/></style:style>',
+    ...[...colunas].map(([w, n]) => `<style:style style:name="${n}" style:family="table-column"><style:table-column-properties fo:break-before="auto" style:column-width="${CM(w)}"/></style:style>`),
+    ...[...linhas].map(([h, n]) => `<style:style style:name="${n}" style:family="table-row"><style:table-row-properties style:row-height="${CM(h)}" fo:break-before="auto" style:use-optimal-row-height="false"/></style:style>`),
+    ...dados,
+    ...celulas,
+  ].join("");
+  const conteudo = `<?xml version="1.0" encoding="UTF-8"?><office:document-content ${NS}><office:automatic-styles>${automaticos}</office:automatic-styles><office:body><office:spreadsheet>${tabelas.join("")}</office:spreadsheet></office:body></office:document-content>`;
+  const estilos = `<?xml version="1.0" encoding="UTF-8"?><office:document-styles ${NS}><office:styles><style:style style:name="Default" style:family="table-cell"><style:text-properties style:font-name="Calibri" fo:font-size="11pt"/></style:style></office:styles><office:master-styles><style:master-page style:name="Default"/></office:master-styles></office:document-styles>`;
+  const manifesto = `<?xml version="1.0" encoding="UTF-8"?><manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.2"><manifest:file-entry manifest:full-path="/" manifest:version="1.2" manifest:media-type="application/vnd.oasis.opendocument.spreadsheet"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="meta.xml" manifest:media-type="text/xml"/></manifest:manifest>`;
+  const meta = `<?xml version="1.0" encoding="UTF-8"?><office:document-meta ${NS} xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0"><office:meta><meta:generator>U2 Sheet</meta:generator></office:meta></office:document-meta>`;
+  // o "mimetype" vem primeiro e sem compressão (é assim que os programas reconhecem o .ods)
+  return zipSync({
+    mimetype: [strToU8("application/vnd.oasis.opendocument.spreadsheet"), { level: 0 }],
+    "content.xml": strToU8(conteudo),
+    "styles.xml": strToU8(estilos),
+    "meta.xml": strToU8(meta),
+    "META-INF/manifest.xml": strToU8(manifesto),
+  });
+}

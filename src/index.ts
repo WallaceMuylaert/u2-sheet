@@ -21,6 +21,7 @@ export type { Filtro } from "./model";
 export { localizar, type OpcoesBusca } from "./localizar";
 export { lerArquivo, lerArquivoComSenha, detectarFormato, EXTENSOES_DE_PLANILHA, type Formato, type OpcoesArquivo } from "./arquivo";
 export { SenhaNecessaria, estaCriptografado } from "./senha";
+export { escreverOds } from "./escreverOds";
 export { lerCsv, escreverCsv } from "./csv";
 export { lerOds } from "./ods";
 export { lerXls } from "./xls";

@@ -81,8 +81,8 @@ export async function lerArquivoComSenha(bytes: Uint8Array, senha: string, opcoe
   return lerArquivo(estaCriptografado(bytes) ? await descriptografar(bytes, senha) : bytes, opcoes);
 }
 
-/** Formatos que só abrimos: ao salvar, viram .xlsx. CSV e TSV podem ser salvos como vieram. */
-export const formatoDeGravacao = (nome?: string): "csv" | "tsv" | "xlsx" => {
+/** Formatos que só abrimos (.xls, .xlsb...): ao salvar, viram .xlsx. CSV, TSV e ODS podem ser salvos como vieram. */
+export const formatoDeGravacao = (nome?: string): "csv" | "tsv" | "xlsx" | "ods" => {
   const e = extensao(nome);
-  return e === "csv" ? "csv" : e === "tsv" || e === "tab" ? "tsv" : "xlsx";
+  return e === "csv" ? "csv" : e === "tsv" || e === "tab" ? "tsv" : e === "ods" ? "ods" : "xlsx";
 };

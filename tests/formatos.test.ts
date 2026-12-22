@@ -228,11 +228,12 @@ describe("detecção", () => {
     expect(() => lerArquivo(zipSync({ "xl/workbook.bin": new Uint8Array(1) }))).toThrow(/xlsb/);
     expect(() => lerArquivo(strToU8("%PDF-1.7"))).toThrow(/não parece ser uma planilha/);
   });
-  it("só CSV e TSV são gravados no próprio formato", () => {
+  it("CSV, TSV e ODS são gravados no próprio formato; o resto vira .xlsx", () => {
     expect(formatoDeGravacao("a.csv")).toBe("csv");
     expect(formatoDeGravacao("a.tsv")).toBe("tsv");
     expect(formatoDeGravacao("a.xls")).toBe("xlsx");
-    expect(formatoDeGravacao("a.ods")).toBe("xlsx");
+    expect(formatoDeGravacao("a.ods")).toBe("ods");
+    expect(formatoDeGravacao("a.xlsb")).toBe("xlsx");
   });
 });
 

@@ -46,6 +46,7 @@ Segue [Versionamento Semântico](https://semver.org/lang/pt-BR/). Enquanto a ver
 - **Gráficos de combinação, radar, bolhas e cascata.**
 - **Editar gráfico:** título, tipo, legenda, séries, cores e limites do eixo (dois cliques no gráfico).
 - **Abrir arquivo com senha** (`.xlsx` criptografado do Office 2007 em diante); na API, `lerArquivoComSenha`.
+- **Salvar em `.ods`**: o arquivo aberto como `.ods` é salvo como `.ods`; na API, `exportar("ods")` e `escreverOds`.
 - **Remover duplicados** e **Texto para colunas** na guia Dados.
 - **Ctrl+Z também para** largura de coluna, altura de linha, ajuste ao conteúdo e congelar painéis.
 - **Celular:** toque, rolar, segurar e arrastar para selecionar, pinça para o zoom.

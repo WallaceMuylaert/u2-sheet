@@ -38,7 +38,7 @@ Legenda do U2: ✅ feito · 🟡 parcial · ❌ falta. Caixinha: `[x]` quando o 
 | Arquivo com senha | não citado | 🟡 | abre `.xlsx` com senha para abrir (criptografia Agile do Office 2010+ e Standard do 2007), pedindo a senha de novo se errada; testado com arquivo cifrado conforme a especificação, **falta conferir com um arquivo do Excel**; não grava com senha; `.xls` com RC4 não abre | [ ] |
 | Salvar `.xlsx` | sim | ✅ | conferido com openpyxl | [x] |
 | Salvar `.csv` / `.tsv` | sim | ✅ | UTF-8 com BOM | [x] |
-| Salvar `.xlsb`, `.xls`, `.ods` | não citado | ❌ | os outros formatos saem como `.xlsx` | [ ] |
+| Salvar `.xlsb`, `.xls`, `.ods` | não citado | 🟡 | `.ods` grava valores, fórmulas (OpenFormula), estilos, formatos comuns, mesclagens, tamanhos, ocultas e notas (gráficos, imagens, tabelas, filtros, validação e condicional ficam de fora; conferido só com o leitor do U2); `.xls` e `.xlsb` ainda saem como `.xlsx` | [ ] |
 | Arquivo grande sem travar a página | parcial (grade virtual; arquivos enormes são prioridade futura) | ✅ | Worker acima de 256 KB | [x] |
 
 ## Edição

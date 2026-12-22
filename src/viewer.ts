@@ -20,6 +20,7 @@ import { desenharSparkline, lerSparklines, valoresSparkline, type GrupoSparkline
 import { aplicarFiltro, mostrarTudo, valoresDaColuna, valoresMarcados, xmlCondicao, type OperadorFiltro } from "./filtro";
 import { localizar, mudancasSubstituir, type OpcoesBusca, type Posicionada } from "./localizar";
 import { formatoDeGravacao } from "./arquivo";
+import { escreverOds } from "./escreverOds";
 import { lerEmSegundoPlano } from "./segundoPlano";
 import { escreverCsv } from "./csv";
 import { destinoLocal, urlSegura } from "./notas";
@@ -2897,10 +2898,11 @@ export class VisualizadorPlanilha {
 
   /** Gera os bytes de um .xlsx com o estado atual. */
   /** Bytes do arquivo: .xlsx, ou CSV/TSV da aba atual se `formato` pedir (ou se foi aberto um CSV/TSV). */
-  exportar(formato: "xlsx" | "csv" | "tsv" = formatoDeGravacao(this.#nomeDoArquivo)): Uint8Array {
+  exportar(formato: "xlsx" | "csv" | "tsv" | "ods" = formatoDeGravacao(this.#nomeDoArquivo)): Uint8Array {
     if (!this.#planilha) throw new Error("Nenhuma planilha aberta.");
     this.#confirmarEdicao();
     this.#gravarBarra();
+    if (formato === "ods") return escreverOds(this.#planilha);
     if (formato !== "xlsx" && this.#aba) return escreverCsv(this.#aba, this.#regiao, formato === "tsv" ? "\t" : undefined);
     return escreverXlsx(this.#planilha);
   }
@@ -2922,7 +2924,7 @@ export class VisualizadorPlanilha {
       this.#opcoes.aoSalvar(bytes, nome);
       return;
     }
-    const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: formato === "xlsx" ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : formato === "csv" ? "text/csv" : "text/tab-separated-values" }));
+    const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: formato === "ods" ? "application/vnd.oasis.opendocument.spreadsheet" : formato === "xlsx" ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : formato === "csv" ? "text/csv" : "text/tab-separated-values" }));
     const a = document.createElement("a");
     a.href = url;
     a.download = nome;
