@@ -42,6 +42,7 @@ Segue [Versionamento Semântico](https://semver.org/lang/pt-BR/). Enquanto a ver
 - **Formas e caixas de texto** do arquivo aparecem na tela.
 - **Proteger planilha:** impede editar as células bloqueadas, com senha compatível com o Excel; Bloquear célula libera as que podem ser editadas.
 - **Várias seleções** com Ctrl + clique: formatar e limpar valem em todas as faixas.
+- **Colar alarga a coluna** que ainda está na largura padrão, para caber o texto.
 - **Remover duplicados** e **Texto para colunas** na guia Dados.
 - **Ctrl+Z também para** largura de coluna, altura de linha, ajuste ao conteúdo e congelar painéis.
 - **Celular:** toque, rolar, segurar e arrastar para selecionar, pinça para o zoom.

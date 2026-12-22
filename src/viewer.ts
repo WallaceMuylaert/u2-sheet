@@ -3464,7 +3464,41 @@ export class VisualizadorPlanilha {
         mudancas.push(mudancaTexto(p, aba, l, c, t, this.#regiao));
       }
     }
-    this.#aplicar("Colar", mudancas);
+    if (!mudancas.length) return;
+    // autoajuste: coluna ainda na largura padrão alarga para caber o que foi colado (nunca estreita); é o mesmo passo do Ctrl+Z
+    const ctx = this.#canvas.getContext("2d");
+    const larguras = new Map<number, number>();
+    if (ctx) {
+      for (const m of mudancas) {
+        const cel = m.depois;
+        const v = m.chave.indexOf(",");
+        const c = +m.chave.slice(v + 1);
+        if (!cel || cel.texto === "" || aba.largurasColunas.has(c)) continue;
+        const est = p.estilos[cel.estilo];
+        if (!est || est.quebra) continue;
+        ctx.font = fonteCss(est);
+        const w = larguraIdeal([Math.max(...cel.texto.split("\n").map((t) => ctx.measureText(t).width))]);
+        if (w > aba.larguraPadrao && w > (larguras.get(c) ?? 0)) larguras.set(c, Math.min(w, 500));
+      }
+    }
+    const cmd = comandoCelulas("Colar", mudancas);
+    if (larguras.size) {
+      this.#executar({
+        rotulo: "Colar",
+        afetadas: cmd.afetadas,
+        soEstilo: false,
+        fazer: () => {
+          cmd.fazer();
+          for (const [c, w] of larguras) aba.largurasColunas.set(c, w);
+          this.#montarGeometria(aba);
+        },
+        desfazer: () => {
+          for (const c of larguras.keys()) aba.largurasColunas.delete(c);
+          cmd.desfazer();
+          this.#montarGeometria(aba);
+        },
+      });
+    } else this.#executar(cmd);
     this.#sel = { l: alvo.l1, c: alvo.c1 };
     this.#foco = { l: alvo.l2, c: alvo.c2 };
     this.#aoMudarSelecao();

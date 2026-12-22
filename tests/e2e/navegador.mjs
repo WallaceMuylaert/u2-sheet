@@ -1578,6 +1578,15 @@ console.log("Dados: texto para colunas, remover duplicados, auditoria, filtro po
   await multi.getByRole("button", { name: "OK" }).click();
   await p.keyboard.press("ArrowDown");
   ok((await p.evaluate(() => window.__v.selecao.outras.length)) === 0, "mover com o teclado desfaz a seleção múltipla");
+  // colar texto comprido alarga a coluna que estava na largura padrão; Ctrl+Z volta tudo
+  const colLivre = await p.evaluate(() => { const a = window.__v.planilha.abas[0]; for (let c = 3; c < 12; c++) if (!a.largurasColunas.has(c)) return c; return -1; });
+  await clicar(p, 24, colLivre);
+  const larg = () => p.evaluate((c) => window.__v.planilha.abas[0].largurasColunas.get(c) ?? null, colLivre);
+  await p.evaluate(() => window.__v.colarTexto("um texto bem comprido que não cabe na coluna"));
+  const depoisL = await larg();
+  ok(colLivre >= 0 && depoisL > 150, `colar alarga a coluna (${depoisL})`);
+  await p.keyboard.press("Control+z");
+  ok((await larg()) === null && (await celula(p, 24, colLivre)) === null, "Ctrl+Z desfaz a colagem e a largura juntas");
   // proteção: com senha, digitar numa célula bloqueada é recusado; a liberada aceita
   await clicar(p, 24, 2);
   await p.evaluate(() => window.__v.formatar?.({ bloqueada: false }));
