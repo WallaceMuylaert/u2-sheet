@@ -44,6 +44,7 @@ Segue [Versionamento Semântico](https://semver.org/lang/pt-BR/). Enquanto a ver
 - **Várias seleções** com Ctrl + clique: formatar e limpar valem em todas as faixas.
 - **Colar alarga a coluna** que ainda está na largura padrão, para caber o texto.
 - **Gráficos de combinação, radar, bolhas e cascata.**
+- **Editar gráfico:** título, tipo, legenda, séries, cores e limites do eixo (dois cliques no gráfico).
 - **Remover duplicados** e **Texto para colunas** na guia Dados.
 - **Ctrl+Z também para** largura de coluna, altura de linha, ajuste ao conteúdo e congelar painéis.
 - **Celular:** toque, rolar, segurar e arrastar para selecionar, pinça para o zoom.

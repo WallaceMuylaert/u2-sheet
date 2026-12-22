@@ -52,3 +52,19 @@ describe("gráficos novos", () => {
     }
   });
 });
+
+describe("limites do eixo", async () => {
+  const { escalaComLimites } = await import("../src/grafico");
+  it("respeita mínimo e máximo escolhidos", () => {
+    const e = escalaComLimites({ eixoMin: 2, eixoMax: 9 }, 0, 20, true);
+    expect([e.min, e.max, e.ticks[0], e.ticks.at(-1)]).toEqual([2, 9, 2, 9]);
+  });
+  it("grava e lê de volta", () => {
+    const p = base();
+    const g = graficoDaSelecao(p.abas[0]!, area, "coluna")!;
+    Object.assign(g, { eixoMin: -5, eixoMax: 15 });
+    p.abas[0]!.graficos = [g];
+    const volta = lerXlsx(escreverXlsx(p)).abas[0]!.graficos![0]!;
+    expect([volta.eixoMin, volta.eixoMax]).toEqual([-5, 15]);
+  });
+});

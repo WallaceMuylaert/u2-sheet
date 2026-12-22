@@ -96,6 +96,21 @@ function numeroBonito(x: number, arredondar: boolean): number {
 }
 
 /** Eixo com números "redondos" (0, 20, 40…), como o Excel. `incluirZero` para colunas, barras e áreas. */
+/** Escala automática, mas respeitando o mínimo e o máximo escolhidos para o eixo. */
+export function escalaComLimites(g: Pick<Grafico, "eixoMin" | "eixoMax">, min: number, max: number, incluirZero: boolean): Escala {
+  const lo = g.eixoMin ?? min;
+  const hi = g.eixoMax ?? max;
+  const e = escalaBonita(Math.min(lo, hi), Math.max(lo, hi), 6, incluirZero && g.eixoMin === undefined);
+  if (g.eixoMin === undefined && g.eixoMax === undefined) return e;
+  const emin = g.eixoMin ?? e.min;
+  const emax = g.eixoMax ?? e.max;
+  if (emax <= emin) return e;
+  const ticks = e.ticks.filter((t) => t >= emin - 1e-9 && t <= emax + 1e-9);
+  if (!ticks.length || ticks[0]! > emin) ticks.unshift(emin);
+  if (ticks.at(-1)! < emax) ticks.push(emax);
+  return { min: emin, max: emax, passo: e.passo, ticks };
+}
+
 export function escalaBonita(min: number, max: number, alvo = 6, incluirZero = true): Escala {
   if (!Number.isFinite(min) || !Number.isFinite(max)) return { min: 0, max: 1, passo: 0.2, ticks: [0, 0.2, 0.4, 0.6, 0.8, 1] };
   if (incluirZero) {
@@ -518,7 +533,7 @@ function desenharEixos(ctx: CanvasRenderingContext2D, g: Grafico, d: DadosGrafic
     }
   }
   if (min === Infinity) return;
-  const esc = escalaBonita(min, max, 6, g.tipo !== "linha");
+  const esc = escalaComLimites(g, min, max, g.tipo !== "linha");
   ctx.font = "11px system-ui, sans-serif";
   const rotulosCat = d.categorias;
   const larguraTick = Math.max(...esc.ticks.map((t) => ctx.measureText(fmt(t)).width));
@@ -573,6 +588,17 @@ function desenharEixos(ctx: CanvasRenderingContext2D, g: Grafico, d: DadosGrafic
   ctx.stroke();
 
   const centro = (i: number): number => (horizontal ? area.y + area.h - (i + 0.5) * banda : area.x + (i + 0.5) * banda);
+  // limites à mão podem deixar valores fora: o desenho fica dentro da área do gráfico
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(area.x, area.y - 4, area.w, area.h + 4);
+  ctx.clip();
+  try {
+    desenharSeries();
+  } finally {
+    ctx.restore();
+  }
+  function desenharSeries(): void {
   if (degraus) {
     // cascata: barra flutuante de um total ao outro; um fio liga o fim de uma ao começo da próxima
     const larg = banda / 1.5;
@@ -669,5 +695,6 @@ function desenharEixos(ctx: CanvasRenderingContext2D, g: Grafico, d: DadosGrafic
       ctx.stroke();
       if (empilha) topo.forEach((v, i) => (base[i] = v));
     });
+  }
   }
 }

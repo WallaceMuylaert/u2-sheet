@@ -66,6 +66,8 @@ export interface AcoesEdicao {
   niveisDeGrupo(): { linhas: number; colunas: number };
   localizar(substituir: boolean): void;
   grafico(tipo: TipoGrafico): void;
+  /** Abre o editor do gráfico selecionado (título, tipo, séries, cores, eixo). */
+  editarGrafico(): void;
   imagem(): void;
   condicional(tipo: TipoRapido): void;
   tabela(acao: AcaoTabela): void;
@@ -603,6 +605,7 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
         grandes("Radar", "Gráfico de radar (teia) com os dados selecionados", "gRadar", () => ed.grafico("radar")),
         grandes("Bolhas", "Gráfico de bolhas: colunas X, Y e tamanho", "gBolhas", () => ed.grafico("bolhas")),
         grandes("Cascata", "Gráfico de cascata: entradas e saídas acumuladas", "gCascata", () => ed.grafico("cascata")),
+        grandes("Editar gráfico", "Título, tipo, legenda, séries, cores e limites do eixo do gráfico selecionado (ou dê dois cliques nele)", "gCombo", () => ed.editarGrafico()),
       ),
     ];
     const pagina = (rot: string, titulo: string, ic: string, itens: () => ItemMenu[]): HTMLButtonElement =>

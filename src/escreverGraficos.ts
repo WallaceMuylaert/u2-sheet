@@ -39,8 +39,8 @@ function xmlSerie(gr: Grafico, s: SerieGrafico, i: number): string {
 
 const eixoCat = (pos: string): string =>
   `<c:catAx><c:axId val="111"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="${pos}"/><c:numFmt formatCode="General" sourceLinked="1"/><c:majorTickMark val="out"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:crossAx val="222"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>`;
-const eixoVal = (id: number, cruza: number, pos: string, grade = true): string =>
-  `<c:valAx><c:axId val="${id}"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="${pos}"/>${grade ? "<c:majorGridlines/>" : ""}<c:numFmt formatCode="General" sourceLinked="1"/><c:majorTickMark val="out"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:crossAx val="${cruza}"/><c:crosses val="autoZero"/><c:crossBetween val="${grade ? "between" : "midCat"}"/></c:valAx>`;
+const eixoVal = (id: number, cruza: number, pos: string, grade = true, lim?: Pick<Grafico, "eixoMin" | "eixoMax">): string =>
+  `<c:valAx><c:axId val="${id}"/><c:scaling><c:orientation val="minMax"/>${lim?.eixoMax !== undefined ? `<c:max val="${lim.eixoMax}"/>` : ""}${lim?.eixoMin !== undefined ? `<c:min val="${lim.eixoMin}"/>` : ""}</c:scaling><c:delete val="0"/><c:axPos val="${pos}"/>${grade ? "<c:majorGridlines/>" : ""}<c:numFmt formatCode="General" sourceLinked="1"/><c:majorTickMark val="out"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:crossAx val="${cruza}"/><c:crosses val="autoZero"/><c:crossBetween val="${grade ? "between" : "midCat"}"/></c:valAx>`;
 
 /** XML de um gráfico. Se veio de um arquivo e não depende de partes extras, grava como veio (preserva o estilo do Excel). */
 export function xmlDoGrafico(g: Grafico): string {
@@ -53,35 +53,35 @@ export function xmlDoGrafico(g: Grafico): string {
       const doTipo = (t: "coluna" | "linha"): string => g.series.map((s, i) => [s, i] as const).filter(([s]) => (s.tipoSerie === "linha" ? "linha" : "coluna") === t).map(([s, i]) => xmlSerie(g, s, i)).join("");
       const cols = doTipo("coluna");
       const lins = doTipo("linha");
-      plot = `${cols ? `<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/><c:varyColors val="0"/>${cols}<c:gapWidth val="150"/><c:axId val="111"/><c:axId val="222"/></c:barChart>` : ""}${lins ? `<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>${lins}<c:marker val="1"/><c:axId val="111"/><c:axId val="222"/></c:lineChart>` : ""}${eixoCat("b")}${eixoVal(222, 111, "l")}`;
+      plot = `${cols ? `<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/><c:varyColors val="0"/>${cols}<c:gapWidth val="150"/><c:axId val="111"/><c:axId val="222"/></c:barChart>` : ""}${lins ? `<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>${lins}<c:marker val="1"/><c:axId val="111"/><c:axId val="222"/></c:lineChart>` : ""}${eixoCat("b")}${eixoVal(222, 111, "l", true, g)}`;
       break;
     }
     case "cascata":
       // o .xlsx de hoje não tem cascata no formato clássico: vai como colunas, com a nossa marca para voltar como cascata
-      plot = `<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/><c:varyColors val="0"/>${series}<c:gapWidth val="50"/><c:axId val="111"/><c:axId val="222"/></c:barChart>${eixoCat("b")}${eixoVal(222, 111, "l")}`;
+      plot = `<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/><c:varyColors val="0"/>${series}<c:gapWidth val="50"/><c:axId val="111"/><c:axId val="222"/></c:barChart>${eixoCat("b")}${eixoVal(222, 111, "l", true, g)}`;
       ext = `<c:extLst><c:ext uri="${URI_CASCATA}"/></c:extLst>`;
       break;
     case "radar":
-      plot = `<c:radarChart><c:radarStyle val="marker"/><c:varyColors val="0"/>${series}<c:axId val="111"/><c:axId val="222"/></c:radarChart>${eixoCat("b")}${eixoVal(222, 111, "l")}`;
+      plot = `<c:radarChart><c:radarStyle val="marker"/><c:varyColors val="0"/>${series}<c:axId val="111"/><c:axId val="222"/></c:radarChart>${eixoCat("b")}${eixoVal(222, 111, "l", true, g)}`;
       break;
     case "bolhas":
-      plot = `<c:bubbleChart><c:varyColors val="0"/>${series}<c:bubbleScale val="100"/><c:showNegBubbles val="0"/><c:axId val="111"/><c:axId val="222"/></c:bubbleChart>${eixoVal(111, 222, "b", false)}${eixoVal(222, 111, "l")}`;
+      plot = `<c:bubbleChart><c:varyColors val="0"/>${series}<c:bubbleScale val="100"/><c:showNegBubbles val="0"/><c:axId val="111"/><c:axId val="222"/></c:bubbleChart>${eixoVal(111, 222, "b", false)}${eixoVal(222, 111, "l", true, g)}`;
       break;
     case "coluna":
     case "barra":
-      plot = `<c:barChart><c:barDir val="${g.tipo === "barra" ? "bar" : "col"}"/><c:grouping val="${g.empilhado ? "stacked" : "clustered"}"/><c:varyColors val="0"/>${series}<c:gapWidth val="150"/>${g.empilhado ? '<c:overlap val="100"/>' : ""}<c:axId val="111"/><c:axId val="222"/></c:barChart>${eixoCat(g.tipo === "barra" ? "l" : "b")}${eixoVal(222, 111, g.tipo === "barra" ? "b" : "l")}`;
+      plot = `<c:barChart><c:barDir val="${g.tipo === "barra" ? "bar" : "col"}"/><c:grouping val="${g.empilhado ? "stacked" : "clustered"}"/><c:varyColors val="0"/>${series}<c:gapWidth val="150"/>${g.empilhado ? '<c:overlap val="100"/>' : ""}<c:axId val="111"/><c:axId val="222"/></c:barChart>${eixoCat(g.tipo === "barra" ? "l" : "b")}${eixoVal(222, 111, g.tipo === "barra" ? "b" : "l", true, g)}`;
       break;
     case "linha":
-      plot = `<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>${series}<c:marker val="1"/><c:axId val="111"/><c:axId val="222"/></c:lineChart>${eixoCat("b")}${eixoVal(222, 111, "l")}`;
+      plot = `<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>${series}<c:marker val="1"/><c:axId val="111"/><c:axId val="222"/></c:lineChart>${eixoCat("b")}${eixoVal(222, 111, "l", true, g)}`;
       break;
     case "area":
-      plot = `<c:areaChart><c:grouping val="${g.empilhado ? "stacked" : "standard"}"/><c:varyColors val="0"/>${series}<c:axId val="111"/><c:axId val="222"/></c:areaChart>${eixoCat("b")}${eixoVal(222, 111, "l")}`;
+      plot = `<c:areaChart><c:grouping val="${g.empilhado ? "stacked" : "standard"}"/><c:varyColors val="0"/>${series}<c:axId val="111"/><c:axId val="222"/></c:areaChart>${eixoCat("b")}${eixoVal(222, 111, "l", true, g)}`;
       break;
     case "pizza":
       plot = `<c:pieChart><c:varyColors val="1"/>${series}<c:firstSliceAng val="0"/></c:pieChart>`;
       break;
     case "dispersao":
-      plot = `<c:scatterChart><c:scatterStyle val="lineMarker"/><c:varyColors val="0"/>${series}<c:axId val="111"/><c:axId val="222"/></c:scatterChart>${eixoVal(111, 222, "b", false)}${eixoVal(222, 111, "l")}`;
+      plot = `<c:scatterChart><c:scatterStyle val="lineMarker"/><c:varyColors val="0"/>${series}<c:axId val="111"/><c:axId val="222"/></c:scatterChart>${eixoVal(111, 222, "b", false)}${eixoVal(222, 111, "l", true, g)}`;
       break;
   }
   const titulo = g.titulo ? `<c:title><c:tx><c:rich><a:bodyPr/><a:p><a:r><a:t>${X(g.titulo)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>` : "";

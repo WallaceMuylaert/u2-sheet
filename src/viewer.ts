@@ -27,7 +27,7 @@ import { efeitoDaTabela, nomeDeTabelaLivre, tabelaEm } from "./tabela";
 import { mensagemDeErro, opcoesDaLista, validacaoDaCelula, valorValido } from "./validacao";
 import { criarAvaliador, type Avaliador, type Efeito } from "./condicional";
 import { PERGUNTAS, regraRapida, type TipoRapido } from "./regrasRapidas";
-import { ancoraDePosicao, dadosDoGrafico, desenharGrafico, graficoDaSelecao, posicaoAbsoluta } from "./grafico";
+import { ancoraDePosicao, PALETA, dadosDoGrafico, desenharGrafico, graficoDaSelecao, posicaoAbsoluta } from "./grafico";
 import { PT_BR, ajustarCasasDecimais, formatarValor, formatoEhData } from "./numfmt";
 import { criarCarregando, type Carregando, type OpcoesCarregando } from "./carregando";
 import { copiarTexto } from "./clipboard";
@@ -2993,6 +2993,7 @@ export class VisualizadorPlanilha {
         this.#formatar({ bloqueada: est?.bloqueada === false ? undefined : false });
       },
       grafico: (tipo) => void this.inserirGrafico(tipo),
+      editarGrafico: () => void this.editarGrafico(),
       filtro: () => this.alternarFiltro(),
       validacao: () => void this.editarValidacao(),
       nomes: () => void this.gerenciarNomes(),
@@ -3528,6 +3529,11 @@ export class VisualizadorPlanilha {
     const planilha = this.#planilha;
     const ctx = this.#canvas.getContext("2d");
     const d = this.#divisaSob(e as PointerEvent);
+    // dois cliques num gráfico: editar gráfico
+    if (!d && this.#editavel && aba && this.graficoSelecionado && this.#sobGrafico(e as PointerEvent, aba)?.g === this.graficoSelecionado) {
+      void this.editarGrafico();
+      return;
+    }
     if (!d && this.#editavel && aba && this.#alvo(e as PointerEvent)?.zona === "celula") {
       this.#iniciarEdicao();
       return;
@@ -5102,6 +5108,181 @@ export class VisualizadorPlanilha {
       rotulo: a.modo === "mover" ? "Mover gráfico" : "Redimensionar gráfico",
       fazer: () => Object.assign(g, depois),
       desfazer: () => Object.assign(g, a.antes),
+    });
+  }
+
+  /** Editar gráfico: título, tipo, legenda, empilhado, limites do eixo e as séries (nome, valores, cor, coluna/linha). */
+  async editarGrafico(): Promise<void> {
+    const g = this.graficoSelecionado;
+    if (!this.#editavel) return;
+    if (!g) {
+      void this.#escolher("Editar gráfico", "Clique num gráfico para selecioná-lo e tente de novo (ou dê dois cliques nele).", ["OK"]);
+      return;
+    }
+    const novo = await this.#dialogoGrafico(g);
+    if (!novo) return;
+    const antes = { ...g, series: g.series.map((s) => ({ ...s })) };
+    const depois = { ...novo, xmlOriginal: undefined };
+    const aplicar = (x: Grafico): void => {
+      Object.assign(g, x, { series: x.series.map((s) => ({ ...s })) });
+      // campos que sumiram (ex.: limite apagado) não podem ficar do estado anterior
+      if (x.eixoMin === undefined) delete g.eixoMin;
+      if (x.eixoMax === undefined) delete g.eixoMax;
+      if (x.xmlOriginal === undefined) delete g.xmlOriginal;
+    };
+    this.#executar({ rotulo: "Editar gráfico", fazer: () => aplicar(depois), desfazer: () => aplicar(antes) });
+  }
+
+  #dialogoGrafico(g: Grafico): Promise<Grafico | null> {
+    return new Promise((responder) => {
+      const fundo = document.createElement("div");
+      Object.assign(fundo.style, { position: "fixed", inset: "0", zIndex: "1000", display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(0,0,0,.35)" });
+      const caixa = document.createElement("form");
+      caixa.setAttribute("role", "dialog");
+      caixa.setAttribute("aria-label", "Editar gráfico");
+      Object.assign(caixa.style, { display: "flex", flexDirection: "column", gap: "8px", width: "560px", maxWidth: "94%", maxHeight: "90%", overflow: "auto", padding: "16px", borderRadius: "10px", background: v("faixaBg"), color: v("botaoTexto"), border: `1px solid ${v("borda")}`, font: "13px system-ui, sans-serif" });
+      const campo = { padding: "4px 6px", borderRadius: "6px", border: `1px solid ${v("borda")}`, background: "transparent", color: "inherit", font: "inherit", minWidth: "0" };
+      const opcoes = (s: HTMLSelectElement, lista: Array<[string, string]>, atual: string): void => {
+        for (const [val, t] of lista) {
+          const o = new Option(t, val);
+          Object.assign(o.style, { background: v("faixaBg"), color: v("botaoTexto") });
+          s.append(o);
+        }
+        s.value = atual;
+      };
+      const linha = (rotulo: string, ...els: HTMLElement[]): HTMLLabelElement => {
+        const l = document.createElement("label");
+        Object.assign(l.style, { display: "grid", gridTemplateColumns: "110px 1fr", gap: "8px", alignItems: "center" });
+        const t = document.createElement("span");
+        t.textContent = rotulo;
+        const d = document.createElement("div");
+        Object.assign(d.style, { display: "flex", gap: "6px", alignItems: "center" });
+        d.append(...els);
+        l.append(t, d);
+        return l;
+      };
+      const titulo = document.createElement("strong");
+      titulo.textContent = "Editar gráfico";
+      const tTitulo = Object.assign(document.createElement("input"), { value: g.titulo ?? "" });
+      tTitulo.setAttribute("aria-label", "Título do gráfico");
+      Object.assign(tTitulo.style, campo, { flex: "1" });
+      const tTipo = document.createElement("select");
+      tTipo.setAttribute("aria-label", "Tipo do gráfico");
+      Object.assign(tTipo.style, campo);
+      opcoes(tTipo, [["coluna", "Colunas"], ["barra", "Barras"], ["linha", "Linhas"], ["area", "Áreas"], ["pizza", "Pizza"], ["dispersao", "Dispersão"], ["combinacao", "Combinação"], ["radar", "Radar"], ["bolhas", "Bolhas"], ["cascata", "Cascata"]], g.tipo);
+      const tLeg = document.createElement("select");
+      tLeg.setAttribute("aria-label", "Legenda");
+      Object.assign(tLeg.style, campo);
+      opcoes(tLeg, [["", "Sem legenda"], ["r", "À direita"], ["b", "Embaixo"], ["t", "Em cima"], ["l", "À esquerda"]], g.legenda ?? "");
+      const tEmp = Object.assign(document.createElement("input"), { type: "checkbox", checked: g.empilhado });
+      tEmp.setAttribute("aria-label", "Empilhado");
+      const numTexto = (n: number | undefined): string => (n === undefined ? "" : String(n).replace(".", this.#regiao.decimal));
+      const tMin = Object.assign(document.createElement("input"), { value: numTexto(g.eixoMin), placeholder: "automático" });
+      const tMax = Object.assign(document.createElement("input"), { value: numTexto(g.eixoMax), placeholder: "automático" });
+      tMin.setAttribute("aria-label", "Mínimo do eixo");
+      tMax.setAttribute("aria-label", "Máximo do eixo");
+      for (const x of [tMin, tMax]) Object.assign(x.style, campo, { width: "90px" });
+      // séries
+      const lista = document.createElement("div");
+      Object.assign(lista.style, { display: "flex", flexDirection: "column", gap: "6px", border: `1px solid ${v("borda")}`, borderRadius: "6px", padding: "6px" });
+      type Linha = { nome: HTMLInputElement; valores: HTMLInputElement; cor: HTMLInputElement; tipo: HTMLSelectElement; base: Grafico["series"][number]; el: HTMLDivElement };
+      const linhas: Linha[] = [];
+      const addSerie = (s: Grafico["series"][number], i: number): void => {
+        const el = document.createElement("div");
+        Object.assign(el.style, { display: "grid", gridTemplateColumns: "1fr 1.4fr 36px 90px 24px", gap: "4px", alignItems: "center" });
+        const nome = Object.assign(document.createElement("input"), { value: s.nomeRef ? `=${s.nomeRef}` : (s.nome ?? "") });
+        nome.setAttribute("aria-label", `Nome da série ${i + 1}`);
+        const valores = Object.assign(document.createElement("input"), { value: s.valores ? `=${s.valores}` : "" });
+        valores.setAttribute("aria-label", `Valores da série ${i + 1}`);
+        const cor = Object.assign(document.createElement("input"), { type: "color", value: (s.cor ?? PALETA[i % PALETA.length]!).toLowerCase() });
+        cor.setAttribute("aria-label", `Cor da série ${i + 1}`);
+        const tipo = document.createElement("select");
+        tipo.setAttribute("aria-label", `Tipo da série ${i + 1}`);
+        opcoes(tipo, [["coluna", "Coluna"], ["linha", "Linha"]], s.tipoSerie ?? (i ? "linha" : "coluna"));
+        const tirar = document.createElement("button");
+        tirar.type = "button";
+        tirar.textContent = "✕";
+        tirar.title = "Tirar a série";
+        for (const x of [nome, valores, tipo, tirar]) Object.assign(x.style, campo);
+        Object.assign(cor.style, { width: "36px", height: "26px", padding: "0", border: "none", background: "transparent" });
+        const l: Linha = { nome, valores, cor, tipo, base: s, el };
+        tirar.addEventListener("click", () => {
+          linhas.splice(linhas.indexOf(l), 1);
+          el.remove();
+        });
+        el.append(nome, valores, cor, tipo, tirar);
+        lista.append(el);
+        linhas.push(l);
+      };
+      g.series.forEach(addSerie);
+      const cab = document.createElement("div");
+      Object.assign(cab.style, { display: "grid", gridTemplateColumns: "1fr 1.4fr 36px 90px 24px", gap: "4px", fontSize: "11px", opacity: "0.75" });
+      for (const t of ["Nome (texto ou =célula)", "Valores (=Aba!$B$2:$B$9)", "Cor", "Na combinação", ""]) cab.append(Object.assign(document.createElement("span"), { textContent: t }));
+      lista.prepend(cab);
+      const mais = document.createElement("button");
+      mais.type = "button";
+      mais.textContent = "+ Série";
+      Object.assign(mais.style, campo, { alignSelf: "flex-start", cursor: "pointer" });
+      mais.addEventListener("click", () => addSerie({ valores: g.series[0]?.valores ?? "", ...(g.series[0]?.categorias ? { categorias: g.series[0].categorias } : {}) }, linhas.length));
+      const aviso = document.createElement("div");
+      Object.assign(aviso.style, { color: "#c0392b", minHeight: "1em" });
+      const botoes = document.createElement("div");
+      Object.assign(botoes.style, { display: "flex", justifyContent: "flex-end", gap: "8px" });
+      const botao = (t: string, tipo: "submit" | "button"): HTMLButtonElement => {
+        const b = document.createElement("button");
+        b.type = tipo;
+        b.textContent = t;
+        Object.assign(b.style, { padding: "5px 14px", borderRadius: "6px", border: `1px solid ${v("borda")}`, background: "transparent", color: "inherit", font: "inherit", cursor: "pointer" });
+        return b;
+      };
+      const cancelar = botao("Cancelar", "button");
+      botoes.append(cancelar, botao("OK", "submit"));
+      caixa.append(titulo, linha("Título", tTitulo), linha("Tipo", tTipo), linha("Legenda", tLeg), linha("Empilhado", tEmp), linha("Eixo de valores", Object.assign(document.createElement("span"), { textContent: "mín." }), tMin, Object.assign(document.createElement("span"), { textContent: "máx." }), tMax), lista, mais, aviso, botoes);
+      fundo.append(caixa);
+      const fechar = (x: Grafico | null): void => {
+        fundo.remove();
+        this.#rolagem.focus({ preventScroll: true });
+        responder(x);
+      };
+      const lerNumero = (t: string): number | undefined | null => {
+        const s = t.trim();
+        if (!s) return undefined;
+        const n = Number(s.replace(/\./g, this.#regiao.decimal === "," ? "" : ".").replace(this.#regiao.decimal, "."));
+        return Number.isFinite(n) ? n : null;
+      };
+      caixa.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const eixoMin = lerNumero(tMin.value);
+        const eixoMax = lerNumero(tMax.value);
+        if (eixoMin === null || eixoMax === null || (eixoMin !== undefined && eixoMax !== undefined && eixoMin >= eixoMax)) {
+          aviso.textContent = "O mínimo e o máximo do eixo precisam ser números, com o mínimo menor que o máximo.";
+          return;
+        }
+        if (!linhas.length) {
+          aviso.textContent = "O gráfico precisa de ao menos uma série.";
+          return;
+        }
+        const series = linhas.map((l) => {
+          const nome = l.nome.value.trim();
+          const s: Grafico["series"][number] = { ...l.base, valores: l.valores.value.trim().replace(/^=/, ""), cor: l.cor.value.toUpperCase() };
+          delete s.nome;
+          delete s.nomeRef;
+          if (nome.startsWith("=")) s.nomeRef = nome.slice(1);
+          else if (nome) s.nome = nome;
+          if (s.valores !== l.base.valores) delete s.cacheValores;
+          if (tTipo.value === "combinacao") s.tipoSerie = l.tipo.value === "linha" ? "linha" : "coluna";
+          else delete s.tipoSerie;
+          return s;
+        });
+        fechar({ ...g, tipo: tTipo.value as TipoGrafico, titulo: tTitulo.value.trim() || null, legenda: (tLeg.value || null) as Grafico["legenda"], empilhado: tEmp.checked, eixoMin, eixoMax, series });
+      });
+      cancelar.addEventListener("click", () => fechar(null));
+      fundo.addEventListener("keydown", (e) => {
+        e.stopPropagation();
+        if (e.key === "Escape") fechar(null);
+      });
+      this.#raiz.append(fundo);
+      tTitulo.focus();
     });
   }
 

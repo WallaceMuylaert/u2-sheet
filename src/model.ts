@@ -136,6 +136,9 @@ export interface Grafico {
   /** "r" direita, "b" embaixo, "t" em cima, "l" esquerda; null sem legenda. */
   legenda: "r" | "b" | "t" | "l" | null;
   empilhado: boolean;
+  /** Limites do eixo de valores escolhidos à mão (sem eles, automáticos). */
+  eixoMin?: number | undefined;
+  eixoMax?: number | undefined;
   /** Canto superior esquerdo: célula + deslocamento em px dentro dela. */
   l: number;
   c: number;

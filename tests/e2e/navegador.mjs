@@ -1587,6 +1587,26 @@ console.log("Dados: texto para colunas, remover duplicados, auditoria, filtro po
   ok(colLivre >= 0 && depoisL > 150, `colar alarga a coluna (${depoisL})`);
   await p.keyboard.press("Control+z");
   ok((await larg()) === null && (await celula(p, 24, colLivre)) === null, "Ctrl+Z desfaz a colagem e a largura juntas");
+  // editar gráfico: título, tipo, limite do eixo e cor; Ctrl+Z volta
+  await clicar(p, 20, 0);
+  await p.keyboard.down("Shift");
+  await clicar(p, 23, 1);
+  await p.keyboard.up("Shift");
+  await p.evaluate(() => window.__v.inserirGrafico("coluna"));
+  await p.evaluate(() => { void window.__v.editarGrafico(); });
+  const eg = p.getByRole("dialog", { name: "Editar gráfico" });
+  ok((await eg.count()) === 1, "Editar gráfico abre com o gráfico selecionado");
+  await eg.getByLabel("Título do gráfico").fill("Meu gráfico");
+  await eg.getByLabel("Tipo do gráfico").selectOption("linha");
+  await eg.getByLabel("Máximo do eixo").fill("10");
+  await eg.getByLabel("Cor da série 1").fill("#ff0000");
+  await eg.getByRole("button", { name: "OK" }).click();
+  const gEd = () => p.evaluate(() => { const g = window.__v.planilha.abas[0].graficos.at(-1); return { t: g.titulo, tipo: g.tipo, max: g.eixoMax, cor: g.series[0].cor }; });
+  ok(JSON.stringify(await gEd()) === JSON.stringify({ t: "Meu gráfico", tipo: "linha", max: 10, cor: "#FF0000" }), "editar muda título, tipo, eixo e cor");
+  await p.evaluate(() => window.__v.desfazer());
+  ok((await gEd()).tipo === "coluna" && (await gEd()).max === undefined, "Ctrl+Z volta o gráfico como era");
+  await p.evaluate(() => window.__v.desfazer());
+  await p.keyboard.press("Escape");
   // proteção: com senha, digitar numa célula bloqueada é recusado; a liberada aceita
   await clicar(p, 24, 2);
   await p.evaluate(() => window.__v.formatar?.({ bloqueada: false }));

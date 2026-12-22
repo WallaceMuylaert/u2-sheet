@@ -54,7 +54,7 @@ function corDaSerie(miolo: string): string | undefined {
   return cor ? `#${cor[1]}` : undefined;
 }
 
-export function lerGrafico(xml: string): Pick<Grafico, "tipo" | "titulo" | "series" | "legenda" | "empilhado"> | null {
+export function lerGrafico(xml: string): Pick<Grafico, "tipo" | "titulo" | "series" | "legenda" | "empilhado" | "eixoMin" | "eixoMax"> | null {
   const area = primeiro(xml, "plotArea");
   if (!area) return null;
   const tipos: Array<[string, TipoGrafico]> = [
@@ -117,7 +117,15 @@ export function lerGrafico(xml: string): Pick<Grafico, "tipo" | "titulo" | "seri
   const pos = attr(primeiro(xml, "legendPos"), "val");
   const temLegenda = primeiro(xml, "legend") !== undefined;
   const legenda = !temLegenda ? null : pos === "b" || pos === "t" || pos === "l" ? pos : "r";
-  return { tipo, titulo: textoTitulo || null, series, legenda, empilhado };
+  // limites do eixo de valores (o vertical; na barra, o horizontal)
+  const eixos = els(area.miolo, "valAx");
+  const eixoV = eixos.find((e) => attr(primeiro(e.miolo, "axPos"), "val") === (tipo === "barra" ? "b" : "l")) ?? eixos.at(-1);
+  const escala = primeiro(eixoV?.miolo ?? "", "scaling")?.miolo ?? "";
+  const num = (n: string): number | undefined => {
+    const v = attr(primeiro(escala, n), "val");
+    return v !== null && Number.isFinite(Number(v)) ? Number(v) : undefined;
+  };
+  return { tipo, titulo: textoTitulo || null, series, legenda, empilhado, eixoMin: num("min"), eixoMax: num("max") };
 }
 
 const MIMES: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", bmp: "image/bmp", svg: "image/svg+xml", webp: "image/webp", tif: "image/tiff", tiff: "image/tiff", emf: "image/x-emf", wmf: "image/x-wmf" };
