@@ -75,7 +75,7 @@ Legenda do U2: ✅ feito · 🟡 parcial · ❌ falta. Caixinha: `[x]` quando o 
 | Bordas | sim (Formatar células) | ✅ | | [x] |
 | Formato do número (moeda, %, data, hora) | sim | ✅ | | [x] |
 | Formatação condicional (regras, escalas, barras, ícones) | sim (regras, escalas, barras, ícones) | ✅ | | [x] |
-| Estilos de célula ("Bom", "Ruim", "Título") | sim | 🟡 | 18 prontos em Formatar → Estilos de célula…; o nome é gravado no `.xlsx` (`cellStyles`, com o `builtinId` do Excel) e lido de volta, também os estilos próprios do arquivo; falta criar estilos próprios pela tela | [ ] |
+| Estilos de célula ("Bom", "Ruim", "Título") | sim | ✅ | 18 prontos em Formatar → Estilos de célula…; o nome é gravado no `.xlsx` (`cellStyles`, com o `builtinId` do Excel) e lido de volta; Novo estilo de célula… guarda o formato da célula ativa com um nome, e os próprios aparecem no menu para aplicar | [x] |
 | Temas de cor do documento | sim | 🟡 | lê e grava o tema do arquivo; não troca | [ ] |
 | Tema claro e escuro da tela | sim | ✅ | `claro`, `escuro`, `auto` | [x] |
 
@@ -131,7 +131,7 @@ Legenda do U2: ✅ feito · 🟡 parcial · ❌ falta. Caixinha: `[x]` quando o 
 | Orientação, ajustar à largura, área, linhas repetidas | sim (configurações de impressão) | ✅ | lido e gravado no `.xlsx` | [x] |
 | Margens e tamanho do papel pela tela | sim (configurações de impressão) | ✅ | Layout → Margens e papel: margens em cm (Normal, Larga, Estreita ou as suas) e papel A4, A3, A5, Carta ou Legal; no `.xlsx` | [x] |
 | Cabeçalho e rodapé, numeração de páginas | não citado | ✅ | esquerda/centro/direita, &P &N &D &A &F, no `.xlsx`; sai no Chrome/Edge (Firefox ignora); primeira página e páginas pares diferentes também | [x] |
-| Quebras de página manuais e visualização | sim (visualização de quebras) | 🟡 | as do arquivo são mantidas e a impressão as respeita (linhas e colunas); falta criar pela tela e a visualização de quebras | [ ] |
+| Quebras de página manuais e visualização | sim (visualização de quebras) | ✅ | Layout → Quebras (inserir, remover, redefinir); aparecem tracejadas na grade; a impressão respeita; gravadas no `.xlsx`; as quebras automáticas não aparecem | [x] |
 
 ## Tela, celular e acessibilidade
 

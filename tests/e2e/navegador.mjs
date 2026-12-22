@@ -1620,6 +1620,17 @@ console.log("Dados: texto para colunas, remover duplicados, auditoria, filtro po
   ok(conv?.conversa && conv.texto === "Isto confere?" && conv.respostas?.[0]?.texto === "Confere sim", "comentário em conversa com resposta");
   await p.keyboard.press("Control+z");
   ok((await p.evaluate(() => window.__v.planilha.abas[0].comentarios?.get("24,3")?.respostas?.length)) === 0, "Ctrl+Z tira a resposta");
+  // quebra de página pela tela e estilo próprio
+  await clicar(p, 22, 2);
+  await p.evaluate(() => window.__v.quebraDePagina("quebra"));
+  ok(JSON.stringify(await p.evaluate(() => [window.__v.planilha.abas[0].preservado?.quebrasLinhas, window.__v.planilha.abas[0].preservado?.quebrasColunas])) === "[[22],[2]]", "inserir quebra de página na célula ativa");
+  await p.keyboard.press("Control+z");
+  ok(!(await p.evaluate(() => window.__v.planilha.abas[0].preservado?.quebrasLinhas)), "Ctrl+Z tira a quebra");
+  await p.keyboard.press("Control+b");
+  await p.evaluate(() => { void window.__v.novoEstilo(); });
+  await p.locator("[role=dialog] input[data-pergunta]").fill("Destaque");
+  await p.keyboard.press("Enter");
+  ok((await celula(p, 22, 2))?.estilo?.nomeEstilo === "Destaque" && (await celula(p, 22, 2))?.estilo?.negrito, "novo estilo de célula guarda o formato com o nome");
   // proteção: com senha, digitar numa célula bloqueada é recusado; a liberada aceita
   await clicar(p, 24, 2);
   await p.evaluate(() => window.__v.formatar?.({ bloqueada: false }));

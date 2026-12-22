@@ -37,6 +37,10 @@ export interface AcoesEdicao {
   formato(codigo: string): void;
   /** Aplica um estilo de célula pronto ("Bom", "Ruim", "Título 1"…) à seleção. */
   estiloPronto(nome: string): void;
+  /** Nomes dos estilos de célula próprios da planilha (fora os prontos). */
+  estilosProprios(): string[];
+  /** Guarda o formato da célula ativa como um estilo com nome e o aplica à seleção. */
+  novoEstilo(): void;
   casas(delta: 1 | -1): void;
   mesclar(): void;
   bordas(tipo: "todas" | "contorno" | "nenhuma"): void;
@@ -139,7 +143,7 @@ export interface AcoesFaixa {
   imprimir(): void;
 }
 
-export type AcaoPagina = "paisagem" | "retrato" | "ajustar" | "area" | "limparArea" | "repetir" | "limparRepetir" | "cabecalho" | "margens";
+export type AcaoPagina = "paisagem" | "retrato" | "ajustar" | "area" | "limparArea" | "repetir" | "limparRepetir" | "cabecalho" | "margens" | "quebra" | "semQuebra" | "limparQuebras";
 
 export interface EstadoFaixa {
   zoom: number;
@@ -534,6 +538,13 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
         }
         itens.push([x.nome, () => ed.estiloPronto(x.nome)]);
       }
+      // estilos próprios (do arquivo ou criados aqui)
+      const proprios = ed.estilosProprios();
+      if (proprios.length) {
+        itens.push("-");
+        for (const nome of proprios) itens.push([nome, () => ed.estiloPronto(nome)]);
+      }
+      itens.push("-", ["Novo estilo de célula…", () => ed.novoEstilo()]);
       menu(ancora, itens);
     };
     const mFormato = g(botao("Formatar", "Tamanho, ocultar, reexibir e estilos de célula", (e) => { const ancora = e.currentTarget as HTMLElement; menu(ancora, [["Estilos de célula…", () => galeria(ancora)], "-", ["Ajustar largura das colunas", a.ajustarColunas], ["Ajustar altura das linhas", a.ajustarLinhas], "-", ["Ocultar linhas", () => ed.ocultar("linhas", true)], ["Reexibir linhas", () => ed.ocultar("linhas", false)], ["Ocultar colunas", () => ed.ocultar("colunas", true)], ["Reexibir colunas", () => ed.ocultar("colunas", false)]]); }, { icone: "larguras", rotulo: "Formatar", seta: true }));
@@ -616,6 +627,7 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
       pagina("Orientação", "Página em pé (retrato) ou deitada (paisagem)", "orientacao", () => [["Retrato", () => ed.pagina("retrato")], ["Paisagem", () => ed.pagina("paisagem")]]),
       pagina("Área de impressão", "Imprime só as células selecionadas", "area", () => [["Definir área de impressão", () => ed.pagina("area")], ["Limpar área de impressão", () => ed.pagina("limparArea")]]),
       pagina("Imprimir títulos", "Repete linhas no alto de cada página impressa", "tabela", () => [["Repetir as linhas selecionadas", () => ed.pagina("repetir")], ["Não repetir linhas", () => ed.pagina("limparRepetir")]]),
+      pagina("Quebras", "Começa uma página nova na célula ativa (acima da linha e à esquerda da coluna)", "area", () => [["Inserir quebra de página", () => ed.pagina("quebra")], ["Remover quebra de página", () => ed.pagina("semQuebra")], ["Redefinir todas as quebras", () => ed.pagina("limparQuebras")]]),
       grandes("Margens e papel", "Margens da página e tamanho do papel (A4, Carta…)", "area", () => ed.pagina("margens")),
       grandes("Cabeçalho e rodapé", "Texto no alto e no pé de cada página impressa: número da página, data, nome da aba…", "area", () => ed.pagina("cabecalho")),
       grandes("Ajustar à largura", "Encolhe para caber na largura de uma página (clique de novo para desfazer)", "direita", () => ed.pagina("ajustar")),

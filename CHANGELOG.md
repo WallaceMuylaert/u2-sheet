@@ -48,6 +48,8 @@ Segue [Versionamento Semântico](https://semver.org/lang/pt-BR/). Enquanto a ver
 - **Abrir arquivo com senha** (`.xlsx` criptografado do Office 2007 em diante); na API, `lerArquivoComSenha`.
 - **Salvar em `.ods`**: o arquivo aberto como `.ods` é salvo como `.ods`; na API, `exportar("ods")` e `escreverOds`.
 - **Comentários em conversa** (Excel 365): lidos, mostrados com as respostas, respondidos e gravados.
+- **Quebras de página pela tela** (Layout → Quebras), tracejadas na grade.
+- **Estilos de célula próprios:** Novo estilo de célula… guarda o formato com um nome.
 - **Remover duplicados** e **Texto para colunas** na guia Dados.
 - **Ctrl+Z também para** largura de coluna, altura de linha, ajuste ao conteúdo e congelar painéis.
 - **Celular:** toque, rolar, segurar e arrastar para selecionar, pinça para o zoom.

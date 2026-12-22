@@ -1156,6 +1156,28 @@ export class VisualizadorPlanilha {
     this.#irParaEndereco(ref);
   }
 
+  /** Um estilo de cada nome próprio (os prontos ficam de fora), na ordem em que aparecem. */
+  #estilosProprios(): Estilo[] {
+    const vistos = new Map<string, Estilo>();
+    for (const e of this.#planilha?.estilos ?? []) if (e.nomeEstilo && !ajusteDoEstiloPronto(e.nomeEstilo) && !vistos.has(e.nomeEstilo)) vistos.set(e.nomeEstilo, e);
+    return [...vistos.values()];
+  }
+
+  /** Início → Estilos → Novo estilo de célula: o formato da célula ativa ganha um nome (e a seleção passa a usá-lo). */
+  async novoEstilo(): Promise<void> {
+    if (!this.#editavel || !this.#planilha) return;
+    const nome = (await this.#perguntar("Nome do estilo (usa o formato da célula ativa):", ""))?.trim();
+    if (!nome) return;
+    if (ajusteDoEstiloPronto(nome)) {
+      void this.#escolher("Novo estilo de célula", `"${nome}" é um estilo pronto. Escolha outro nome.`, ["OK"]);
+      return;
+    }
+    const base = this.#estiloAtivo();
+    if (!base) return;
+    const { bloqueada: _b, formulaOculta: _f, ...ajuste } = base;
+    this.#formatar({ ...ajuste, nomeEstilo: nome, idEstilo: undefined });
+  }
+
   /** Comentário em conversa: começa uma na célula ativa ou responde à que já existe. */
   async comentar(): Promise<void> {
     const aba = this.#aba;
@@ -2435,7 +2457,7 @@ export class VisualizadorPlanilha {
   // ---- proteção da aba
 
   /** Comandos que não mexem no conteúdo da aba: valem mesmo com ela protegida. */
-  static readonly #LIVRES = new Set(["Renomear aba", "Nova aba", "Mover aba", "Excluir aba", "Duplicar aba", "Congelar painéis", "Linhas de grade", "Cabeçalhos", "Barra de fórmulas", "Tema escuro", "Imprimir", "Configurar página", "Cabeçalho e rodapé", "Definir nome", "Renomear nome", "Excluir nome", "Proteger planilha", "Desproteger planilha", "Nível"]);
+  static readonly #LIVRES = new Set(["Renomear aba", "Nova aba", "Mover aba", "Excluir aba", "Duplicar aba", "Congelar painéis", "Linhas de grade", "Cabeçalhos", "Barra de fórmulas", "Tema escuro", "Imprimir", "Configurar página", "Cabeçalho e rodapé", "Definir nome", "Renomear nome", "Excluir nome", "Proteger planilha", "Desproteger planilha", "Nível", "Quebra de página"]);
   static readonly #PRECISA: Record<string, Permissao> = {
     "Inserir linhas": "insertRows", "Excluir linhas": "deleteRows", "Inserir colunas": "insertColumns", "Excluir colunas": "deleteColumns",
     "Largura da coluna": "formatColumns", "Ajustar colunas": "formatColumns", "Ajustar coluna": "formatColumns",
@@ -2965,7 +2987,7 @@ export class VisualizadorPlanilha {
 
   #acoesDeEdicao(): AcoesEdicao {
     return {
-      pagina: (acao) => (acao === "cabecalho" ? void this.editarCabecalhoRodape() : acao === "margens" ? void this.editarMargensEPapel() : this.configurarImpressao(acao)),
+      pagina: (acao) => (acao === "cabecalho" ? void this.editarCabecalhoRodape() : acao === "margens" ? void this.editarMargensEPapel() : acao === "quebra" || acao === "semQuebra" || acao === "limparQuebras" ? this.quebraDePagina(acao) : this.configurarImpressao(acao)),
       desfazer: () => this.desfazer(),
       refazer: () => this.refazer(),
       salvar: () => this.salvar(),
@@ -2993,7 +3015,16 @@ export class VisualizadorPlanilha {
       },
       niveisDeGrupo: () => ({ linhas: this.#aba ? nivelMaximo(this.#aba, "linhas") : 0, colunas: this.#aba ? nivelMaximo(this.#aba, "colunas") : 0 }),
       formato: (cod) => this.#formatar({ formato: cod }),
+      estilosProprios: () => this.#estilosProprios().map((e) => e.nomeEstilo!),
+      novoEstilo: () => void this.novoEstilo(),
       estiloPronto: (nome) => {
+        const proprio = this.#estilosProprios().find((e) => e.nomeEstilo === nome);
+        if (proprio) {
+          // estilo próprio: aplica a aparência guardada nele (menos a proteção, que é da célula)
+          const { bloqueada: _b, formulaOculta: _f, ...ajuste } = proprio;
+          this.#formatar(ajuste);
+          return;
+        }
         const a = ajusteDoEstiloPronto(nome);
         // o nome vai junto: ao salvar, a célula fica com o estilo "Bom" (e não só com as cores dele)
         if (a) this.#formatar({ ...a, nomeEstilo: nome === "Normal" ? undefined : nome, idEstilo: undefined });
@@ -4093,6 +4124,7 @@ export class VisualizadorPlanilha {
 
     if (this.#cabecalhos) this.#desenharCabecalhos(ctx, aba, w, h, fx, fy, colIni, colFim, linIni, linFim, fc, fr);
     this.#desenharFiltro(ctx, aba);
+    this.#desenharQuebras(ctx, aba, fx, fy);
     this.#desenharSelecao(ctx, aba, fx, fy);
     this.#desenharSetas(ctx, fx, fy);
     this.#desenharSetaLista(ctx);
@@ -4241,6 +4273,25 @@ export class VisualizadorPlanilha {
    * Muda a configuração de página da aba atual (desfaz com Ctrl+Z).
    * "area" usa a seleção atual; "limparArea" tira a área; "repetir" repete as linhas selecionadas em cada página.
    */
+  /** Layout → Quebras: insere (antes da linha e da coluna da célula ativa), remove ou zera as quebras manuais. */
+  quebraDePagina(acao: "quebra" | "semQuebra" | "limparQuebras"): void {
+    const aba = this.#aba;
+    const a = this.#sel;
+    if (!aba || !a || !this.#editavel) return;
+    const antes = aba.preservado;
+    const atual = antes ?? {};
+    const mexer = (lista: number[] | undefined, n: number): number[] | undefined => {
+      const s = new Set(lista ?? []);
+      if (acao === "quebra" && n > 0) s.add(n);
+      else if (acao === "semQuebra") s.delete(n);
+      const r = [...s].sort((x, y) => x - y);
+      return r.length ? r : undefined;
+    };
+    const depois = acao === "limparQuebras" ? { ...atual, quebrasLinhas: undefined, quebrasColunas: undefined } : { ...atual, quebrasLinhas: mexer(atual.quebrasLinhas, a.l), quebrasColunas: mexer(atual.quebrasColunas, a.c) };
+    if (JSON.stringify(depois.quebrasLinhas) === JSON.stringify(atual.quebrasLinhas) && JSON.stringify(depois.quebrasColunas) === JSON.stringify(atual.quebrasColunas)) return;
+    this.#executar({ rotulo: "Quebra de página", afetadas: [], fazer: () => (aba.preservado = depois), desfazer: () => (aba.preservado = antes) });
+  }
+
   configurarImpressao(acao: "paisagem" | "retrato" | "ajustar" | "area" | "limparArea" | "repetir" | "limparRepetir"): void {
     const aba = this.#aba;
     if (!aba || !this.#editavel) return;
@@ -5605,6 +5656,35 @@ export class VisualizadorPlanilha {
     }
     this.#setas.push(...novas);
     this.#agendar();
+  }
+
+  /** Quebras de página manuais: tracejado azul, como na visualização de quebras do Excel. */
+  #desenharQuebras(ctx: CanvasRenderingContext2D, aba: Aba, fx: (c: number) => number, fy: (l: number) => number): void {
+    const p = aba.preservado;
+    if (!p?.quebrasLinhas?.length && !p?.quebrasColunas?.length) return;
+    const { x, y } = this.#geo;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(this.#lc, this.#ac, this.#cw, this.#ch);
+    ctx.clip();
+    ctx.strokeStyle = "#1F4E9E";
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    for (const l of p.quebrasLinhas ?? []) {
+      if (l >= y.length) continue;
+      const py = Math.round(fy(l)) + 0.5;
+      ctx.moveTo(this.#lc, py);
+      ctx.lineTo(this.#lc + this.#cw, py);
+    }
+    for (const c of p.quebrasColunas ?? []) {
+      if (c >= x.length) continue;
+      const px = Math.round(fx(c)) + 0.5;
+      ctx.moveTo(px, this.#ac);
+      ctx.lineTo(px, this.#ac + this.#ch);
+    }
+    ctx.stroke();
+    ctx.restore();
   }
 
   #desenharSetas(ctx: CanvasRenderingContext2D, fx: (c: number) => number, fy: (l: number) => number): void {
