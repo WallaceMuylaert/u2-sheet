@@ -1,0 +1,58 @@
+name: Publicar no npm
+
+# A cada push na main: se a versão do package.json ainda não está no npm, testa, publica e cria a tag vX.Y.Z.
+# Push sem mudar a versão só testa. Para lançar: npm version patch|minor|major, atualize o CHANGELOG e dê push.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write # criar a tag da versão
+  id-token: write # "provenance": o npm mostra que o pacote veio deste repositório
+
+concurrency:
+  group: npm
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          registry-url: https://registry.npmjs.org
+
+      - name: Versão já publicada?
+        id: versao
+        run: |
+          NOME=$(node -p "require('./package.json').name")
+          VERSAO=$(node -p "require('./package.json').version")
+          echo "versao=$VERSAO" >> "$GITHUB_OUTPUT"
+          if npm view "$NOME@$VERSAO" version >/dev/null 2>&1; then
+            echo "publicar=nao" >> "$GITHUB_OUTPUT"
+            echo "$NOME@$VERSAO já está no npm: nada a publicar."
+          else
+            echo "publicar=sim" >> "$GITHUB_OUTPUT"
+            echo "$NOME@$VERSAO é nova: vai ser publicada."
+          fi
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+      - name: Publicar
+        if: steps.versao.outputs.publicar == 'sim'
+        run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      - name: Tag da versão
+        if: steps.versao.outputs.publicar == 'sim'
+        run: |
+          git tag "v${{ steps.versao.outputs.versao }}"
+          git push origin "v${{ steps.versao.outputs.versao }}"
