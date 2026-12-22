@@ -1685,6 +1685,27 @@ console.log("Arquivo com senha para abrir");
   await p.close();
 }
 
+console.log("Tabela dinâmica");
+{
+  const p = await abrir();
+  await p.evaluate(async () => {
+    const csv = "Setor;Valor\nPS;10\nPG;5\nPS;7";
+    const r = await window.__lib.lerArquivo(new TextEncoder().encode(csv), "d.csv");
+    window.__v.definirPlanilha(r.planilha ?? r);
+  });
+  await clicar(p, 1, 0);
+  await p.evaluate(() => { void window.__v.tabelaDinamica(); });
+  const dlg = p.getByRole("dialog", { name: "Tabela dinâmica" });
+  ok((await dlg.count()) === 1, "Tabela dinâmica abre o diálogo");
+  await dlg.getByRole("button", { name: "OK" }).click();
+  const resumo = () => p.evaluate(() => { const a = window.__v.planilha.abas.find((x) => x.dinamica); return a ? [a.celulas.get("1,0")?.valor, a.celulas.get("1,1")?.valor, a.celulas.get("3,1")?.valor] : null; });
+  ok(JSON.stringify(await resumo()) === '["PG",5,22]', "cria a aba com a soma por setor e o total");
+  await p.evaluate(() => { window.__v.planilha.abas[0].celulas.get("2,1").valor = 100; window.__v.atualizarDinamica(); });
+  ok((await resumo())?.[2] === 117, "Atualizar refaz com os dados novos");
+  ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
+  await p.close();
+}
+
 await b.close();
 console.log(`\n${total - falhas}/${total} verificações ok`);
 process.exit(falhas ? 1 : 0);

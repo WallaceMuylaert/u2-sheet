@@ -5,6 +5,12 @@ import { renomearNoPreservado } from "./preservar";
 
 /** Criar, renomear e excluir abas, ajustando as fórmulas e os gráficos que apontam para elas. */
 
+/** "Dinâmica1", "Dinâmica2"...: o primeiro nome livre com o prefixo. */
+export function nomeLivreComo(p: Planilha, prefixo: string): string {
+  const usados = new Set(p.abas.map((a) => a.nome.toLowerCase()));
+  for (let i = 1; ; i++) if (!usados.has(`${prefixo}${i}`.toLowerCase())) return `${prefixo}${i}`;
+}
+
 export function nomeLivre(p: Planilha): string {
   const usados = new Set(p.abas.map((a) => a.nome.toLowerCase()));
   for (let i = p.abas.length + 1; ; i++) if (!usados.has(`planilha${i}`)) return `Planilha${i}`;

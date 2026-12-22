@@ -78,6 +78,10 @@ export interface AcoesEdicao {
   comentario(): void;
   /** Comentário em conversa: começa ou responde. */
   comentar(): void;
+  /** Inserir → Tabela dinâmica (cria uma aba com o resumo). */
+  dinamica(): void;
+  /** Dados → Atualizar a tabela dinâmica da aba ativa. */
+  atualizarDinamica(): void;
   link(): void;
   /** Como está a tabela da célula ativa (null = a célula não está numa tabela). */
   estadoTabela(): EstadoTabela | null;
@@ -600,12 +604,13 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
       ),
       grupo(grandes("Filtro", "Liga ou desliga o filtro na tabela selecionada (Ctrl+Shift+L)", "funil", () => ed.filtro()), grandes("Localizar", "Localizar e substituir (Ctrl+F / Ctrl+H)", "lupa", () => ed.localizar(true))),
       grupo(grandes("Classificar A→Z", "Ordena as linhas da seleção pela coluna da célula ativa, do menor para o maior", "az", () => ed.ordenar(true)), grandes("Classificar Z→A", "Ordena as linhas da seleção pela coluna da célula ativa, do maior para o menor", "za", () => ed.ordenar(false)), grandes("Personalizada", "Classifica por mais de uma coluna (ex.: setor e depois nome)", "az", () => ed.ordenarPersonalizado())),
+      grupo(grandes("Atualizar", "Refaz a tabela dinâmica desta aba com os dados de agora", "reexibir", () => ed.atualizarDinamica())),
       grupo(grandes("Remover duplicados", "Apaga as linhas repetidas da seleção, mantendo a primeira", "duplicados", () => ed.removerDuplicados()), grandes("Texto para colunas", "Divide o texto de uma coluna em várias, por um separador (vírgula, ponto e vírgula…)", "colunasTexto", () => ed.textoParaColunas())),
       grupo(grandes("Precedentes", "Setas para as células que a fórmula ativa lê (clique de novo para ir mais longe)", "precedentes", () => ed.rastrear("precedentes")), grandes("Dependentes", "Setas para as fórmulas que leem a célula ativa", "dependentes", () => ed.rastrear("dependentes")), grandes("Remover setas", "Apaga as setas de precedentes e dependentes", "semSetas", () => ed.rastrear("remover"))),
       grupo(grandes("Para baixo", "Repete a primeira linha da seleção nas outras (Ctrl+D)", "preencherBaixo", () => ed.preencher("baixo")), grandes("À direita", "Repete a primeira coluna da seleção nas outras (Ctrl+R)", "direita", () => ed.preencher("direita"))),
     ];
     inserir = [
-      grupo(grandes("Tabela", "Transforma a seleção em tabela, com cabeçalho e filtro (Ctrl+T)", "tabela", () => ed.tabela("criar")), grandes("Imagem", "Insere uma imagem do computador na célula ativa", "imagem", () => ed.imagem())),
+      grupo(grandes("Tabela dinâmica", "Resume os dados selecionados: agrupa por um campo e soma, conta ou tira a média de outro, numa aba nova", "tabela", () => ed.dinamica()), grandes("Tabela", "Transforma a seleção em tabela, com cabeçalho e filtro (Ctrl+T)", "tabela", () => ed.tabela("criar")), grandes("Imagem", "Insere uma imagem do computador na célula ativa", "imagem", () => ed.imagem())),
       grupo(grandes("Link", "Liga a célula a um site, e-mail ou outra parte da planilha (Ctrl+K)", "link", () => ed.link()), grandes("Nota", "Escreve uma nota na célula; o triângulo vermelho mostra que ela tem nota (Shift+F2)", "nota", () => ed.comentario()), grandes("Comentário", "Começa uma conversa na célula, ou responde à que já existe (como os comentários do Excel 365)", "nota", () => ed.comentar())),
       grupo(
         grandes("Colunas", "Gráfico de colunas com os dados selecionados", "gColuna", () => ed.grafico("coluna")),

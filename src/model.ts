@@ -187,6 +187,8 @@ export interface Aba {
   impressao?: ConfigImpressao | undefined;
   /** Nomes definidos só desta aba (escopo local). */
   nomes?: NomeDefinido[] | undefined;
+  /** Aba criada como tabela dinâmica: a definição, para Atualizar (no arquivo ela vai como células comuns). */
+  dinamica?: import("./dinamica").DefinicaoDinamica | undefined;
   /** O que o U2 não edita nem mostra, mas devolve ao salvar (ver `preservar.ts`). Nunca é alterado no lugar. */
   preservado?: Preservado | undefined;
 }

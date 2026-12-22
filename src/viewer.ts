@@ -11,10 +11,11 @@ import { pareceCabecalho, expandirMesclagens, intervaloEntre, moverSeta, regiaoA
 import { carregarFonte, fontesDoComputador, permissaoDeFontesConcedida, pilhaDeFonte, podeLerFontesDoComputador } from "./fontes";
 import { dividirCabecalho, juntarCabecalho, type PartesDoTexto } from "./cabecalho";
 import { acharNome, comandoDefinirNome, comandoExcluirNome, comandoRenomearNome, erroDeRenomear, destinoDoNome, erroDoNomeDefinido, refDoIntervalo } from "./nomes";
-import { abasVisiveis, comandoOcultarAba, abaVazia, comandoDuplicarAba, comandoExcluirAba, comandoMoverAba, comandoNovaAba, comandoRenomearAba, erroDoNome, nomeLivre } from "./abas";
+import { abasVisiveis, comandoOcultarAba, abaVazia, comandoDuplicarAba, comandoExcluirAba, comandoMoverAba, comandoNovaAba, comandoRenomearAba, erroDoNome, nomeLivre, nomeLivreComo } from "./abas";
 import { areaDaAlca, mudancasAutoPreencher, type Sentido } from "./autopreencher";
 import { descriptografar, estaCriptografado, SenhaNecessaria } from "./senha";
 import { celulaBloqueada, protecaoDa, senhaConfere, xmlProtecao, type Permissao } from "./protecao";
+import { calcularDinamica, NOMES_RESUMO, preencherAba, type DefinicaoDinamica, type Resumo } from "./dinamica";
 import { desenharForma, lerFormas, retanguloDaForma, type Forma } from "./formas";
 import { desenharSparkline, lerSparklines, valoresSparkline, type GrupoSparkline } from "./sparklines";
 import { aplicarFiltro, mostrarTudo, valoresDaColuna, valoresMarcados, xmlCondicao, type OperadorFiltro } from "./filtro";
@@ -620,6 +621,128 @@ export class VisualizadorPlanilha {
       b.style.color = ativa ? v("selecao") : v("abaTexto");
       b.style.borderBottom = ativa ? `2px solid ${v("selecao")}` : "2px solid transparent";
     }
+  }
+
+  /** Inserir → Tabela dinâmica: escolhe os campos e cria uma aba com o resumo. */
+  async tabelaDinamica(): Promise<void> {
+    const p = this.#planilha;
+    const aba = this.#aba;
+    const r = this.#intervaloUtil();
+    const a = this.#sel;
+    if (!p || !aba || !r || !a || !this.#editavel) return;
+    const area = r.l1 === r.l2 && r.c1 === r.c2 ? regiaoAtual(aba, a) : r;
+    if (area.l2 <= area.l1) {
+      void this.#escolher("Tabela dinâmica", "Selecione os dados com a linha de cabeçalho (ou uma célula dentro deles).", ["OK"]);
+      return;
+    }
+    const def = await this.#dialogoDinamica(aba, area);
+    if (!def) return;
+    const res = calcularDinamica(p, def);
+    if (!res) return;
+    const nova = abaVazia(nomeLivreComo(p, "Dinâmica"), aba);
+    nova.dinamica = def;
+    preencherAba(nova, res, estiloDerivado(p, 0, { negrito: true, fundo: "#DDEBF7" }), estiloDerivado(p, 0, { negrito: true }), (n) => formatarValor(n, "General", this.#regiao));
+    nova.largurasColunas.set(0, 160);
+    this.#cancelarEdicao();
+    this.#executar(comandoNovaAba(p, this.#abaAtual + 1, nova));
+    this.#trocarAba(p.abas.indexOf(nova));
+  }
+
+  /** Dados → Atualizar: refaz a tabela dinâmica da aba ativa com os dados de agora. */
+  atualizarDinamica(): void {
+    const p = this.#planilha;
+    const aba = this.#aba;
+    if (!p || !aba || !this.#editavel) return;
+    if (!aba.dinamica) {
+      void this.#escolher("Atualizar", "Esta aba não é uma tabela dinâmica criada no U2.", ["OK"]);
+      return;
+    }
+    const res = calcularDinamica(p, aba.dinamica);
+    if (!res) {
+      void this.#escolher("Atualizar", `A aba de origem "${aba.dinamica.origem}" não existe mais.`, ["OK"]);
+      return;
+    }
+    const antes = { celulas: aba.celulas, linhas: aba.linhas, colunas: aba.colunas };
+    const molde = { ...aba, celulas: new Map(aba.celulas) };
+    const est = (l: number, c: number): number => aba.celulas.get(chave(l, c))?.estilo ?? 0;
+    preencherAba(molde, res, est(0, 0), est(aba.linhas - 1, 0), (n) => formatarValor(n, "General", this.#regiao));
+    const depois = { celulas: molde.celulas, linhas: molde.linhas, colunas: molde.colunas };
+    const por = (x: typeof antes): void => {
+      aba.celulas = x.celulas;
+      aba.linhas = x.linhas;
+      aba.colunas = x.colunas;
+      this.#montarGeometria(aba);
+    };
+    this.#executar({ rotulo: "Atualizar tabela dinâmica", fazer: () => por(depois), desfazer: () => por(antes) });
+  }
+
+  #dialogoDinamica(aba: Aba, area: Intervalo): Promise<DefinicaoDinamica | null> {
+    return new Promise((responder) => {
+      const fundo = document.createElement("div");
+      Object.assign(fundo.style, { position: "fixed", inset: "0", zIndex: "1000", display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(0,0,0,.35)" });
+      const caixa = document.createElement("form");
+      caixa.setAttribute("role", "dialog");
+      caixa.setAttribute("aria-label", "Tabela dinâmica");
+      Object.assign(caixa.style, { display: "flex", flexDirection: "column", gap: "8px", width: "360px", maxWidth: "92%", padding: "16px", borderRadius: "10px", background: v("faixaBg"), color: v("botaoTexto"), border: `1px solid ${v("borda")}`, font: "13px system-ui, sans-serif" });
+      const campo = { padding: "4px 6px", borderRadius: "6px", border: `1px solid ${v("borda")}`, background: "transparent", color: "inherit", font: "inherit" };
+      const nomes: Array<[string, string]> = [];
+      for (let c = area.c1; c <= area.c2; c++) nomes.push([String(c), aba.celulas.get(chave(area.l1, c))?.texto || `Coluna ${indiceParaColuna(c)}`]);
+      const sel = (rot: string, lista: Array<[string, string]>, valor: string): HTMLSelectElement => {
+        const s = document.createElement("select");
+        s.setAttribute("aria-label", rot);
+        Object.assign(s.style, campo);
+        for (const [val, t] of lista) {
+          const o = new Option(t, val);
+          Object.assign(o.style, { background: v("faixaBg"), color: v("botaoTexto") });
+          s.append(o);
+        }
+        s.value = valor;
+        return s;
+      };
+      // palpite: linhas = 1ª coluna de texto; valores = última coluna com número
+      const numerica = (c: number): boolean => typeof aba.celulas.get(chave(area.l1 + 1, c))?.valor === "number";
+      let cNum = area.c2;
+      while (cNum > area.c1 && !numerica(cNum)) cNum--;
+      const sLin = sel("Linhas", nomes, String(area.c1));
+      const sCol = sel("Colunas", [["", "(nenhum)"], ...nomes], "");
+      const sVal = sel("Valores", nomes, String(cNum));
+      const sRes = sel("Resumir por", Object.entries(NOMES_RESUMO), numerica(cNum) ? "soma" : "contagem");
+      const linha = (rot: string, el: HTMLElement): HTMLLabelElement => {
+        const l = document.createElement("label");
+        Object.assign(l.style, { display: "grid", gridTemplateColumns: "100px 1fr", gap: "8px", alignItems: "center" });
+        l.append(Object.assign(document.createElement("span"), { textContent: rot }), el);
+        return l;
+      };
+      const botoes = document.createElement("div");
+      Object.assign(botoes.style, { display: "flex", justifyContent: "flex-end", gap: "8px" });
+      const botao = (t: string, tipo: "submit" | "button"): HTMLButtonElement => {
+        const b = document.createElement("button");
+        b.type = tipo;
+        b.textContent = t;
+        Object.assign(b.style, campo, { padding: "5px 14px", cursor: "pointer" });
+        return b;
+      };
+      const cancelar = botao("Cancelar", "button");
+      botoes.append(cancelar, botao("OK", "submit"));
+      caixa.append(Object.assign(document.createElement("strong"), { textContent: "Tabela dinâmica" }), linha("Linhas", sLin), linha("Colunas", sCol), linha("Valores", sVal), linha("Resumir por", sRes), botoes);
+      fundo.append(caixa);
+      const fechar = (x: DefinicaoDinamica | null): void => {
+        fundo.remove();
+        this.#rolagem.focus({ preventScroll: true });
+        responder(x);
+      };
+      caixa.addEventListener("submit", (e) => {
+        e.preventDefault();
+        fechar({ origem: aba.nome, intervalo: { ...area }, linhas: Number(sLin.value), ...(sCol.value ? { colunas: Number(sCol.value) } : {}), valores: Number(sVal.value), resumo: sRes.value as Resumo });
+      });
+      cancelar.addEventListener("click", () => fechar(null));
+      fundo.addEventListener("keydown", (e) => {
+        e.stopPropagation();
+        if (e.key === "Escape") fechar(null);
+      });
+      this.#raiz.append(fundo);
+      sLin.focus();
+    });
   }
 
   novaAba(): void {
@@ -3146,6 +3269,8 @@ export class VisualizadorPlanilha {
       tabela: (acao) => this.tabela(acao),
       comentario: () => void this.editarComentario(),
       comentar: () => void this.comentar(),
+      dinamica: () => void this.tabelaDinamica(),
+      atualizarDinamica: () => this.atualizarDinamica(),
       link: () => void this.editarLink(),
       estadoTabela: () => this.#estadoTabela(),
       limparValidacao: () => this.limparValidacao(),

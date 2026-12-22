@@ -16,7 +16,7 @@ Legenda do U2: ✅ feito · 🟡 parcial · ❌ falta. Caixinha: `[x]` quando o 
 - **MCP, CLI e canal de controle** para agentes de IA rodarem qualquer comando da faixa.
 - **Idioma da interface** (espanhol) com nomes de função, vírgula decimal e `;` como separador.
 - **Teclas de acesso da faixa** (Alt ou F10, como `H A C`) e atalhos de colar especial.
-- **Criar e editar formas, caixas de texto e sparklines** pela tela (o U2 mostra e mantém as do arquivo) e **tabela dinâmica** (o U2 ainda não tem).
+- **Criar e editar formas, caixas de texto e sparklines** pela tela (o U2 mostra e mantém as do arquivo) e **tabela dinâmica completa** (o U2 tem uma versão simples).
 
 ## Como usar
 
@@ -103,7 +103,7 @@ Legenda do U2: ✅ feito · 🟡 parcial · ❌ falta. Caixinha: `[x]` quando o 
 | Classificar (A–Z, Z–A, personalizada até 3 critérios) | sim | ✅ | notas e links acompanham | [x] |
 | Tabelas (estilos, totais, filtro) | sim | ✅ | gravadas como tabela de verdade | [x] |
 | Validação de dados (lista, número, data, fórmula) | sim | ✅ | | [x] |
-| Tabela dinâmica | sim | ❌ | | [ ] |
+| Tabela dinâmica | sim | 🟡 | Inserir → Tabela dinâmica: um campo nas linhas, um opcional nas colunas e um valor (soma, contagem, média, máx., mín.), com totais, numa aba nova; Dados → Atualizar refaz; gravada como células comuns (sem o cache de tabela dinâmica do Excel); as do arquivo continuam só com os valores; sem filtros, vários valores ou agrupamento por data | [ ] |
 | Remover duplicados | não citado | ✅ | Dados → Remover duplicados: escolhe as colunas, com ou sem cabeçalho; maiúsculas não contam; só mexe dentro da seleção; nota e link vão junto | [x] |
 | Texto para colunas | não citado | ✅ | Dados → Texto para colunas: tabulação, `;`, `,`, espaço ou outro; aspas protegem o separador; as partes viram número/data; avisa antes de sobrescrever | [x] |
 | Agrupar linhas e colunas (estrutura de tópicos) | sim (tópicos e subtotais) | ✅ | guia Dados → Agrupar/Desagrupar/Nível; quadradinho + e − no resumo; até 7 níveis; lido e gravado no `.xlsx`; o resumo fica sempre depois do grupo; `.xls`, `.xlsb` e `.ods` ainda não leem os níveis | [x] |

@@ -50,6 +50,7 @@ Segue [Versionamento Semântico](https://semver.org/lang/pt-BR/). Enquanto a ver
 - **Comentários em conversa** (Excel 365): lidos, mostrados com as respostas, respondidos e gravados.
 - **Quebras de página pela tela** (Layout → Quebras), tracejadas na grade.
 - **Estilos de célula próprios:** Novo estilo de célula… guarda o formato com um nome.
+- **Tabela dinâmica** (versão simples): linhas, colunas e um valor resumido, numa aba nova; Dados → Atualizar.
 - **Remover duplicados** e **Texto para colunas** na guia Dados.
 - **Ctrl+Z também para** largura de coluna, altura de linha, ajuste ao conteúdo e congelar painéis.
 - **Celular:** toque, rolar, segurar e arrastar para selecionar, pinça para o zoom.
