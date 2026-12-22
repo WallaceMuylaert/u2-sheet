@@ -113,3 +113,19 @@ describe("quebras de página manuais", async () => {
     expect(htmlDeImpressao(aba, p.estilos, {})).not.toContain("break-before");
   });
 });
+
+describe("mesclagem atravessando quebra de coluna", async () => {
+  const { lerCsv } = await import("../src/csv");
+  it("cada página fica com as suas colunas", () => {
+    const p = lerCsv("a;b;c;d;e;f\n1;2;3;4;5;6");
+    const aba = p.abas[0]!;
+    aba.mesclagens.push({ l1: 0, c1: 1, l2: 0, c2: 4 });
+    aba.preservado = { quebrasColunas: [3] };
+    const [t1, t2] = htmlDeImpressao(aba, p.estilos, {}).split("<table").slice(1);
+    const tds = (t: string, linha: number) => t.split("<tr")[linha + 1]!.match(/<td[^>]*>/g)!.map((x) => Number(/colspan="(\d+)"/.exec(x)?.[1] ?? 1)).reduce((a, b) => a + b, 0);
+    expect([tds(t1!, 0), tds(t1!, 1)]).toEqual([3, 3]); // A, B:C
+    expect([tds(t2!, 0), tds(t2!, 1)]).toEqual([3, 3]); // D:E, F
+    expect(t1).toContain(">b<");
+    expect(t2).not.toContain(">b<");
+  });
+});

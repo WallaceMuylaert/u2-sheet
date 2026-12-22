@@ -65,14 +65,26 @@ export function formulaParaOds(formula: string): string | null {
 
 /** Estilo de dados (number:*-style) para um código de formato; null = "Geral". */
 function estiloDeDados(nome: string, fmt: string): string | null {
-  const f = fmt.split(";")[0]!.replace(/\[[^\]]*\]/g, "");
+  // [h] (horas corridas) fica; cor, idioma e moeda entre colchetes saem
+  const f = fmt.split(";")[0]!.replace(/\[(?![hms]+\])[^\]]*\]/gi, "");
   if (fmt === "General" || !f) return null;
   if (formatoEhData(fmt)) {
     const partes: string[] = [];
-    for (const m of f.matchAll(/(yyyy|yy|mmmm|mmm|mm|m|dddd|ddd|dd|d|hh|h|ss|s|AM\/PM|"[^"]*"|.)/gi)) {
-      const t = m[0];
+    const tokens = [...f.matchAll(/(\[h+\]|\[m+\]|\[s+\]|yyyy|yy|mmmm|mmm|mm|m|dddd|ddd|dd|d|hh|h|ss|s|AM\/PM|"[^"]*"|.)/gi)].map((m) => m[0]);
+    let corridas = false;
+    for (const [i, t0] of tokens.entries()) {
+      const corrida = /^\[/.test(t0);
+      const t = t0.replace(/[[\]]/g, "");
       const curto = t.length === 1;
-      const minutos = /^m{1,2}$/i.test(t) && /h[^a-z]*$/i.test(f.slice(0, m.index)) ;
+      // m/mm é minuto quando vem depois de hora ou antes de segundo (como no Excel)
+      const antes = tokens.slice(0, i).filter((x) => /[a-z]/i.test(x) && !/^"/.test(x)).at(-1) ?? "";
+      const depois = tokens.slice(i + 1).find((x) => /[a-z]/i.test(x) && !/^"/.test(x)) ?? "";
+      const minutos = /^m{1,2}$/i.test(t) && (/h/i.test(antes) || /^\[?s/i.test(depois) || corrida);
+      if (corrida) corridas = true;
+      if (corrida && /^h/i.test(t)) {
+        partes.push(`<number:hours${curto ? "" : ' number:style="long"'}/>`);
+        continue;
+      }
       if (/^y/i.test(t)) partes.push(`<number:year${t.length > 2 ? ' number:style="long"' : ""}/>`);
       else if (/^d{3,4}$/i.test(t)) partes.push(`<number:day-of-week${t.length > 3 ? ' number:style="long"' : ""}/>`);
       else if (/^d/i.test(t)) partes.push(`<number:day${curto ? "" : ' number:style="long"'}/>`);
@@ -83,15 +95,29 @@ function estiloDeDados(nome: string, fmt: string): string | null {
       else if (/^am\/pm$/i.test(t)) partes.push("<number:am-pm/>");
       else partes.push(`<number:text>${X(t.replace(/^"|"$/g, "").replace(/\\/g, ""))}</number:text>`);
     }
+    // só hora (ou horas corridas): estilo de tempo, que é o que o LibreOffice usa para durações
+    const soHora = !tokens.some((x) => /^(y+|d+|m{3,})$/i.test(x)) && tokens.some((x) => /^\[?h/i.test(x));
+    if (soHora) return `<number:time-style style:name="${nome}"${corridas ? ' number:truncate-on-overflow="false"' : ""}>${partes.join("")}</number:time-style>`;
     return `<number:date-style style:name="${nome}">${partes.join("")}</number:date-style>`;
   }
   const casas = /0\.(0+)/.exec(f)?.[1]?.length ?? 0;
   const grupo = /#,##0|0,000/.test(f);
   const num = `<number:number number:decimal-places="${casas}" number:min-decimal-places="${casas}" number:min-integer-digits="1"${grupo ? ' number:grouping="true"' : ""}/>`;
   if (f.includes("%")) return `<number:percentage-style style:name="${nome}">${num}<number:text>%</number:text></number:percentage-style>`;
-  const moeda = /"([^"]*)"/.exec(f)?.[1] ?? (/[$€£¥]/.exec(f)?.[0] ?? null);
-  if (moeda) return `<number:currency-style style:name="${nome}"><number:currency-symbol>${X(moeda.trim())}</number:currency-symbol><number:text> </number:text>${num}</number:currency-style>`;
-  if (/[0#]/.test(f)) return `<number:number-style style:name="${nome}">${num}</number:number-style>`;
+  // moeda só com símbolo de verdade ([$R$-416], "R$", €, $...); outro texto entre aspas ("kg") é texto antes ou depois
+  const bruto = fmt.split(";")[0]!;
+  const simbolo = /\[\$([^\]-]*)/.exec(bruto)?.[1] ?? /"(R\$|US\$|€|£|¥|\$)\s*"/.exec(bruto)?.[1] ?? (/(?:^|[^"])([$€£¥])/.exec(bruto.replace(/"[^"]*"/g, ""))?.[1] ?? null);
+  const textos = (pedaco: string): string => [...pedaco.matchAll(/"([^"]*)"|\\(.)|([^0#,.?%"\\])/g)].map((m) => m[1] ?? m[2] ?? m[3] ?? "").join("");
+  const corte = f.search(/[0#?]/);
+  const fim = Math.max(f.lastIndexOf("0"), f.lastIndexOf("#"));
+  const antesNum = corte > 0 ? textos(f.slice(0, corte)) : "";
+  const depoisNum = fim >= 0 ? textos(f.slice(fim + 1)) : "";
+  const t = (x: string): string => (x ? `<number:text>${X(x)}</number:text>` : "");
+  if (simbolo) {
+    const resto = (x: string): string => x.replace(simbolo, "").trim();
+    return `<number:currency-style style:name="${nome}"><number:currency-symbol>${X(simbolo)}</number:currency-symbol>${t(resto(antesNum) ? ` ${resto(antesNum)}` : " ")}${num}${t(resto(depoisNum))}</number:currency-style>`;
+  }
+  if (/[0#]/.test(f)) return `<number:number-style style:name="${nome}">${t(antesNum)}${num}${t(depoisNum)}</number:number-style>`;
   return null;
 }
 
@@ -139,6 +165,9 @@ function xmlCelula(p: Planilha, aba: Aba, l: number, c: number, cel: Celula | un
   const f = cel.formula !== undefined ? formulaParaOds(cel.formula) : null;
   const at: string[] = [];
   if (f) at.push(`table:formula="${X(f)}"`);
+  // fórmula de matriz (Ctrl+Shift+Enter ou derramada): o .ods guarda o tamanho na origem
+  const mz = cel.matriz ?? cel.derrame;
+  if (f && mz) at.push(`table:number-matrix-columns-spanned="${mz.cols}" table:number-matrix-rows-spanned="${mz.filas}"`);
   const fmt = p.estilos[cel.estilo]?.formato ?? "General";
   const v = cel.valor;
   if (cel.erro) at.push('office:value-type="string" office:string-value=""');
@@ -150,6 +179,22 @@ function xmlCelula(p: Planilha, aba: Aba, l: number, c: number, cel: Celula | un
   else at.push('office:value-type="string"');
   const texto = cel.texto.split("\n").map((t) => `<text:p>${X(t)}</text:p>`).join("");
   return `<table:table-cell${st} ${at.join(" ")}${span}>${anotacao}${texto}</table:table-cell>`;
+}
+
+/** O que a planilha tem e o .ods do U2 não grava (para avisar antes de salvar). */
+export function perdasNoOds(p: Planilha): string[] {
+  const r = new Set<string>();
+  for (const a of p.abas) {
+    if (a.graficos?.length) r.add("gráficos");
+    if (a.imagens?.length) r.add("imagens");
+    if (a.tabelas?.length) r.add("tabelas");
+    if (a.filtro) r.add("filtros");
+    if (a.validacoes?.length) r.add("validação de dados");
+    if (a.condicionais?.length) r.add("formatação condicional");
+    if (a.links?.size) r.add("links");
+    if (a.preservado?.protecao) r.add("proteção");
+  }
+  return [...r];
 }
 
 export function escreverOds(p: Planilha): Uint8Array {

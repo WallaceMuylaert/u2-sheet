@@ -332,7 +332,8 @@ function lerAba(nome: string, xmlCompleto: string, { compartilhadas, estilos, re
     if (derrameLido) {
       cel.derrame = derrameLido;
       // t="array" de uma fórmula que não derrama sozinha: é Ctrl+Shift+Enter, de tamanho fixo
-      if (f && !ehMatrizDinamica(f)) cel.matriz = { ...derrameLido };
+      // o Excel 365 marca a matriz dinâmica com metadados (cm="1"); sem eles, e sem função que derrama, é Ctrl+Shift+Enter
+      if (f && valorAttr(attrs, "cm") === null && !ehMatrizDinamica(f)) cel.matriz = { ...derrameLido };
     }
     if (rico) cel.rico = rico;
     cel.texto = erro ? String(valor) : formatarValor(valor, estilos[estilo]?.formato ?? "General", regiao);

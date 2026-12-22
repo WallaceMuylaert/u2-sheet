@@ -59,7 +59,8 @@ export function xmlDoGrafico(g: Grafico): string {
     case "cascata":
       // o .xlsx de hoje não tem cascata no formato clássico: vai como colunas, com a nossa marca para voltar como cascata
       plot = `<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/><c:varyColors val="0"/>${series}<c:gapWidth val="50"/><c:axId val="111"/><c:axId val="222"/></c:barChart>${eixoCat("b")}${eixoVal(222, 111, "l", true, g)}`;
-      ext = `<c:extLst><c:ext uri="${URI_CASCATA}"/></c:extLst>`;
+      // o esquema exige um elemento dentro de <c:ext>: um nosso, num espaço de nomes próprio (o Excel ignora)
+      ext = `<c:extLst><c:ext uri="${URI_CASCATA}" xmlns:u2="urn:u2-sheet:grafico"><u2:cascata val="1"/></c:ext></c:extLst>`;
       break;
     case "radar":
       plot = `<c:radarChart><c:radarStyle val="marker"/><c:varyColors val="0"/>${series}<c:axId val="111"/><c:axId val="222"/></c:radarChart>${eixoCat("b")}${eixoVal(222, 111, "l", true, g)}`;

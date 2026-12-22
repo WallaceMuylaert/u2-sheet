@@ -20,7 +20,7 @@ import { desenharSparkline, lerSparklines, valoresSparkline, type GrupoSparkline
 import { aplicarFiltro, mostrarTudo, valoresDaColuna, valoresMarcados, xmlCondicao, type OperadorFiltro } from "./filtro";
 import { localizar, mudancasSubstituir, type OpcoesBusca, type Posicionada } from "./localizar";
 import { formatoDeGravacao } from "./arquivo";
-import { escreverOds } from "./escreverOds";
+import { escreverOds, perdasNoOds } from "./escreverOds";
 import { lerEmSegundoPlano } from "./segundoPlano";
 import { escreverCsv } from "./csv";
 import { destinoLocal, urlSegura } from "./notas";
@@ -173,6 +173,7 @@ export class VisualizadorPlanilha {
   #foco: { l: number; c: number } | null = null;
   /** Outras faixas da seleção múltipla (Ctrl + clique), além da atual. */
   #outras: Intervalo[] = [];
+  #odsConfirmado = false;
   #selecionando = false;
   // --- toque (celular e tablet): toque seleciona, arrastar rola, dois toques editam, segurar e arrastar seleciona um intervalo, pinça muda o zoom
   #toques = new Map<number, { x: number; y: number }>();
@@ -476,6 +477,8 @@ export class VisualizadorPlanilha {
   }
 
   definirPlanilha(p: Planilha): void {
+    this.#outras = [];
+    this.#setas = [];
     this.#carregarFontes(["Calibri", ...p.estilos.map((e) => e.fonte)]);
     this.#planilha = p;
     // Planilha gerada por script costuma trazer fórmulas sem o valor calculado: calcula só essas.
@@ -1892,6 +1895,9 @@ export class VisualizadorPlanilha {
   }
 
   #trocarAba(i: number): void {
+    // seleção múltipla e setas são da aba que estava aberta
+    this.#outras = [];
+    this.#setas = [];
     this.#abaAtual = i;
     const aba = this.#aba;
     this.#pintarAbas();
@@ -2423,7 +2429,7 @@ export class VisualizadorPlanilha {
 
   /** Aplica um comando, registra no histórico e redesenha. */
   #executar(c: Comando): void {
-    if (!this.#protecaoPermite(c)) return;
+    if (!this.#protecaoPermite(c) || !this.#matrizPermite(c)) return;
     this.#setas = [];
     this.#comAbas(() => {
       this.#historico.executar(c);
@@ -2457,13 +2463,15 @@ export class VisualizadorPlanilha {
   // ---- proteção da aba
 
   /** Comandos que não mexem no conteúdo da aba: valem mesmo com ela protegida. */
-  static readonly #LIVRES = new Set(["Renomear aba", "Nova aba", "Mover aba", "Excluir aba", "Duplicar aba", "Congelar painéis", "Linhas de grade", "Cabeçalhos", "Barra de fórmulas", "Tema escuro", "Imprimir", "Configurar página", "Cabeçalho e rodapé", "Definir nome", "Renomear nome", "Excluir nome", "Proteger planilha", "Desproteger planilha", "Nível", "Quebra de página"]);
+  static readonly #LIVRES = new Set(["Renomear aba", "Nova aba", "Mover aba", "Excluir aba", "Duplicar aba", "Congelar painéis", "Linhas de grade", "Cabeçalhos", "Barra de fórmulas", "Tema escuro", "Imprimir", "Configurar página", "Cabeçalho e rodapé", "Definir nome", "Renomear nome", "Excluir nome", "Proteger planilha", "Desproteger planilha", "Nível", "Quebra de página", "Ocultar aba", "Reexibir aba"]);
+  /** Comandos que chegam depois de a mudança já estar na tela (arrastar). */
+  static readonly #AO_VIVO = new Set(["Largura da coluna", "Altura da linha", "Mover gráfico", "Redimensionar gráfico"]);
   static readonly #PRECISA: Record<string, Permissao> = {
     "Inserir linhas": "insertRows", "Excluir linhas": "deleteRows", "Inserir colunas": "insertColumns", "Excluir colunas": "deleteColumns",
     "Largura da coluna": "formatColumns", "Ajustar colunas": "formatColumns", "Ajustar coluna": "formatColumns",
     "Altura da linha": "formatRows", "Ajustar linhas": "formatRows", "Ajustar linha": "formatRows",
     Ocultar: "formatRows", Reexibir: "formatRows", Filtrar: "autoFilter", Filtro: "autoFilter", Classificar: "sort",
-    "Mover gráfico": "objects", "Redimensionar gráfico": "objects", "Excluir gráfico": "objects", "Excluir imagem": "objects", "Inserir imagem": "objects", "Inserir gráfico": "objects",
+    "Mover gráfico": "objects", "Redimensionar gráfico": "objects", "Editar gráfico": "objects", "Excluir gráfico": "objects", "Excluir imagem": "objects", "Inserir imagem": "objects", "Inserir gráfico": "objects",
   };
 
   /** Barra o comando se a aba está protegida e ele mexe no que a proteção trava. Avisa como o Excel. */
@@ -2481,8 +2489,37 @@ export class VisualizadorPlanilha {
         return !celulaBloqueada(p, aba, +k.slice(0, v), +k.slice(v + 1));
       }));
     } else ok = precisa ? prot.permite.has(precisa) : false;
-    if (!ok) this.#avisarProtegida();
+    if (!ok) {
+      // arrastar (largura, altura, gráfico) já mudou a tela antes do comando chegar aqui: volta como estava
+      if (VisualizadorPlanilha.#AO_VIVO.has(c.rotulo)) {
+        c.desfazer();
+        this.#montarGeometria(aba);
+        this.#agendar();
+      }
+      this.#avisarProtegida();
+    }
     return ok;
+  }
+
+  /** Como o Excel: não deixa mexer só em parte de uma fórmula matricial (colar, preencher, classificar...). */
+  #matrizPermite(c: Comando): boolean {
+    if (!c.afetadas?.length || c.rotulo === "Fórmula matricial") return true;
+    for (const { aba, chaves } of c.afetadas) {
+      const tocadas = new Set(chaves);
+      for (const k of chaves) {
+        const v = k.indexOf(",");
+        const m = matrizDaCelula(aba, +k.slice(0, v), +k.slice(v + 1));
+        if (!m || m.filas * m.cols < 2) continue;
+        for (let l = m.l; l < m.l + m.filas; l++) {
+          for (let cc = m.c; cc < m.c + m.cols; cc++) {
+            if (tocadas.has(chave(l, cc))) continue;
+            void this.#escolher("Fórmula matricial", "Não é possível alterar só parte de uma matriz. Selecione a matriz inteira.", ["OK"]);
+            return false;
+          }
+        }
+      }
+    }
+    return true;
   }
 
   #avisarProtegida(): void {
@@ -2523,6 +2560,8 @@ export class VisualizadorPlanilha {
       }
     }
     trocar(await xmlProtecao(senha), "Proteger planilha");
+    // sem isto, Ctrl+Z tiraria a proteção (ou desfaria edições antigas) sem a senha
+    this.#historico.limpar();
   }
 
   /** A aba ativa está protegida? (a faixa troca o rótulo do botão) */
@@ -2972,6 +3011,21 @@ export class VisualizadorPlanilha {
     if (!this.#planilha) return;
     const nome = this.#nomeDoArquivo;
     const formato = formatoDeGravacao(nome);
+    // .ods não guarda tudo: avisa e deixa salvar como .xlsx
+    const perdas = formato === "ods" ? perdasNoOds(this.#planilha) : [];
+    if (perdas.length && !this.#odsConfirmado) {
+      void this.#escolher("Salvar como .ods", `O formato .ods do U2 não guarda: ${perdas.join(", ")}. Salvar como .xlsx mantém tudo.`, ["Salvar como .xlsx", "Salvar .ods assim mesmo", "Cancelar"]).then((r) => {
+        if (r === "Salvar como .xlsx") {
+          this.#nomeAberto = nome.replace(/\.ods$/i, ".xlsx");
+          this.salvar();
+        } else if (r === "Salvar .ods assim mesmo") {
+          this.#odsConfirmado = true;
+          this.salvar();
+          this.#odsConfirmado = false;
+        }
+      });
+      return;
+    }
     const bytes = this.exportar(formato);
     if (this.#opcoes.aoSalvar) {
       this.#opcoes.aoSalvar(bytes, nome);
@@ -3075,6 +3129,11 @@ export class VisualizadorPlanilha {
       rastrear: (acao) => this.rastrear(acao),
       protecao: () => void this.alternarProtecao(),
       bloquearCelulas: () => {
+        // com a aba protegida, liberar células seria um jeito de driblar a proteção
+        if (protecaoDa(this.#aba)) {
+          this.#avisarProtegida();
+          return;
+        }
         const est = this.#estiloAtivo();
         // a ativa diz o sentido: bloqueada vira liberada e vice-versa, para toda a seleção
         this.#formatar({ bloqueada: est?.bloqueada === false ? undefined : false });

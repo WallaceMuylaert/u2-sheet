@@ -77,11 +77,13 @@ async function aesCbcSemPreenchimento(chave: Uint8Array, iv: Uint8Array, dados: 
   return new Uint8Array(await sutil().decrypt({ name: "AES-CBC", iv: buf(iv) }, k, tudo));
 }
 
-/** AES-ECB (Standard): bloco a bloco, como CBC com vetor zero. */
-async function aesEcb(chave: Uint8Array, dados: Uint8Array): Promise<Uint8Array> {
-  const saida = new Uint8Array(dados.length);
-  const zero = new Uint8Array(16);
-  for (let o = 0; o + 16 <= dados.length; o += 16) saida.set(await aesCbcSemPreenchimento(chave, zero, dados.subarray(o, o + 16)), o);
+/**
+ * AES-ECB (Standard) numa chamada só: decifra tudo como CBC com vetor zero e desfaz o encadeamento
+ * (no CBC, cada bloco decifrado sai misturado, por XOR, com o bloco cifrado anterior).
+ */
+export async function aesEcb(chave: Uint8Array, dados: Uint8Array): Promise<Uint8Array> {
+  const saida = await aesCbcSemPreenchimento(chave, new Uint8Array(16), dados);
+  for (let o = 16; o < saida.length; o++) saida[o] = saida[o]! ^ dados[o - 16]!;
   return saida;
 }
 

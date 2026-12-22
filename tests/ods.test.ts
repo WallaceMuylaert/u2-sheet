@@ -43,3 +43,34 @@ describe("salvar em .ods", () => {
     expect(pv.estilos[volta.celulas.get("1,1")!.estilo]!.formato).toBe("#,##0.00");
   });
 });
+
+describe("formatos e matrizes no .ods", async () => {
+  const { perdasNoOds } = await import("../src/escreverOds");
+  const conteudo = (fmts: string[]) => {
+    const p = lerCsv(fmts.map(() => "1").join("\n"));
+    const a = p.abas[0]!;
+    fmts.forEach((f, l) => (a.celulas.get(`${l},0`)!.estilo = estiloDerivado(p, 0, { formato: f })));
+    return strFromU8(unzipSync(escreverOds(p))["content.xml"]!);
+  };
+  it("mm:ss e [h]:mm:ss viram minutos e horas corridas", () => {
+    const x = conteudo(["mm:ss", "[h]:mm:ss"]);
+    expect(x).not.toMatch(/<number:month/);
+    expect(x).toContain('number:truncate-on-overflow="false"');
+    expect(x.match(/<number:minutes/g)?.length).toBe(2);
+  });
+  it('texto entre aspas ("kg") é texto depois do número, não moeda; R$ é moeda', () => {
+    const x = conteudo(['0.00 "kg"', '"R$" #,##0.00']);
+    expect(x).toMatch(/<number:number-style[^>]*>.*<number:text> kg<\/number:text><\/number:number-style>/);
+    expect(x).toContain("<number:currency-symbol>R$</number:currency-symbol>");
+    expect(x).not.toContain("<number:currency-symbol>kg");
+  });
+  it("fórmula de matriz leva o tamanho; avisa o que se perde", () => {
+    const p = lerCsv("1\n2");
+    const a = p.abas[0]!;
+    a.celulas.set("0,1", { valor: 2, texto: "2", estilo: 0, formula: "A1:A2*2", matriz: { filas: 2, cols: 1 } });
+    expect(strFromU8(unzipSync(escreverOds(p))["content.xml"]!)).toContain('table:number-matrix-columns-spanned="1" table:number-matrix-rows-spanned="2"');
+    expect(perdasNoOds(p)).toEqual([]);
+    a.filtro = { intervalo: { l1: 0, c1: 0, l2: 1, c2: 0 }, colunas: new Map() };
+    expect(perdasNoOds(p)).toEqual(["filtros"]);
+  });
+});

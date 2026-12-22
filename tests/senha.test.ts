@@ -113,3 +113,17 @@ describe("arquivo com senha para abrir", () => {
     await expect(descriptografar(cifrado, "errada")).rejects.toBeInstanceOf(SenhaNecessaria);
   });
 });
+
+describe("AES-ECB numa chamada só", async () => {
+  // @ts-ignore sem tipos do node
+  const { createCipheriv } = await import("node:crypto");
+  const { aesEcb } = await import("../src/senha");
+  it("igual ao aes-128-ecb do Node", async () => {
+    const chave = new Uint8Array(16).map((_, i) => i * 7);
+    const claro = new Uint8Array(16 * 40).map((_, i) => (i * 31) & 0xff);
+    const c = createCipheriv("aes-128-ecb", chave, null);
+    c.setAutoPadding(false);
+    const cifrado = new Uint8Array(Buffer.concat([c.update(claro), c.final()]));
+    expect(await aesEcb(chave, cifrado)).toEqual(claro);
+  });
+});

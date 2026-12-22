@@ -1563,6 +1563,11 @@ console.log("Dados: texto para colunas, remover duplicados, auditoria, filtro po
   await parte.getByRole("button", { name: "OK" }).click();
   await p.keyboard.press("Escape");
   ok((await celula(p, 22, 5))?.valor === 2, "a matriz continua igual");
+  await clicar(p, 21, 5);
+  await p.evaluate(() => window.__v.colarTexto("99"));
+  const parcial = p.getByRole("alertdialog", { name: "Fórmula matricial" });
+  ok((await parcial.count()) === 1 && (await celula(p, 21, 5))?.valor === 4, "colar em parte da matriz é recusado");
+  await parcial.getByRole("button", { name: "OK" }).click();
 
   // várias seleções: Ctrl + clique soma faixas; negrito vale em todas; clique comum desfaz
   await clicar(p, 20, 3);
@@ -1640,6 +1645,8 @@ console.log("Dados: texto para colunas, remover duplicados, auditoria, filtro po
   await p.locator("input[type=password]").fill("abc");
   await p.keyboard.press("Enter");
   await p.waitForFunction(() => window.__v.protegida);
+  await p.keyboard.press("Control+z");
+  ok(await p.evaluate(() => window.__v.protegida), "Ctrl+Z não tira a proteção");
   await clicar(p, 24, 1);
   await p.keyboard.type("x");
   const travada = p.getByRole("alertdialog", { name: "Planilha protegida" });

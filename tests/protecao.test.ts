@@ -52,3 +52,15 @@ describe("proteção da planilha", () => {
     expect(await senhaConfere(volta.abas[0]!, "outra")).toBe(false);
   }, 20000);
 });
+
+describe("proteção: linha e coluna liberadas inteiras", () => {
+  it("célula vazia herda o formato da linha ou da coluna", () => {
+    const p = lerCsv("a;b");
+    const a = p.abas[0]!;
+    const livre = estiloDerivado(p, 0, { bloqueada: false });
+    a.preservado = { estiloColunas: [{ de: 1, ate: 1, estilo: livre }], estiloLinhas: new Map([[5, livre]]) };
+    expect(celulaBloqueada(p, a, 9, 1)).toBe(false);
+    expect(celulaBloqueada(p, a, 5, 3)).toBe(false);
+    expect(celulaBloqueada(p, a, 9, 3)).toBe(true);
+  });
+});

@@ -37,7 +37,10 @@ export function protecaoDa(aba: Aba | null | undefined): Protecao | null {
 /** A célula está bloqueada? (o padrão do Excel é bloqueada; só `Estilo.bloqueada === false` libera) */
 export function celulaBloqueada(p: Planilha, aba: Aba, l: number, c: number): boolean {
   const cel = aba.celulas.get(`${l},${c}`);
-  const estilo = p.estilos[cel?.estilo ?? 0];
+  // célula que não existe herda o formato da linha inteira e, sem ele, o da coluna inteira (como no Excel)
+  const daLinha = aba.preservado?.estiloLinhas?.get(l);
+  const daColuna = aba.preservado?.estiloColunas?.find((f) => c >= f.de && c <= f.ate)?.estilo;
+  const estilo = p.estilos[cel ? cel.estilo : (daLinha ?? daColuna ?? 0)];
   return estilo?.bloqueada !== false;
 }
 

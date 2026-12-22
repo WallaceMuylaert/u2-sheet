@@ -84,16 +84,15 @@ thead{display:table-header-group}
   const util = ((cfg.paisagem ? folha.alt : folha.larg) - m.esq - m.dir) * 96;
   const escala = cfg.ajustarLargura && total > util ? util / total : 1;
 
-  // mesclagens: a âncora recebe colspan/rowspan; as outras células somem
-  const cobertas = new Set<string>();
-  const ancoras = new Map<string, { cs: number; rs: number }>();
-  for (const mg of aba.mesclagens) {
-    let cs = 0, rs = 0;
-    for (let c = mg.c1; c <= mg.c2; c++) if (!aba.ocultaColunas.has(c)) cs++;
+  // mesclagens: a 1ª célula da mesclagem em cada faixa de colunas (separadas pelas quebras) recebe colspan/rowspan
+  // contando só as colunas daquela faixa; o texto fica onde está a âncora; as outras células somem
+  const mesclaDe = new Map<string, (typeof aba.mesclagens)[number]>();
+  for (const mg of aba.mesclagens) for (let l = mg.l1; l <= mg.l2; l++) for (let c = mg.c1; c <= mg.c2; c++) mesclaDe.set(chave(l, c), mg);
+  const linhasVisiveis = (mg: (typeof aba.mesclagens)[number]): number => {
+    let rs = 0;
     for (let l = mg.l1; l <= mg.l2; l++) if (!aba.ocultaLinhas.has(l)) rs++;
-    ancoras.set(chave(mg.l1, mg.c1), { cs, rs });
-    for (let l = mg.l1; l <= mg.l2; l++) for (let c = mg.c1; c <= mg.c2; c++) if (l !== mg.l1 || c !== mg.c1) cobertas.add(chave(l, c));
-  }
+    return rs;
+  };
 
   // quebras de página manuais (Layout → Quebras no Excel): linha nova começa página; coluna nova divide a tabela
   const quebrasL = new Set((aba.preservado?.quebrasLinhas ?? []).filter((l) => l > r.l1 && l <= r.l2));
@@ -109,8 +108,21 @@ thead{display:table-header-group}
     let h = `<tr style="height:${alt}px${quebra ? ";break-before:page;page-break-before:always" : ""}">`;
     for (const c of cols) {
       const k = chave(l, c);
-      if (cobertas.has(k)) continue;
-      const cel = aba.celulas.get(k);
+      const mg = mesclaDe.get(k);
+      let span = "";
+      let cel = aba.celulas.get(k);
+      if (mg) {
+        const primeira = cols.find((x) => x >= mg.c1 && x <= mg.c2);
+        if (l !== mg.l1 || c !== primeira) continue;
+        const cs = cols.filter((x) => x >= mg.c1 && x <= mg.c2).length;
+        const rs = linhasVisiveis(mg);
+        span = `${cs > 1 ? ` colspan="${cs}"` : ""}${rs > 1 ? ` rowspan="${rs}"` : ""}`;
+        // pedaço da mesclagem depois da quebra: sem o texto, com o formato da âncora
+        if (c !== mg.c1) {
+          const ancora = aba.celulas.get(chave(mg.l1, mg.c1));
+          cel = ancora ? { ...ancora, valor: null, texto: "" } : undefined;
+        }
+      }
       const est = cel ? estilos[cel.estilo] : undefined;
       const ef = efeito?.(l, c) ?? null;
       const css: string[] = [];
@@ -139,8 +151,6 @@ thead{display:table-header-group}
         const b = cssBorda(ef?.bordas?.[lado] ?? est?.bordas[lado]);
         if (b) css.push(`border-${lados[lado]}:${b}`);
       }
-      const a = ancoras.get(k);
-      const span = a ? `${a.cs > 1 ? ` colspan="${a.cs}"` : ""}${a.rs > 1 ? ` rowspan="${a.rs}"` : ""}` : "";
       const texto = ef?.esconderValor ? "" : (cel?.texto ?? "");
       // no papel só ficam o texto de lado (±90°) e o empilhado; os ângulos intermediários saem na horizontal.
       // A rotação vai num <span>, para não girar também o fundo e as bordas da célula.

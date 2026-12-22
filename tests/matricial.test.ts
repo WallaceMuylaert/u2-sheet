@@ -60,3 +60,17 @@ describe("fórmula matricial (Ctrl+Shift+Enter)", () => {
     expect(volta.abas[0]!.celulas.get(chave(0, 5))!.matriz).toBeUndefined();
   });
 });
+
+describe("matriz dinâmica do Excel 365 (cm)", async () => {
+  const { strFromU8, strToU8, unzipSync, zipSync } = await import("fflate");
+  it('t="array" com cm="1" continua dinâmica mesmo sem função que derrama', () => {
+    const p = lerCsv("1\n2\n3");
+    p.abas[0]!.celulas.set(chave(0, 1), { valor: 2, texto: "2", estilo: 0, formula: "A1:A3*2", derrame: { filas: 3, cols: 1 } });
+    const z = unzipSync(escreverXlsx(p));
+    const k = "xl/worksheets/sheet1.xml";
+    z[k] = strToU8(strFromU8(z[k]!).replace(/<c r="B1"/, '<c r="B1" cm="1"'));
+    const com = lerXlsx(zipSync(z)).abas[0]!.celulas.get(chave(0, 1))!;
+    expect(com.derrame).toEqual({ filas: 3, cols: 1 });
+    expect(com.matriz).toBeUndefined();
+  });
+});
