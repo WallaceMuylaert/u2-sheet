@@ -1487,6 +1487,66 @@ console.log("Arquivo com recursos que o U2 não edita");
   ok(f1.cond === 0 && f1.ocultas === 0, "limpar o filtro tira a condição e mostra as linhas");
   await p.evaluate(() => window.__v.desfazer());
   ok(JSON.stringify(await filtro()) === JSON.stringify(f0), "Ctrl+Z devolve a condição");
+  await abrirFiltro();
+  await caixa.getByLabel("Condição", { exact: true }).selectOption("menor");
+  await caixa.getByLabel("Valor da condição").fill("50");
+  await caixa.getByRole("button", { name: "Filtrar por condição" }).click();
+  const xmlCond = await p.evaluate(() => [...window.__v.planilha.abas[0].filtro.condicoes.values()].join());
+  ok(xmlCond.includes('operator="lessThan" val="50"'), "condição criada pela tela (menor que 50)");
+  await p.evaluate(() => window.__v.desfazer());
+  ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
+  await p.close();
+}
+
+console.log("Dados: texto para colunas, remover duplicados, auditoria, filtro por condição");
+{
+  const p = await abrir();
+  await clicar(p, 20, 0);
+  for (const t of ["Ana;1", "Bia;2", "Ana;1", "Caio;3"]) {
+    await p.keyboard.type(t);
+    await p.keyboard.press("Enter");
+  }
+  await clicar(p, 20, 0);
+  await p.keyboard.down("Shift");
+  await clicar(p, 23, 0);
+  await p.keyboard.up("Shift");
+  await p.evaluate(() => { void window.__v.textoParaColunas(); });
+  const tpc = p.getByRole("dialog", { name: "Texto para colunas" });
+  ok((await tpc.count()) === 1, "Texto para colunas abre o diálogo");
+  await tpc.getByRole("button", { name: "OK" }).click();
+  const sobrescrever = p.getByRole("alertdialog", { name: "Texto para colunas" });
+  if (await sobrescrever.count()) await sobrescrever.getByRole("button", { name: "Substituir" }).click();
+  ok((await celula(p, 20, 0))?.valor === "Ana" && (await celula(p, 20, 1))?.valor === 1 && (await celula(p, 23, 1))?.valor === 3, "divide por ; e o número vira número");
+
+  await clicar(p, 20, 0);
+  await p.keyboard.down("Shift");
+  await clicar(p, 23, 1);
+  await p.keyboard.up("Shift");
+  await p.evaluate(() => { void window.__v.removerDuplicados(); });
+  const rd = p.getByRole("dialog", { name: "Remover duplicados" });
+  ok((await rd.count()) === 1 && (await rd.locator("input:checked").count()) === 2, "Remover duplicados abre com as duas colunas marcadas");
+  const cab = rd.getByLabel("Meus dados têm cabeçalho");
+  if (await cab.isChecked()) await cab.uncheck();
+  await rd.getByRole("button", { name: "OK" }).click();
+  const aviso = p.getByRole("alertdialog", { name: "Remover duplicados" });
+  ok((await aviso.textContent()).includes("1 linha duplicada removida"), "avisa quantas linhas saíram");
+  await aviso.getByRole("button", { name: "OK" }).click();
+  ok((await celula(p, 22, 0))?.valor === "Caio" && (await celula(p, 23, 0)) === null, "a linha repetida sai e as de baixo sobem");
+  await p.keyboard.press("Control+z");
+  ok((await celula(p, 22, 0))?.valor === "Ana", "Ctrl+Z devolve a linha removida");
+
+  await clicar(p, 25, 1);
+  await p.keyboard.type("=B21+B22");
+  await p.keyboard.press("Enter");
+  await clicar(p, 25, 1);
+  await p.evaluate(() => window.__v.rastrear("precedentes"));
+  ok(await p.evaluate(() => document.querySelectorAll("[role=alertdialog]").length === 0), "precedentes de uma fórmula não dá aviso");
+  await p.evaluate(() => window.__v.rastrear("remover"));
+  await clicar(p, 30, 3);
+  await p.evaluate(() => window.__v.rastrear("dependentes"));
+  const semDep = p.getByRole("alertdialog", { name: "Dependentes" });
+  ok((await semDep.count()) === 1, "célula sem dependentes avisa");
+  await semDep.getByRole("button", { name: "OK" }).click();
   ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
   await p.close();
 }
