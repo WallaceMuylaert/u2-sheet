@@ -878,7 +878,8 @@ export class VisualizadorPlanilha {
     const aba = this.#aba;
     const f = aba?.filtro;
     if (!aba || !f) return false;
-    const xml = xmlCondicao(aba, f, c, op, valor);
+    const n = interpretar(valor, this.#regiao).valor;
+    const xml = xmlCondicao(aba, f, c, op, valor, typeof n === "number" ? n : null);
     if (!xml) return false;
     const colunas = new Map(f.colunas);
     colunas.delete(c);
@@ -2434,6 +2435,12 @@ export class VisualizadorPlanilha {
     if (aba.mesclagens.some((x) => x.l1 <= area.l2 && x.l2 >= area.l1 && x.c1 <= area.c2 && x.c2 >= area.c1)) {
       void this.#escolher("Remover duplicados", "Não dá para remover duplicados de um intervalo com células mescladas. Desfaça a mesclagem e tente de novo.", ["OK"]);
       return;
+    }
+    for (let l = area.l1; l <= area.l2; l++) {
+      if (aba.ocultaLinhas.has(l)) {
+        void this.#escolher("Remover duplicados", "A seleção tem linhas ocultas ou filtradas. Mostre todas as linhas (ou limpe o filtro) e tente de novo.", ["OK"]);
+        return;
+      }
     }
     const { mudancas, removidas } = mudancasRemoverDuplicados(aba, area, escolha.colunas);
     if (mudancas.length) this.#aplicar("Remover duplicados", mudancas);

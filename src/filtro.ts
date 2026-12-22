@@ -93,7 +93,7 @@ export type OperadorFiltro = "igual" | "diferente" | "maior" | "maiorIgual" | "m
  * Monta o XML da condição como o Excel grava (`customFilters` ou `dynamicFilter`). `valor` vem como a pessoa digitou:
  * "2,5" vira 2.5 quando a coluna é numérica. Média: calculada aqui com os números da coluna (o Excel guarda o valor).
  */
-export function xmlCondicao(aba: Aba, f: Filtro, c: number, op: OperadorFiltro, valor: string): string | null {
+export function xmlCondicao(aba: Aba, f: Filtro, c: number, op: OperadorFiltro, valor: string, comoNumero?: number | null): string | null {
   const X = (t: string): string => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   if (op === "acimaMedia" || op === "abaixoMedia") {
     const nums: number[] = [];
@@ -107,7 +107,8 @@ export function xmlCondicao(aba: Aba, f: Filtro, c: number, op: OperadorFiltro, 
   }
   const t = valor.trim();
   if (!t && op !== "igual" && op !== "diferente") return null;
-  const numero = /^-?\d+([.,]\d+)?$/.test(t) ? t.replace(",", ".") : null;
+  // número, data, % e milhar já convertidos por quem chama (conforme a região); sem isso, só número simples
+  const numero = comoNumero != null && Number.isFinite(comoNumero) ? String(comoNumero) : /^-?\d+([.,]\d+)?$/.test(t) ? t.replace(",", ".") : null;
   const literal = t.replace(/[~*?]/g, "~$&");
   const [operador, val] =
     op === "comeca" ? ["equal", `${literal}*`] :

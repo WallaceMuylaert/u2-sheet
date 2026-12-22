@@ -294,7 +294,9 @@ function mudancasReordenar(aba: Aba, i: Intervalo, origens: number[]): Mudanca[]
     for (let c = i.c1; c <= i.c2; c++) {
       const aqui = chave(l, c);
       const k = de === undefined ? undefined : chave(de, c);
-      const cel = k === undefined ? undefined : aba.celulas.get(k);
+      const original = k === undefined ? undefined : aba.celulas.get(k);
+      // fórmula que muda de linha anda junto, como no Excel: =A5*B5 vindo da linha 5 para a 4 vira =A4*B4
+      const cel = original?.formula !== undefined && de !== l ? { ...original, formula: copiarFormula(original.formula, l - de!, 0) } : original;
       const antes: Anexos = { nota: aba.comentarios?.get(aqui), link: aba.links?.get(aqui) };
       const depois: Anexos = k === undefined ? {} : { nota: aba.comentarios?.get(k), link: aba.links?.get(k) };
       const anexoMudou = antes.nota !== depois.nota || antes.link !== depois.link;
@@ -342,7 +344,8 @@ export function dividirTexto(texto: string, separadores: string[], juntarSeguido
   let ultimoFoiSep = false;
   for (let k = 0; k < texto.length; k++) {
     const ch = texto[k]!;
-    if (ch === '"') {
+    // aspas só protegem quando abrem o campo (24" no meio do texto é polegada)
+    if (ch === '"' && (aspas || atual === "")) {
       if (aspas && texto[k + 1] === '"') {
         atual += '"';
         k++;

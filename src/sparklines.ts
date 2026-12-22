@@ -1,6 +1,6 @@
 import { resolverCor, type CorXml } from "./cores";
 import { chave, type Aba, type Planilha } from "./model";
-import { attr, els, primeiro } from "./xml";
+import { attr, decodificar, els, primeiro } from "./xml";
 import { lerReferencia } from "./xlsx";
 
 /**
@@ -73,9 +73,9 @@ export function lerSparklines(xmls: string[], tema: string[]): GrupoSparkline[] 
       const f = primeiro(s.miolo ?? "", "f");
       const ref = primeiro(s.miolo ?? "", "sqref");
       if (!f?.miolo || !ref?.miolo) continue;
-      const faixa = lerFaixa(f.miolo);
+      const faixa = lerFaixa(decodificar(f.miolo));
       if (!faixa) continue;
-      const { l, c } = lerReferencia(ref.miolo.trim());
+      const { l, c } = lerReferencia(decodificar(ref.miolo).trim());
       grupo.itens.push({ l, c, ...faixa });
     }
     if (grupo.itens.length) grupos.push(grupo);
@@ -91,16 +91,24 @@ export function valoresSparkline(planilha: Planilha, aba: Aba, s: Sparkline): Ar
     const v = fonte.celulas.get(chave(l, c))?.valor;
     return typeof v === "number" && Number.isFinite(v) ? v : null;
   };
+  // uma célula não tem largura para mais pontos que isto; corta faixas enormes (A1:A1048576)
+  const MAX = 1000;
   const saida: Array<number | null> = [];
-  if (s.c2 - s.c1 >= s.l2 - s.l1) for (let c = s.c1; c <= s.c2; c++) saida.push(numero(s.l1, c));
-  else for (let l = s.l1; l <= s.l2; l++) saida.push(numero(l, s.c1));
+  if (s.c2 - s.c1 >= s.l2 - s.l1) for (let c = s.c1; c <= Math.min(s.c2, s.c1 + MAX - 1); c++) saida.push(numero(s.l1, c));
+  else for (let l = s.l1; l <= Math.min(s.l2, s.l1 + MAX - 1); l++) saida.push(numero(l, s.c1));
   return saida;
 }
 
 /** Desenha o minigráfico dentro do retângulo da célula. */
 export function desenharSparkline(ctx: CanvasRenderingContext2D, g: GrupoSparkline, valores: Array<number | null>, r: { x: number; y: number; w: number; h: number }): void {
-  const nums = valores.filter((v): v is number => v !== null);
-  if (!nums.length || r.w < 6 || r.h < 4) return;
+  let min = Infinity;
+  let max = -Infinity;
+  for (const v of valores) {
+    if (v === null) continue;
+    if (v < min) min = v;
+    if (v > max) max = v;
+  }
+  if (min === Infinity || r.w < 6 || r.h < 4) return;
   const m = 3;
   const x0 = r.x + m;
   const y0 = r.y + m;
@@ -112,8 +120,6 @@ export function desenharSparkline(ctx: CanvasRenderingContext2D, g: GrupoSparkli
   ctx.rect(r.x, r.y, r.w, r.h);
   ctx.clip();
   if (g.tipo === "line") {
-    const min = Math.min(...nums);
-    const max = Math.max(...nums);
     const y = (v: number): number => (max === min ? y0 + h / 2 : y0 + h - ((v - min) / (max - min)) * h);
     const x = (i: number): number => (n === 1 ? x0 + w / 2 : x0 + (i / (n - 1)) * w);
     ctx.strokeStyle = g.cor;
@@ -152,10 +158,10 @@ export function desenharSparkline(ctx: CanvasRenderingContext2D, g: GrupoSparkli
         ctx.fillRect(x0 + i * passo + (passo - larg) / 2, v > 0 ? y0 : meio, larg, h / 2);
       });
     } else {
-      const min = Math.min(0, ...nums);
-      const max = Math.max(0, ...nums);
-      const escala = max === min ? 0 : h / (max - min);
-      const zero = y0 + max * escala;
+      const baixo = Math.min(0, min);
+      const alto0 = Math.max(0, max);
+      const escala = alto0 === baixo ? 0 : h / (alto0 - baixo);
+      const zero = y0 + alto0 * escala;
       valores.forEach((v, i) => {
         if (v === null) return;
         ctx.fillStyle = v < 0 && g.negativos ? g.corNegativa : g.cor;

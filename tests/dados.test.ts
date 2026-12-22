@@ -101,3 +101,28 @@ describe("filtro por condição criado pela tela", async () => {
     expect(xmlCondicao(a, f, 1, "maior", " ")).toBeNull();
   });
 });
+
+describe("correções do review", async () => {
+  const { xmlCondicao } = await import("../src/filtro");
+  const { interpretar } = await import("../src/edicao");
+
+  it("remover duplicados: a fórmula que sobe aponta para a própria linha", () => {
+    const a = lerCsv("A;B\n1;2\n1;2\n3;4\n5;6").abas[0]!;
+    for (let l = 1; l <= 4; l++) a.celulas.set(chave(l, 2), { valor: 0, texto: "0", estilo: 0, formula: `A${l + 1}*B${l + 1}` });
+    comandoCelulas("", mudancasRemoverDuplicados(a, { l1: 1, c1: 0, l2: 4, c2: 2 }, [0, 1]).mudancas).fazer();
+    expect(a.celulas.get(chave(2, 2))?.formula).toBe("A3*B3");
+    expect(a.celulas.get(chave(3, 2))?.formula).toBe("A4*B4");
+  });
+
+  it("aspas no meio do campo são texto (polegada)", () => {
+    expect(dividirTexto('Monitor 24" ;preto;novo', [";"], false)).toEqual(['Monitor 24" ', "preto", "novo"]);
+    expect(dividirTexto('"a;b";c', [";"], false)).toEqual(["a;b", "c"]);
+  });
+
+  it("condição com data usa o número de série", () => {
+    const a = lerCsv("D\n1").abas[0]!;
+    const f = { intervalo: { l1: 0, c1: 0, l2: 1, c2: 0 }, colunas: new Map<number, Set<string>>() };
+    const n = interpretar("01/01/2024").valor as number;
+    expect(xmlCondicao(a, f, 0, "maior", "01/01/2024", n)).toBe(`<customFilters><customFilter operator="greaterThan" val="${n}"/></customFilters>`);
+  });
+});

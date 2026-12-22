@@ -31,3 +31,20 @@ describe("minigráficos (sparklines)", () => {
     expect(v.some((x) => typeof x === "number")).toBe(true);
   });
 });
+
+describe("sparklines: correções do review", () => {
+  it("nome de aba com & é decodificado", () => {
+    const [g] = lerSparklines([grupo(`<x14:sparklines><x14:sparkline><xm:f>'P&amp;D'!A1:E1</xm:f><xm:sqref>F1</xm:sqref></x14:sparkline></x14:sparklines>`)], []);
+    expect(g!.itens[0]!.aba).toBe("P&D");
+  });
+
+  it("faixa enorme é cortada e o desenho não estoura a pilha", async () => {
+    const { desenharSparkline } = await import("../src/sparklines");
+    const p = { abas: [{ nome: "A", celulas: new Map() }] } as never;
+    const v = valoresSparkline(p, (p as { abas: never[] }).abas[0]!, { l: 0, c: 1, aba: null, l1: 0, c1: 0, l2: 1048575, c2: 0 });
+    expect(v.length).toBe(1000);
+    const ctx = new Proxy({}, { get: () => () => undefined, set: () => true }) as never;
+    const muitos = Array.from({ length: 200000 }, (_, i) => i);
+    expect(() => desenharSparkline(ctx, { tipo: "line", cor: "#000", corNegativa: "#f00", corMarcador: "#000", marcadores: false, negativos: false, espessura: 1, itens: [] }, muitos, { x: 0, y: 0, w: 50, h: 20 })).not.toThrow();
+  });
+});
