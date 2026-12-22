@@ -2,7 +2,7 @@ import { chave, type Aba, type Celula, type Estilo, type Flutuante, type Grafico
 import { ajusteDoEstiloPronto } from "./estilosPadrao";
 import { comandoAgrupar, comandoAlternarGrupo, comandoDesagrupar, comandoMostrarNivel, grupoDoResumo, nivelDe, nivelMaximo, recolhido } from "./grupos";
 import { MARGENS_PRONTAS, PAPEIS, PAPEL_PADRAO, POLEGADA_EM_CM, type Papel } from "./papel";
-import { interpretar, mudancasOrdenarPor, mudancasRemoverDuplicados, mudancasTextoParaColunas, type NivelOrdem, mudancaRemover, mudancasAutoSoma, mudancasLimparFormato, Historico, alternarEstilo, celulasDoIntervalo, comandoCelulas, desmesclar, estiloDerivado, excluirColunas, excluirLinhas, inserirColunas, inserirLinhas, mesclar, mudancaEstilo, mudancaLimpar, mudancaTexto, mudancasBordas, mudancasOrdenar, mudancasPreencher, mudancasColar, copiarCelulas, type CopiaInterna, type ModoDeColar, ocultarReexibir, type AjusteEstilo, type Comando, type Mudanca } from "./edicao";
+import { interpretar, matrizDaCelula, mudancasMatriz, mudancasOrdenarPor, mudancasRemoverDuplicados, mudancasTextoParaColunas, type NivelOrdem, mudancaRemover, mudancasAutoSoma, mudancasLimparFormato, Historico, alternarEstilo, celulasDoIntervalo, comandoCelulas, desmesclar, estiloDerivado, excluirColunas, excluirLinhas, inserirColunas, inserirLinhas, mesclar, mudancaEstilo, mudancaLimpar, mudancaTexto, mudancasBordas, mudancasOrdenar, mudancasPreencher, mudancasColar, copiarCelulas, type CopiaInterna, type ModoDeColar, ocultarReexibir, type AjusteEstilo, type Comando, type Mudanca } from "./edicao";
 import { escreverXlsx } from "./escrever";
 import { analisar, formulaDeTela, formulaParaTela, recalcular } from "./formulas";
 import { dependentesDe, precedentesDe } from "./dependencias";
@@ -3090,6 +3090,8 @@ export class VisualizadorPlanilha {
     const cel = aba?.celulas.get(chave(l, c));
     if (!cel || !p) return "";
     if (cel.formula !== undefined) return `=${formulaParaTela(cel.formula, this.#regiao)}`;
+    const mz = aba && matrizDaCelula(aba, l, c);
+    if (mz) return this.#textoParaEditar(mz.l, mz.c);
     const fmt = p.estilos[cel.estilo]?.formato ?? "General";
     const v = cel.valor;
     if (typeof v === "number") {
@@ -3142,7 +3144,11 @@ export class VisualizadorPlanilha {
 
   #teclarEditor(e: KeyboardEvent): void {
     const k = e.key;
-    if (k === "Enter" || k === "Tab") {
+    if (k === "Enter" && (e.ctrlKey || e.metaKey) && e.shiftKey) {
+      e.preventDefault();
+      e.stopPropagation();
+      this.#confirmarMatriz();
+    } else if (k === "Enter" || k === "Tab") {
       e.preventDefault();
       e.stopPropagation();
       const r = k === "Enter" ? (e.shiftKey ? "ArrowUp" : "ArrowDown") : e.shiftKey ? "ArrowLeft" : "ArrowRight";
@@ -3154,11 +3160,44 @@ export class VisualizadorPlanilha {
     }
   }
 
+  /** Ctrl+Shift+Enter: fórmula matricial no intervalo selecionado (ou na matriz inteira, se a célula está numa). */
+  #confirmarMatriz(): void {
+    const ed = this.#editando;
+    const aba = this.#aba;
+    const p = this.#planilha;
+    if (!ed || !aba || !p) return;
+    const texto = this.#editor.value;
+    const existente = matrizDaCelula(aba, ed.l, ed.c);
+    const sel = this.#intervalo;
+    const area = existente
+      ? { l1: existente.l, c1: existente.c, l2: existente.l + existente.filas - 1, c2: existente.c + existente.cols - 1 }
+      : sel && ed.l >= sel.l1 && ed.l <= sel.l2 && ed.c >= sel.c1 && ed.c <= sel.c2 ? sel : { l1: ed.l, c1: ed.c, l2: ed.l, c2: ed.c };
+    if ((area.l2 - area.l1 + 1) * (area.c2 - area.c1 + 1) > 100_000) {
+      void this.#escolher("Fórmula matricial", "O intervalo é grande demais para uma fórmula matricial.", ["OK"]);
+      return;
+    }
+    const m = mudancasMatriz(p, aba, area, texto, this.#regiao);
+    if (!m) {
+      this.#confirmarEdicao("ArrowDown");
+      return;
+    }
+    this.#editando = null;
+    this.#editor.style.display = "none";
+    this.#aplicar("Fórmula matricial", m);
+    this.#rolagem.focus({ preventScroll: true });
+  }
+
   #confirmarEdicao(depois?: Tecla): void {
     const ed = this.#editando;
     const aba = this.#aba;
     const p = this.#planilha;
     if (!ed || !aba || !p || this.#cancelando) return;
+    const naMatriz = this.#editor.value !== ed.inicial ? matrizDaCelula(aba, ed.l, ed.c) : null;
+    if (naMatriz && (naMatriz.filas > 1 || naMatriz.cols > 1)) {
+      this.#cancelarEdicao();
+      void this.#escolher("Fórmula matricial", "Não é possível alterar só parte de uma matriz. Use Ctrl+Shift+Enter para mudar a matriz inteira, ou selecione toda ela e apague.", ["OK"]);
+      return;
+    }
     this.#editando = null;
     const texto = this.#editor.value;
     this.#editor.style.display = "none";
@@ -3490,7 +3529,9 @@ export class VisualizadorPlanilha {
     const r = this.#intervalo;
     const ini = `${indiceParaColuna(this.#sel.c)}${this.#sel.l + 1}`;
     this.#endereco.value = r && (r.l1 !== r.l2 || r.c1 !== r.c2) && !(this.#foco === null) && r.l2 < 99_000 && r.c2 < 900 ? `${indiceParaColuna(r.c1)}${r.l1 + 1}:${indiceParaColuna(r.c2)}${r.l2 + 1}` : ini;
-    this.#conteudo.value = this.#textoParaEditar(this.#sel.l, this.#sel.c);
+    const t = this.#textoParaEditar(this.#sel.l, this.#sel.c);
+    // como no Excel: a fórmula matricial aparece entre chaves na barra
+    this.#conteudo.value = matrizDaCelula(aba, this.#sel.l, this.#sel.c) ? `{${t}}` : t;
   }
 
   /** Grava na célula ativa o que foi digitado na barra de fórmulas. Devolve false se uma validação barrou. */
@@ -3501,6 +3542,19 @@ export class VisualizadorPlanilha {
     if (!this.#editavel || !this.#barraMexida || !aba || !p || !a) return true;
     const texto = this.#conteudo.value;
     this.#barraMexida = false;
+    const mz = matrizDaCelula(aba, a.l, a.c);
+    if (mz) {
+      // a barra mostra {=...}: sem as chaves, mexer na matriz é mexer nela inteira
+      const sem = /^\{(=[\s\S]*)\}$/.exec(texto.trim())?.[1] ?? texto;
+      if (sem === this.#textoParaEditar(a.l, a.c)) return true;
+      const m = mudancasMatriz(p, aba, { l1: mz.l, c1: mz.c, l2: mz.l + mz.filas - 1, c2: mz.c + mz.cols - 1 }, sem, this.#regiao);
+      if (!m) {
+        void this.#escolher("Fórmula matricial", "Não é possível alterar só parte de uma matriz. Selecione toda ela e apague.", ["OK"]);
+        return false;
+      }
+      this.#aplicar("Fórmula matricial", m);
+      return true;
+    }
     if (texto === this.#textoParaEditar(a.l, a.c)) return true;
     const m = mudancaTexto(p, aba, a.l, a.c, texto, this.#regiao);
     const regra = this.#regraQueBarra(a.l, a.c, m);

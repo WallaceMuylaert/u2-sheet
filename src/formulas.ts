@@ -2255,6 +2255,49 @@ const raizDerrama = (formula: string): boolean => {
   }
 };
 
+/** A fórmula começa por uma função que derrama sozinha (matriz dinâmica)? Senão, `t="array"` no arquivo é Ctrl+Shift+Enter. */
+export const ehMatrizDinamica = (formula: string): boolean => raizDerrama(formula);
+
+/**
+ * Fórmula matricial clássica: preenche o intervalo fixo a partir da origem. Uma linha (ou coluna) só se repete
+ * pelas outras, como no Excel; o que não tem valor vira #N/D. Devolve o valor da origem.
+ */
+function preencherMatriz(p: Planilha, aba: Aba, l0: number, c0: number, cel: Celula, r: Escalar | Escalar[][], regiao: Regiao): Escalar {
+  const { filas, cols } = cel.matriz!;
+  const m: Escalar[][] = ehMatriz(r) ? r : [[r]];
+  const ponto = (i: number, j: number): Escalar => {
+    const li = m.length === 1 ? 0 : i;
+    const linha = m[li];
+    if (!linha) return E.NA;
+    const cj = linha.length === 1 ? 0 : j;
+    return cj < linha.length ? (linha[cj] ?? null) : E.NA;
+  };
+  for (let i = 0; i < filas; i++) {
+    for (let j = 0; j < cols; j++) {
+      if (i === 0 && j === 0) continue;
+      const k = chave(l0 + i, c0 + j);
+      const x: Celula = aba.celulas.get(k) ?? { valor: null, texto: "", estilo: 0 };
+      delete x.formula;
+      const v = ponto(i, j);
+      if (ehErro(v)) {
+        x.valor = v.codigo;
+        x.texto = v.codigo;
+        x.erro = true;
+      } else {
+        x.valor = v;
+        x.texto = formatarValor(v, p.estilos[x.estilo]?.formato ?? "General", regiao);
+        delete x.erro;
+      }
+      x.deOrigem = { l: l0, c: c0 };
+      aba.celulas.set(k, x);
+    }
+  }
+  // o derrame do mesmo tamanho faz o resto do programa (gravar t="array", varrer órfãs) tratar igual
+  cel.derrame = { filas, cols };
+  PLANILHAS_COM_DERRAME.add(p);
+  return ponto(0, 0);
+}
+
 /** Tira o derrame antigo da origem (só as células marcadas como dela) e devolve as vazias para o estado de antes. */
 function limparDerrame(aba: Aba, l0: number, c0: number, cel: Celula): void {
   const d = cel.derrame;
@@ -2359,7 +2402,8 @@ export function recalcular(p: Planilha, o: OpcoesRecalculo = {}): number {
       let v: Escalar;
       try {
         const r = avaliar(arvoreDe(cel.formula), ai === ctx.aba && !cel.formula.includes("[") ? ctx : { ...ctx, aba: ai, l, c });
-        if (ehMatriz(r) && aba && (cel.derrame || raizDerrama(cel.formula))) v = derramar(p, aba, l, c, cel, r, regiao);
+        if (cel.matriz && aba) v = preencherMatriz(p, aba, l, c, cel, r, regiao);
+        else if (ehMatriz(r) && aba && (cel.derrame || raizDerrama(cel.formula))) v = derramar(p, aba, l, c, cel, r, regiao);
         else {
           if (cel.derrame && aba && raizDerrama(cel.formula)) limparDerrame(aba, l, c, cel);
           v = primeiro(r);
@@ -2405,7 +2449,7 @@ export function recalcular(p: Planilha, o: OpcoesRecalculo = {}): number {
       for (const [k, cel] of aba.celulas) {
         if (cel.formula === undefined) continue;
         if (o.somenteSemValor && cel.valor !== null) continue;
-        (cel.derrame !== undefined || (PODE_DERRAMAR.test(cel.formula) && raizDerrama(cel.formula)) ? primeiras : depois).push([ai, k, cel]);
+        (cel.derrame !== undefined || cel.matriz !== undefined || (PODE_DERRAMAR.test(cel.formula) && raizDerrama(cel.formula)) ? primeiras : depois).push([ai, k, cel]);
       }
     });
     for (const lista of [primeiras, depois]) {

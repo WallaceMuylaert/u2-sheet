@@ -90,7 +90,7 @@ Legenda do U2: ✅ feito · 🟡 parcial · ❌ falta. Caixinha: `[x]` quando o 
 | Constantes de matriz `{1,2;3,4}` | não citado | ✅ | só números, textos, lógicos e erros | [x] |
 | Nomes definidos | não citado | ✅ | caixa de nome, gerenciador (Ctrl+F3), escopo de aba, gravar no `.xlsx`; lê também nos `.xls`/`.xlsb` (só com arquivos montados por nós); renomear pelo gerenciador (atualiza as fórmulas) | [ ] |
 | Matriz dinâmica (`FILTRAR`, `CLASSIFICAR`, `ÚNICO`, `SEQUÊNCIA`, `TRANSPOR`) | sim (e LET, LAMBDA, MAP, REDUCE…) | 🟡 | espalha nas células vizinhas, `#SPILL!` se algo atrapalha; só quando a fórmula começa com a função; gravada como fórmula de matriz | [ ] |
-| Fórmulas matriciais (Ctrl+Shift+Enter) | não citado | ❌ | | [ ] |
+| Fórmulas matriciais (Ctrl+Shift+Enter) | não citado | ✅ | tamanho fixo, `{=...}` na barra, #N/D no que sobra, valor único repetido; não deixa mudar só parte; lidas e gravadas no `.xlsx` (`t="array"`) sem confundir com as dinâmicas | [x] |
 | Referência circular sem travar | não citado | ✅ | vira erro | [x] |
 | Auditoria (precedentes e dependentes) | não citado | ✅ | Dados → Precedentes / Dependentes / Remover setas; clicar de novo vai um nível além; outra aba aparece como seta tracejada; nomes e tabelas não entram | [x] |
 

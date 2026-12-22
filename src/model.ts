@@ -43,6 +43,11 @@ export interface Celula {
   formula?: string;
   /** Só na célula de origem de um resultado que se espalha (`=CLASSIFICAR(...)`): quantas linhas e colunas ele ocupa. */
   derrame?: { filas: number; cols: number };
+  /**
+   * Fórmula matricial clássica (Ctrl+Shift+Enter), só na célula de origem: o tamanho fixo que ela ocupa.
+   * Diferente do derrame, não cresce nem dá #SPILL!: o que sobra fica #N/D e o que não cabe é cortado.
+   */
+  matriz?: { filas: number; cols: number };
   /** Só nas células preenchidas por um derrame: a origem. Não é dado do usuário; some e volta a cada cálculo. */
   deOrigem?: { l: number; c: number };
   /** Texto com partes em formatos diferentes, como veio do arquivo. Vale enquanto o texto for o mesmo; a tela mostra sem as diferenças. */

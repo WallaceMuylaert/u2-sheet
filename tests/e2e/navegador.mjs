@@ -1547,6 +1547,21 @@ console.log("Dados: texto para colunas, remover duplicados, auditoria, filtro po
   const semDep = p.getByRole("alertdialog", { name: "Dependentes" });
   ok((await semDep.count()) === 1, "célula sem dependentes avisa");
   await semDep.getByRole("button", { name: "OK" }).click();
+  await clicar(p, 20, 5);
+  await p.keyboard.down("Shift");
+  await clicar(p, 23, 5);
+  await p.keyboard.up("Shift");
+  await p.keyboard.type("=B21:B24*2");
+  await p.keyboard.press("Control+Shift+Enter");
+  ok(JSON.stringify(await Promise.all([20, 21, 22, 23].map(async (l) => (await celula(p, l, 5))?.valor))) === "[2,4,2,6]", "Ctrl+Shift+Enter preenche a matriz");
+  await clicar(p, 22, 5);
+  await p.keyboard.type("9");
+  await p.keyboard.press("Enter");
+  const parte = p.getByRole("alertdialog", { name: "Fórmula matricial" });
+  ok((await parte.count()) === 1, "mudar só parte da matriz é recusado");
+  await parte.getByRole("button", { name: "OK" }).click();
+  await p.keyboard.press("Escape");
+  ok((await celula(p, 22, 5))?.valor === 2, "a matriz continua igual");
   ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
   await p.close();
 }

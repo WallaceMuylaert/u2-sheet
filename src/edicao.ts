@@ -393,6 +393,41 @@ export function mudancasTextoParaColunas(planilha: Planilha, aba: Aba, i: Interv
   return { mudancas: m, ocupadas, colunas };
 }
 
+/** A origem da fórmula matricial (Ctrl+Shift+Enter) que cobre a célula, se houver. */
+export function matrizDaCelula(aba: Aba, l: number, c: number): { l: number; c: number; filas: number; cols: number } | null {
+  const cel = aba.celulas.get(chave(l, c));
+  const o = cel?.matriz ? { l, c } : cel?.deOrigem;
+  if (!o) return null;
+  const m = aba.celulas.get(chave(o.l, o.c))?.matriz;
+  if (!m || l >= o.l + m.filas || c >= o.c + m.cols) return null;
+  return { ...o, ...m };
+}
+
+/**
+ * Ctrl+Shift+Enter: a fórmula vai para o canto do intervalo como matricial de tamanho fixo; as outras células do intervalo
+ * ficam vazias (o cálculo as preenche). Devolve null se o texto não é fórmula.
+ */
+export function mudancasMatriz(planilha: Planilha, aba: Aba, i: Intervalo, texto: string, regiao: Regiao = PT_BR): Mudanca[] | null {
+  const origem = mudancaTexto(planilha, aba, i.l1, i.c1, texto, regiao);
+  if (origem.depois?.formula === undefined) return null;
+  const filas = i.l2 - i.l1 + 1;
+  const cols = i.c2 - i.c1 + 1;
+  origem.depois = { ...origem.depois };
+  if (filas * cols > 1) origem.depois.matriz = { filas, cols };
+  else delete origem.depois.matriz;
+  delete origem.depois.derrame;
+  const m: Mudanca[] = [origem];
+  for (let l = i.l1; l <= i.l2; l++) {
+    for (let c = i.c1; c <= i.c2; c++) {
+      if (l === i.l1 && c === i.c1) continue;
+      const antes = aba.celulas.get(chave(l, c));
+      if (!antes) continue;
+      m.push(mudanca(aba, l, c, antes.estilo ? { valor: null, texto: "", estilo: antes.estilo } : undefined));
+    }
+  }
+  return m;
+}
+
 /** Ctrl+D / Ctrl+R: repete a primeira linha (ou coluna) da seleção nas demais. */
 export function mudancasPreencher(aba: Aba, i: Intervalo, sentido: "baixo" | "direita"): Mudanca[] {
   const m: Mudanca[] = [];
@@ -850,7 +885,7 @@ export function copiarCelulas(aba: Aba, i: Intervalo): CopiaInterna {
     for (let c = i.c1; c <= i.c2; c++) {
       const x = aba.celulas.get(chave(l, c));
       if (x) {
-        const { derrame: _d, deOrigem: _o, ...resto } = x; // o derrame é da origem, não de quem copia
+        const { derrame: _d, deOrigem: _o, matriz: _m, ...resto } = x; // o derrame é da origem, não de quem copia
         linha.push(resto);
       } else linha.push(undefined);
     }

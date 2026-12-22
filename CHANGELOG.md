@@ -37,6 +37,7 @@ Segue [Versionamento Semântico](https://semver.org/lang/pt-BR/). Enquanto a ver
 - **Minigráficos (sparklines)** do arquivo aparecem nas células: linha, colunas e ganhos/perdas.
 - **Impressão respeita as quebras de página** do arquivo (de linha e de coluna).
 - **Auditoria de fórmulas:** setas de precedentes e dependentes (guia Dados).
+- **Fórmulas matriciais** com Ctrl+Shift+Enter, lidas e gravadas no `.xlsx`.
 - **Remover duplicados** e **Texto para colunas** na guia Dados.
 - **Ctrl+Z também para** largura de coluna, altura de linha, ajuste ao conteúdo e congelar painéis.
 - **Celular:** toque, rolar, segurar e arrastar para selecionar, pinça para o zoom.

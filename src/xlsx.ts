@@ -10,7 +10,7 @@ import { lerTema, resolverCor, type CorXml } from "./cores";
 import { chave, marcarDerrames, LIMITE_DE_CELULAS, type NomeDefinido, type Aba, type Borda, type Celula, type ConfigImpressao, type Estilo, type Flutuante, type Planilha, type TextoRico, type Valor } from "./model";
 import { FORMATOS_EMBUTIDOS, PT_BR, formatarValor, type Regiao } from "./numfmt";
 import { attr, decodificar, els, primeiro, textoT, type El } from "./xml";
-import { copiarFormula } from "./formulas";
+import { copiarFormula, ehMatrizDinamica } from "./formulas";
 import { lerColunasDoFiltro } from "./filtro";
 import { guardarPreservado, lerPreservado } from "./preservar";
 
@@ -315,7 +315,11 @@ function lerAba(nome: string, xmlCompleto: string, { compartilhadas, estilos, re
     const cel: Celula = { valor, texto: "", estilo };
     if (erro) cel.erro = true;
     if (f) cel.formula = f;
-    if (derrameLido) cel.derrame = derrameLido;
+    if (derrameLido) {
+      cel.derrame = derrameLido;
+      // t="array" de uma fórmula que não derrama sozinha: é Ctrl+Shift+Enter, de tamanho fixo
+      if (f && !ehMatrizDinamica(f)) cel.matriz = { ...derrameLido };
+    }
     if (rico) cel.rico = rico;
     cel.texto = erro ? String(valor) : formatarValor(valor, estilos[estilo]?.formato ?? "General", regiao);
     aba.celulas.set(chave(l, c), cel);
