@@ -4,7 +4,8 @@ import { comandoAgrupar, comandoAlternarGrupo, comandoDesagrupar, comandoMostrar
 import { MARGENS_PRONTAS, PAPEIS, PAPEL_PADRAO, POLEGADA_EM_CM, type Papel } from "./papel";
 import { interpretar, mudancasOrdenarPor, mudancasRemoverDuplicados, mudancasTextoParaColunas, type NivelOrdem, mudancaRemover, mudancasAutoSoma, mudancasLimparFormato, Historico, alternarEstilo, celulasDoIntervalo, comandoCelulas, desmesclar, estiloDerivado, excluirColunas, excluirLinhas, inserirColunas, inserirLinhas, mesclar, mudancaEstilo, mudancaLimpar, mudancaTexto, mudancasBordas, mudancasOrdenar, mudancasPreencher, mudancasColar, copiarCelulas, type CopiaInterna, type ModoDeColar, ocultarReexibir, type AjusteEstilo, type Comando, type Mudanca } from "./edicao";
 import { escreverXlsx } from "./escrever";
-import { formulaDeTela, formulaParaTela, recalcular } from "./formulas";
+import { analisar, formulaDeTela, formulaParaTela, recalcular } from "./formulas";
+import { dependentesDe, precedentesDe } from "./dependencias";
 import { deTSV, paraTSV } from "./colar";
 import { pareceCabecalho, expandirMesclagens, intervaloEntre, moverSeta, regiaoAtual, semCabecalho, type Posicao, type Tecla } from "./selecao";
 import { carregarFonte, fontesDoComputador, permissaoDeFontesConcedida, pilhaDeFonte, podeLerFontesDoComputador } from "./fontes";
@@ -133,6 +134,12 @@ const diferencas = (a: Map<number, number>, b: Map<number, number>): number[] =>
 function repor(mapa: Map<number, number>, k: number, n: number | undefined): void {
   if (n === undefined) mapa.delete(k);
   else mapa.set(k, n);
+}
+
+/** Seta da auditoria: `de` é o intervalo lido, `para` a fórmula que lê (índices de aba). */
+interface Seta {
+  de: { ai: number; l1: number; c1: number; l2: number; c2: number };
+  para: { ai: number; l: number; c: number };
 }
 
 export class VisualizadorPlanilha {
@@ -2310,6 +2317,7 @@ export class VisualizadorPlanilha {
 
   /** Aplica um comando, registra no histórico e redesenha. */
   #executar(c: Comando): void {
+    this.#setas = [];
     this.#comAbas(() => {
       this.#historico.executar(c);
       return c;
@@ -2864,6 +2872,7 @@ export class VisualizadorPlanilha {
       ordenarPersonalizado: () => void this.classificarPersonalizado(),
       removerDuplicados: () => void this.removerDuplicados(),
       textoParaColunas: () => void this.textoParaColunas(),
+      rastrear: (acao) => this.rastrear(acao),
       grafico: (tipo) => void this.inserirGrafico(tipo),
       filtro: () => this.alternarFiltro(),
       validacao: () => void this.editarValidacao(),
@@ -3798,6 +3807,7 @@ export class VisualizadorPlanilha {
     if (this.#cabecalhos) this.#desenharCabecalhos(ctx, aba, w, h, fx, fy, colIni, colFim, linIni, linFim, fc, fr);
     this.#desenharFiltro(ctx, aba);
     this.#desenharSelecao(ctx, aba, fx, fy);
+    this.#desenharSetas(ctx, fx, fy);
     this.#desenharSetaLista(ctx);
   }
 
@@ -5062,6 +5072,113 @@ export class VisualizadorPlanilha {
 
   get graficoSelecionado(): Grafico | null {
     return this.#graficoSel && this.#graficoSel.tipo !== "imagem" ? this.#graficoSel : null;
+  }
+
+  // ---- auditoria de fórmulas (setas de precedentes e dependentes)
+
+  /** Setas: `de` é o que é lido (intervalo), `para` a fórmula que lê. Somem ao editar ou trocar de aba. */
+  #setas: Seta[] = [];
+
+  /** Dados → Precedentes / Dependentes / Remover setas. Clicar de novo vai um nível mais longe. */
+  rastrear(acao: "precedentes" | "dependentes" | "remover"): void {
+    const p = this.#planilha;
+    const a = this.#sel;
+    if (acao === "remover" || !p || !a) {
+      this.#setas = [];
+      this.#agendar();
+      return;
+    }
+    const ai = this.#abaAtual;
+    const arvore = (f: string) => analisar(f);
+    const ja = new Set(this.#setas.map((s) => `${s.de.ai},${s.de.l1},${s.de.c1},${s.de.l2},${s.de.c2}>${s.para.ai},${s.para.l},${s.para.c}`));
+    const novas: Seta[] = [];
+    const por = (s: Seta): void => {
+      const k = `${s.de.ai},${s.de.l1},${s.de.c1},${s.de.l2},${s.de.c2}>${s.para.ai},${s.para.l},${s.para.c}`;
+      if (!ja.has(k)) {
+        ja.add(k);
+        novas.push(s);
+      }
+    };
+    if (acao === "precedentes") {
+      // o próximo nível parte das pontas atuais (os intervalos lidos), ou da célula ativa
+      const pontas = this.#setas.length ? this.#setas.map((s) => s.de) : [{ ai, l1: a.l, c1: a.c, l2: a.l, c2: a.c }];
+      for (const ponta of pontas) {
+        for (let l = ponta.l1; l <= Math.min(ponta.l2, ponta.l1 + 200); l++) {
+          for (let c = ponta.c1; c <= Math.min(ponta.c2, ponta.c1 + 50); c++) {
+            const cel = p.abas[ponta.ai]?.celulas.get(chave(l, c));
+            for (const de of precedentesDe(p, ponta.ai, cel, arvore)) por({ de, para: { ai: ponta.ai, l, c } });
+          }
+        }
+      }
+    } else {
+      const pontas = this.#setas.length ? this.#setas.map((s) => s.para) : [{ ai, l: a.l, c: a.c }];
+      for (const ponta of pontas) for (const d of dependentesDe(p, ponta.ai, ponta.l, ponta.c, arvore)) por({ de: { ai: ponta.ai, l1: ponta.l, c1: ponta.c, l2: ponta.l, c2: ponta.c }, para: d });
+    }
+    if (!novas.length && !this.#setas.length) {
+      void this.#escolher(acao === "precedentes" ? "Precedentes" : "Dependentes", acao === "precedentes" ? "A célula ativa não tem fórmula que leia outras células." : "Nenhuma fórmula lê a célula ativa.", ["OK"]);
+      return;
+    }
+    this.#setas.push(...novas);
+    this.#agendar();
+  }
+
+  #desenharSetas(ctx: CanvasRenderingContext2D, fx: (c: number) => number, fy: (l: number) => number): void {
+    if (!this.#setas.length) return;
+    const ai = this.#abaAtual;
+    const { x, y } = this.#geo;
+    const nc = x.length - 1;
+    const nl = y.length - 1;
+    const centro = (l: number, c: number): [number, number] => {
+      const cc = Math.min(c, nc - 1);
+      const ll = Math.min(l, nl - 1);
+      return [fx(cc) + (x[cc + 1]! - x[cc]!) / 2, fy(ll) + (y[ll + 1]! - y[ll]!) / 2];
+    };
+    const cor = "#2B5797";
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(this.#lc, this.#ac, this.#cw, this.#ch);
+    ctx.clip();
+    ctx.strokeStyle = cor;
+    ctx.fillStyle = cor;
+    ctx.lineWidth = 1.5;
+    for (const s of this.#setas) {
+      const deAqui = s.de.ai === ai;
+      const paraAqui = s.para.ai === ai;
+      if (!deAqui && !paraAqui) continue;
+      const [x2, y2] = paraAqui ? centro(s.para.l, s.para.c) : centro(s.de.l1, s.de.c1);
+      // ponta em outra aba: um quadradinho acima e à esquerda (como o ícone de planilha do Excel), com traço
+      const fora: [number, number] = [x2 - 40, y2 - 28];
+      let ax: number, ay: number, bx: number, by: number;
+      if (deAqui && paraAqui) {
+        if (s.de.l1 !== s.de.l2 || s.de.c1 !== s.de.c2) {
+          const c2 = Math.min(s.de.c2, nc - 1);
+          const l2 = Math.min(s.de.l2, nl - 1);
+          ctx.strokeRect(fx(s.de.c1) + 1, fy(s.de.l1) + 1, x[c2 + 1]! - x[s.de.c1]! - 2, y[l2 + 1]! - y[s.de.l1]! - 2);
+        }
+        [ax, ay] = centro(s.de.l1, s.de.c1);
+        [bx, by] = [x2, y2];
+      } else {
+        ctx.strokeRect(fora[0] - 6, fora[1] - 5, 12, 10);
+        ctx.setLineDash([4, 3]);
+        [ax, ay, bx, by] = paraAqui ? [fora[0], fora[1], x2, y2] : [x2, y2, fora[0], fora[1]];
+      }
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(bx, by);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.arc(ax, ay, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+      const ang = Math.atan2(by - ay, bx - ax);
+      ctx.beginPath();
+      ctx.moveTo(bx, by);
+      ctx.lineTo(bx - 8 * Math.cos(ang - 0.4), by - 8 * Math.sin(ang - 0.4));
+      ctx.lineTo(bx - 8 * Math.cos(ang + 0.4), by - 8 * Math.sin(ang + 0.4));
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
   }
 
   #desenharSelecao(ctx: CanvasRenderingContext2D, aba: Aba, fx: (c: number) => number, fy: (l: number) => number): void {

@@ -48,6 +48,8 @@ export interface AcoesEdicao {
   removerDuplicados(): void;
   /** Dados → Texto para colunas: divide a coluna selecionada por um separador. */
   textoParaColunas(): void;
+  /** Auditoria: setas de precedentes ou dependentes da célula ativa, ou apagá-las. */
+  rastrear(acao: "precedentes" | "dependentes" | "remover"): void;
   preencher(sentido: "baixo" | "direita"): void;
   autoSoma(): void;
   filtro(): void;
@@ -150,6 +152,9 @@ export interface Faixa {
 /** Ícones (traços de 24x24, estilo contorno). */
 const ICONES: Record<string, string> = {
   funil: "M4 5h16l-6 7v6l-4 2v-8z",
+  precedentes: "M4 6h6v4H4z M12 15l6 3 M10 8l8 8 M15 17l3 1-1-3",
+  dependentes: "M14 14h6v4h-6z M4 6l8 8 M9 13l3 1-1-3 M4 4v4h4",
+  semSetas: "M4 18L18 4 M14 4h4v4 M4 4l16 16",
   duplicados: "M4 5h10v4H4z M4 11h10v4H4z M16 12l4 4 M20 12l-4 4 M4 17h10",
   colunasTexto: "M4 5h16v14H4z M12 5v14 M7 9l-2 3 2 3 M17 9l2 3-2 3",
   link: "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1",
@@ -572,6 +577,7 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
       grupo(grandes("Filtro", "Liga ou desliga o filtro na tabela selecionada (Ctrl+Shift+L)", "funil", () => ed.filtro()), grandes("Localizar", "Localizar e substituir (Ctrl+F / Ctrl+H)", "lupa", () => ed.localizar(true))),
       grupo(grandes("Classificar A→Z", "Ordena as linhas da seleção pela coluna da célula ativa, do menor para o maior", "az", () => ed.ordenar(true)), grandes("Classificar Z→A", "Ordena as linhas da seleção pela coluna da célula ativa, do maior para o menor", "za", () => ed.ordenar(false)), grandes("Personalizada", "Classifica por mais de uma coluna (ex.: setor e depois nome)", "az", () => ed.ordenarPersonalizado())),
       grupo(grandes("Remover duplicados", "Apaga as linhas repetidas da seleção, mantendo a primeira", "duplicados", () => ed.removerDuplicados()), grandes("Texto para colunas", "Divide o texto de uma coluna em várias, por um separador (vírgula, ponto e vírgula…)", "colunasTexto", () => ed.textoParaColunas())),
+      grupo(grandes("Precedentes", "Setas para as células que a fórmula ativa lê (clique de novo para ir mais longe)", "precedentes", () => ed.rastrear("precedentes")), grandes("Dependentes", "Setas para as fórmulas que leem a célula ativa", "dependentes", () => ed.rastrear("dependentes")), grandes("Remover setas", "Apaga as setas de precedentes e dependentes", "semSetas", () => ed.rastrear("remover"))),
       grupo(grandes("Para baixo", "Repete a primeira linha da seleção nas outras (Ctrl+D)", "preencherBaixo", () => ed.preencher("baixo")), grandes("À direita", "Repete a primeira coluna da seleção nas outras (Ctrl+R)", "direita", () => ed.preencher("direita"))),
     ];
     inserir = [

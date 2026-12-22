@@ -244,3 +244,37 @@ export function formulasAfetadas(p: Planilha, mudadas: Mudadas[], arvore: (f: st
   }
   return [...sujas];
 }
+
+/** Um intervalo lido por uma fórmula, com a aba dele (índice). */
+export interface Precedente {
+  ai: number;
+  l1: number;
+  c1: number;
+  l2: number;
+  c2: number;
+}
+
+/** Auditoria: o que a fórmula da célula lê. Nomes e tabelas não entram (mesma limitação do índice). */
+export function precedentesDe(p: Planilha, ai: number, cel: Celula | undefined, arvore: (f: string) => Nodo): Precedente[] {
+  if (cel?.formula === undefined) return [];
+  const saida: Precedente[] = [];
+  for (const r of brutasDe(cel, arvore).refs) {
+    const i = r.aba === null ? ai : p.abas.findIndex((a) => a.nome.toLowerCase() === r.aba!.toLowerCase());
+    if (i >= 0) saida.push({ ai: i, l1: r.l1, c1: r.c1, l2: r.l2, c2: r.c2 });
+  }
+  return saida;
+}
+
+/** Auditoria: as fórmulas (de qualquer aba) que leem a célula diretamente. */
+export function dependentesDe(p: Planilha, ai: number, l: number, c: number, arvore: (f: string) => Nodo): Array<{ ai: number; l: number; c: number }> {
+  const saida: Array<{ ai: number; l: number; c: number }> = [];
+  p.abas.forEach((aba, i) => {
+    for (const [k, cel] of aba.celulas) {
+      if (cel.formula === undefined) continue;
+      if (!precedentesDe(p, i, cel, arvore).some((r) => r.ai === ai && l >= r.l1 && l <= r.l2 && c >= r.c1 && c <= r.c2)) continue;
+      const v = k.indexOf(",");
+      saida.push({ ai: i, l: +k.slice(0, v), c: +k.slice(v + 1) });
+    }
+  });
+  return saida;
+}

@@ -92,7 +92,7 @@ Legenda do U2: ✅ feito · 🟡 parcial · ❌ falta. Caixinha: `[x]` quando o 
 | Matriz dinâmica (`FILTRAR`, `CLASSIFICAR`, `ÚNICO`, `SEQUÊNCIA`, `TRANSPOR`) | sim (e LET, LAMBDA, MAP, REDUCE…) | 🟡 | espalha nas células vizinhas, `#SPILL!` se algo atrapalha; só quando a fórmula começa com a função; gravada como fórmula de matriz | [ ] |
 | Fórmulas matriciais (Ctrl+Shift+Enter) | não citado | ❌ | | [ ] |
 | Referência circular sem travar | não citado | ✅ | vira erro | [x] |
-| Auditoria (precedentes e dependentes) | não citado | ❌ | | [ ] |
+| Auditoria (precedentes e dependentes) | não citado | ✅ | Dados → Precedentes / Dependentes / Remover setas; clicar de novo vai um nível além; outra aba aparece como seta tracejada; nomes e tabelas não entram | [x] |
 
 ## Dados
 
