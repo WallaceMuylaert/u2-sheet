@@ -29,7 +29,7 @@ Segue [Versionamento Semântico](https://semver.org/lang/pt-BR/). Enquanto a ver
 - **Classificação personalizada** com até 3 critérios.
 - **Fórmulas:** de ~90 para 155 funções (data, estatística, financeiras, texto, informação); constantes de matriz (`{1,2;3,4}`); referências de tabela (`Tabela1[Coluna]`, `[@Coluna]`); prefixo `_xlfn.` do Excel; fórmulas compartilhadas.
 - **Impressão e PDF** (Ctrl+P): estilos, mesclagens, tabelas, condicional, gráficos e imagens; orientação, ajustar à largura, área de impressão e linhas repetidas, lidas e gravadas no `.xlsx`.
-- **Salvar sem perder o que o U2 não edita:** ao gravar o `.xlsx`, continuam no arquivo o texto com partes formatadas na mesma célula, a proteção (da aba, da pasta e das células), a cor da aba, os minigráficos (sparklines), as formas e caixas de texto, as quebras de página, a escala e as opções de impressão, o tema, o formato de linhas e colunas inteiras e o de células vazias. Acompanham inserir e excluir linhas e colunas e renomear, duplicar e excluir abas. As formas ainda não aparecem na tela, e a proteção não impede a edição no U2.
+- **Salvar sem perder o que o U2 não edita:** ao gravar o `.xlsx`, continuam no arquivo o texto com partes formatadas na mesma célula, a proteção (da aba, da pasta e das células), a cor da aba, os minigráficos (sparklines), as formas e caixas de texto, as quebras de página, a escala e as opções de impressão, o tema, o formato de linhas e colunas inteiras e o de células vazias. Acompanham inserir e excluir linhas e colunas e renomear, duplicar e excluir abas. A proteção não impede a edição no U2.
 - **Aviso do que não será gravado:** se o arquivo tem algo que se perderia ao salvar (tabela dinâmica, macros, segmentação de dados…), um aviso aparece ao editar; na API, `naoGravados`.
 - **Filtro por condição** ("maior que", "contém", 10 primeiros, acima da média, por mês…) vindo do arquivo é lido, reaplicado e gravado. Pela seta do filtro dá para criar uma condição (igual, maior, contém, acima da média…).
 - **Validação que olha outra aba** (o formato novo do Excel) é lida.
@@ -39,6 +39,7 @@ Segue [Versionamento Semântico](https://semver.org/lang/pt-BR/). Enquanto a ver
 - **Auditoria de fórmulas:** setas de precedentes e dependentes (guia Dados).
 - **Fórmulas matriciais** com Ctrl+Shift+Enter, lidas e gravadas no `.xlsx`.
 - **Estilos de célula com nome:** "Bom", "Título 1"… são gravados com o nome no `.xlsx` e lidos de volta.
+- **Formas e caixas de texto** do arquivo aparecem na tela.
 - **Remover duplicados** e **Texto para colunas** na guia Dados.
 - **Ctrl+Z também para** largura de coluna, altura de linha, ajuste ao conteúdo e congelar painéis.
 - **Celular:** toque, rolar, segurar e arrastar para selecionar, pinça para o zoom.

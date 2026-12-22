@@ -16,7 +16,7 @@ Legenda do U2: ✅ feito · 🟡 parcial · ❌ falta. Caixinha: `[x]` quando o 
 - **MCP, CLI e canal de controle** para agentes de IA rodarem qualquer comando da faixa.
 - **Idioma da interface** (espanhol) com nomes de função, vírgula decimal e `;` como separador.
 - **Teclas de acesso da faixa** (Alt ou F10, como `H A C`) e atalhos de colar especial.
-- **Formas e caixas de texto** (o U2 mantém no arquivo, mas não mostra), **criar sparklines** e **tabela dinâmica** (o U2 ainda não tem).
+- **Criar e editar formas, caixas de texto e sparklines** pela tela (o U2 mostra e mantém as do arquivo) e **tabela dinâmica** (o U2 ainda não tem).
 
 ## Como usar
 
@@ -117,7 +117,7 @@ Legenda do U2: ✅ feito · 🟡 parcial · ❌ falta. Caixinha: `[x]` quando o 
 | Editar séries, eixos e cores do gráfico | parcial (painel de formato; profundidade é prioridade futura) | ❌ | | [ ] |
 | Combinação, radar, bolhas, cascata | não citado (cita 17 tipos, sem a lista) | ❌ | | [ ] |
 | Imagens (inserir, mover, redimensionar) | sim (e imagem dentro da célula) | ✅ | | [x] |
-| Formas e caixas de texto | sim | 🟡 | mantidas no arquivo; não aparecem na tela | [ ] |
+| Formas e caixas de texto | sim | 🟡 | aparecem na tela (retângulo, elipse, losango, triângulo, setas, linhas, texto com cor e alinhamento) e são mantidas no arquivo; grupos e imagens dentro de formas não aparecem; não se cria, move nem edita pela tela; não saem na impressão | [ ] |
 | Sparklines | sim | 🟡 | aparecem na tela (linha, colunas, ganhos/perdas, cor de negativos, marcadores) e são mantidos no arquivo; não se cria nem edita pela tela, nem saem na impressão | [ ] |
 | Notas (comentários simples) | sim (comentários) | ✅ | | [x] |
 | Comentários em conversa (threads) | não citado | ❌ | | [ ] |

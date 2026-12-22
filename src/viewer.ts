@@ -13,6 +13,7 @@ import { dividirCabecalho, juntarCabecalho, type PartesDoTexto } from "./cabecal
 import { acharNome, comandoDefinirNome, comandoExcluirNome, comandoRenomearNome, erroDeRenomear, destinoDoNome, erroDoNomeDefinido, refDoIntervalo } from "./nomes";
 import { abasVisiveis, comandoOcultarAba, abaVazia, comandoDuplicarAba, comandoExcluirAba, comandoMoverAba, comandoNovaAba, comandoRenomearAba, erroDoNome, nomeLivre } from "./abas";
 import { areaDaAlca, mudancasAutoPreencher, type Sentido } from "./autopreencher";
+import { desenharForma, lerFormas, retanguloDaForma, type Forma } from "./formas";
 import { desenharSparkline, lerSparklines, valoresSparkline, type GrupoSparkline } from "./sparklines";
 import { aplicarFiltro, mostrarTudo, valoresDaColuna, valoresMarcados, xmlCondicao, type OperadorFiltro } from "./filtro";
 import { localizar, mudancasSubstituir, type OpcoesBusca, type Posicionada } from "./localizar";
@@ -4769,7 +4770,29 @@ export class VisualizadorPlanilha {
     };
   }
 
+  /** Formas e caixas de texto do arquivo, por aba; refeitas só quando o XML guardado muda. */
+  readonly #cacheFormas = new WeakMap<string[], Forma[]>();
+
+  #desenharFormas(ctx: CanvasRenderingContext2D, aba: Aba): void {
+    const xmls = aba.preservado?.formas;
+    if (!xmls?.length) return;
+    let formas = this.#cacheFormas.get(xmls);
+    if (!formas) this.#cacheFormas.set(xmls, (formas = lerFormas(xmls, this.#planilha?.tema ?? [])));
+    for (const f of formas) {
+      const abs = retanguloDaForma(aba, f);
+      const r = this.#retGrafico(aba, { ...f.de, largura: abs.w, altura: abs.h } as unknown as Flutuante);
+      if (r.x > this.#cw || r.y > this.#ch || r.x + r.w < 0 || r.y + r.h < 0) continue;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(r.clip[0], r.clip[1], Math.max(0, r.clip[2] - r.clip[0]), Math.max(0, r.clip[3] - r.clip[1]));
+      ctx.clip();
+      desenharForma(ctx, f, r, pilhaDeFonte("Calibri"));
+      ctx.restore();
+    }
+  }
+
   #desenharGraficos(ctx: CanvasRenderingContext2D, aba: Aba, planilha: Planilha): void {
+    this.#desenharFormas(ctx, aba);
     const lista = objetosDe(aba);
     if (!lista.length) return;
     const cores = { fundo: this.#t.fundo, texto: this.#t.textoAuto, grade: this.#t.grade, borda: this.#t.separador };

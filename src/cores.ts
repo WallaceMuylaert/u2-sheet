@@ -20,7 +20,7 @@ export const INDEXADAS = [
   "#800000", "#008000", "#000080", "#808000", "#800080", "#008080", "#C0C0C0", "#808080",
 ];
 
-function aplicarTint(hex: string, tint: number): string {
+export function aplicarTint(hex: string, tint: number): string {
   if (!tint) return hex;
   const n = parseInt(hex.slice(1), 16);
   let r = (n >> 16) & 255;
