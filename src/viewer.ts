@@ -13,6 +13,7 @@ import { dividirCabecalho, juntarCabecalho, type PartesDoTexto } from "./cabecal
 import { acharNome, comandoDefinirNome, comandoExcluirNome, comandoRenomearNome, erroDeRenomear, destinoDoNome, erroDoNomeDefinido, refDoIntervalo } from "./nomes";
 import { abasVisiveis, comandoOcultarAba, abaVazia, comandoDuplicarAba, comandoExcluirAba, comandoMoverAba, comandoNovaAba, comandoRenomearAba, erroDoNome, nomeLivre } from "./abas";
 import { areaDaAlca, mudancasAutoPreencher, type Sentido } from "./autopreencher";
+import { celulaBloqueada, protecaoDa, senhaConfere, xmlProtecao, type Permissao } from "./protecao";
 import { desenharForma, lerFormas, retanguloDaForma, type Forma } from "./formas";
 import { desenharSparkline, lerSparklines, valoresSparkline, type GrupoSparkline } from "./sparklines";
 import { aplicarFiltro, mostrarTudo, valoresDaColuna, valoresMarcados, xmlCondicao, type OperadorFiltro } from "./filtro";
@@ -2318,6 +2319,7 @@ export class VisualizadorPlanilha {
 
   /** Aplica um comando, registra no histórico e redesenha. */
   #executar(c: Comando): void {
+    if (!this.#protecaoPermite(c)) return;
     this.#setas = [];
     this.#comAbas(() => {
       this.#historico.executar(c);
@@ -2346,6 +2348,82 @@ export class VisualizadorPlanilha {
     this.#atualizarBarra();
     this.#agendar();
     this.#opcoes.aoAlterar?.();
+  }
+
+  // ---- proteção da aba
+
+  /** Comandos que não mexem no conteúdo da aba: valem mesmo com ela protegida. */
+  static readonly #LIVRES = new Set(["Renomear aba", "Nova aba", "Mover aba", "Excluir aba", "Duplicar aba", "Congelar painéis", "Linhas de grade", "Cabeçalhos", "Barra de fórmulas", "Tema escuro", "Imprimir", "Configurar página", "Cabeçalho e rodapé", "Definir nome", "Renomear nome", "Excluir nome", "Proteger planilha", "Desproteger planilha", "Nível"]);
+  static readonly #PRECISA: Record<string, Permissao> = {
+    "Inserir linhas": "insertRows", "Excluir linhas": "deleteRows", "Inserir colunas": "insertColumns", "Excluir colunas": "deleteColumns",
+    "Largura da coluna": "formatColumns", "Ajustar colunas": "formatColumns", "Ajustar coluna": "formatColumns",
+    "Altura da linha": "formatRows", "Ajustar linhas": "formatRows", "Ajustar linha": "formatRows",
+    Ocultar: "formatRows", Reexibir: "formatRows", Filtrar: "autoFilter", Filtro: "autoFilter", Classificar: "sort",
+    "Mover gráfico": "objects", "Redimensionar gráfico": "objects", "Excluir gráfico": "objects", "Excluir imagem": "objects", "Inserir imagem": "objects", "Inserir gráfico": "objects",
+  };
+
+  /** Barra o comando se a aba está protegida e ele mexe no que a proteção trava. Avisa como o Excel. */
+  #protecaoPermite(c: Comando): boolean {
+    const aba = this.#aba;
+    const p = this.#planilha;
+    const prot = protecaoDa(aba);
+    if (!prot || !aba || !p || VisualizadorPlanilha.#LIVRES.has(c.rotulo)) return true;
+    let ok: boolean;
+    const precisa = VisualizadorPlanilha.#PRECISA[c.rotulo];
+    if (c.afetadas?.some((a) => a.chaves.length) && c.rotulo !== "Classificar") {
+      // células: só as liberadas (Formatar células → Proteção), ou só formato quando formatar é permitido
+      ok = (c.soEstilo && prot.permite.has("formatCells")) || c.afetadas.every((a) => a.aba !== aba || a.chaves.every((k) => {
+        const v = k.indexOf(",");
+        return !celulaBloqueada(p, aba, +k.slice(0, v), +k.slice(v + 1));
+      }));
+    } else ok = precisa ? prot.permite.has(precisa) : false;
+    if (!ok) this.#avisarProtegida();
+    return ok;
+  }
+
+  #avisarProtegida(): void {
+    void this.#escolher("Planilha protegida", "A célula ou o gráfico que você está tentando alterar está em uma planilha protegida. Para fazer alterações, desproteja a planilha (Layout → Desproteger planilha). Pode ser preciso digitar uma senha.", ["OK"]);
+  }
+
+  /** Layout → Proteger / Desproteger planilha. */
+  async alternarProtecao(): Promise<void> {
+    const aba = this.#aba;
+    if (!this.#editavel || !aba) return;
+    const prot = protecaoDa(aba);
+    const trocar = (xml: string | undefined, rotulo: string): void => {
+      const antes = aba.preservado;
+      const depois = { ...(antes ?? {}), protecao: xml };
+      this.#executar({ rotulo, afetadas: [], fazer: () => (aba.preservado = depois), desfazer: () => (aba.preservado = antes) });
+      this.#atualizarFaixa();
+    };
+    if (prot) {
+      if (prot.temSenha) {
+        const senha = await this.#perguntar("Senha para desproteger a planilha:", "", false, true);
+        if (senha === null) return;
+        if (!(await senhaConfere(aba, senha))) {
+          void this.#escolher("Desproteger planilha", "A senha fornecida não está correta. Verifique se a tecla CAPS LOCK está desativada e use as letras maiúsculas e minúsculas corretas.", ["OK"]);
+          return;
+        }
+      }
+      trocar(undefined, "Desproteger planilha");
+      return;
+    }
+    const senha = await this.#perguntar("Senha para desproteger (opcional). Só as células liberadas em Layout → Bloquear célula continuarão editáveis:", "", false, true);
+    if (senha === null) return;
+    if (senha) {
+      const conf = await this.#perguntar("Digite a senha de novo:", "", false, true);
+      if (conf === null) return;
+      if (conf !== senha) {
+        void this.#escolher("Proteger planilha", "A senha de confirmação não é idêntica.", ["OK"]);
+        return;
+      }
+    }
+    trocar(await xmlProtecao(senha), "Proteger planilha");
+  }
+
+  /** A aba ativa está protegida? (a faixa troca o rótulo do botão) */
+  get protegida(): boolean {
+    return !!protecaoDa(this.#aba);
   }
 
   #aplicar(rotulo: string, mudancas: Mudanca[]): void {
@@ -2875,6 +2953,12 @@ export class VisualizadorPlanilha {
       removerDuplicados: () => void this.removerDuplicados(),
       textoParaColunas: () => void this.textoParaColunas(),
       rastrear: (acao) => this.rastrear(acao),
+      protecao: () => void this.alternarProtecao(),
+      bloquearCelulas: () => {
+        const est = this.#estiloAtivo();
+        // a ativa diz o sentido: bloqueada vira liberada e vice-versa, para toda a seleção
+        this.#formatar({ bloqueada: est?.bloqueada === false ? undefined : false });
+      },
       grafico: (tipo) => void this.inserirGrafico(tipo),
       filtro: () => this.alternarFiltro(),
       validacao: () => void this.editarValidacao(),
@@ -3109,6 +3193,10 @@ export class VisualizadorPlanilha {
     const aba = this.#aba;
     if (!this.#editavel || !aba || !this.#sel) return;
     const { l, c } = this.#sel;
+    if (protecaoDa(aba) && this.#planilha && celulaBloqueada(this.#planilha, aba, l, c)) {
+      this.#avisarProtegida();
+      return;
+    }
     const base = this.#textoParaEditar(l, c);
     this.#editando = { l, c, inicial: inicial === undefined ? base : base };
     this.#editor.value = inicial ?? base;
@@ -5059,7 +5147,7 @@ export class VisualizadorPlanilha {
   }
 
   /** Caixa própria para pedir um valor (o `prompt` do navegador trava a página e não segue o tema). null = cancelou. */
-  #perguntar(pergunta: string, inicial = "", varias = false): Promise<string | null> {
+  #perguntar(pergunta: string, inicial = "", varias = false, senha = false): Promise<string | null> {
     return new Promise((responder) => {
       const fundo = document.createElement("div");
       Object.assign(fundo.style, { position: "fixed", inset: "0", zIndex: "1000", display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(0,0,0,.35)" });
@@ -5074,6 +5162,7 @@ export class VisualizadorPlanilha {
       // na nota, Ctrl+Enter confirma (Enter quebra a linha)
       if (varias) campo.addEventListener("keydown", (e) => (e as KeyboardEvent).key === "Enter" && ((e as KeyboardEvent).ctrlKey || (e as KeyboardEvent).metaKey) && caixa.requestSubmit());
       campo.dataset.pergunta = "1";
+      if (senha) (campo as HTMLInputElement).type = "password";
       campo.value = inicial;
       Object.assign(campo.style, { padding: "6px 8px", borderRadius: "6px", border: `1px solid ${v("borda")}`, background: "transparent", color: "inherit", font: "inherit" });
       rotulo.append(campo);

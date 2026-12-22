@@ -96,6 +96,8 @@ export interface Comando {
    * com isso o recálculo é parcial; sem isso, recalcula tudo.
    */
   afetadas?: Array<{ aba: Aba; chaves: string[] }> | undefined;
+  /** Só muda o formato (estilo) das células: numa aba protegida, vale se ela permitir formatar. */
+  soEstilo?: boolean | undefined;
 }
 
 /**
@@ -136,8 +138,10 @@ function gravar(m: Mudanca, cel: Celula | undefined, anexos?: Anexos): void {
 export function comandoCelulas(rotulo: string, mudancas: Mudanca[]): Comando {
   const porAbaTodas = new Map<Aba, string[]>();
   for (const m of mudancas) (porAbaTodas.get(m.aba) ?? porAbaTodas.set(m.aba, []).get(m.aba)!).push(m.chave);
+  const mesmoConteudo = (a: Celula | undefined, b: Celula | undefined): boolean => (a?.valor ?? null) === (b?.valor ?? null) && a?.formula === b?.formula;
   return {
     rotulo,
+    soEstilo: mudancas.every((m) => mesmoConteudo(m.antes, m.depois) && !m.anexos),
     afetadas: [...porAbaTodas].map(([aba, chaves]) => ({ aba, chaves })),
     fazer() {
       for (const m of mudancas) gravar(m, m.depois, m.anexos?.depois);

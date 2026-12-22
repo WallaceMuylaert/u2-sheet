@@ -50,6 +50,10 @@ export interface AcoesEdicao {
   textoParaColunas(): void;
   /** Auditoria: setas de precedentes ou dependentes da célula ativa, ou apagá-las. */
   rastrear(acao: "precedentes" | "dependentes" | "remover"): void;
+  /** Protege a aba ativa (com senha opcional) ou tira a proteção. */
+  protecao(): void;
+  /** Liga ou desliga o "Bloqueada" das células selecionadas (só vale com a aba protegida). */
+  bloquearCelulas(): void;
   preencher(sentido: "baixo" | "direita"): void;
   autoSoma(): void;
   filtro(): void;
@@ -155,6 +159,7 @@ const ICONES: Record<string, string> = {
   precedentes: "M4 6h6v4H4z M12 15l6 3 M10 8l8 8 M15 17l3 1-1-3",
   dependentes: "M14 14h6v4h-6z M4 6l8 8 M9 13l3 1-1-3 M4 4v4h4",
   semSetas: "M4 18L18 4 M14 4h4v4 M4 4l16 16",
+  cadeado: "M7 11V8a5 5 0 0 1 10 0v3 M5 11h14v9H5z M12 15v2",
   duplicados: "M4 5h10v4H4z M4 11h10v4H4z M16 12l4 4 M20 12l-4 4 M4 17h10",
   colunasTexto: "M4 5h16v14H4z M12 5v14 M7 9l-2 3 2 3 M17 9l2 3-2 3",
   link: "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1",
@@ -605,6 +610,7 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
     layout = [
       configPagina,
       grupo(grandes("Ocultar linhas", "Esconde as linhas da seleção", "ocultar", () => ed.ocultar("linhas", true)), grandes("Reexibir linhas", "Mostra as linhas ocultas ao redor da seleção", "reexibir", () => ed.ocultar("linhas", false)), grandes("Ocultar colunas", "Esconde as colunas da seleção", "ocultar", () => ed.ocultar("colunas", true)), grandes("Reexibir colunas", "Mostra as colunas ocultas ao redor da seleção", "reexibir", () => ed.ocultar("colunas", false))),
+      grupo(grandes("Proteger planilha", "Impede alterar as células bloqueadas (todas, a menos que você libere algumas em Bloquear célula); clique de novo para desproteger", "cadeado", () => ed.protecao()), grandes("Bloquear célula", "Libera (ou trava de novo) as células selecionadas para edição quando a planilha estiver protegida", "cadeado", () => ed.bloquearCelulas())),
     ];
     // "Salvar" fica no começo do Início, antes do restante
     inicio.unshift(grupo(salvar, coluna(ctl.desfazer, ctl.refazer)));

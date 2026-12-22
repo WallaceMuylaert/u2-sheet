@@ -62,7 +62,7 @@ Legenda do U2: ✅ feito · 🟡 parcial · ❌ falta. Caixinha: `[x]` quando o 
 | Pincel de formatação | não citado | ✅ | | [x] |
 | Autoajuste inteligente ao colar | não citado | ❌ | | [ ] |
 | Várias seleções (Ctrl + clique) | não citado | ❌ | | [ ] |
-| Proteger planilha / células | não citado | 🟡 | mantida no arquivo; o U2 não impede a edição | [ ] |
+| Proteger planilha / células | não citado | ✅ | Layout → Proteger planilha (senha SHA-512 como o Excel, ou a antiga de 16 bits) e Bloquear célula; impede editar células bloqueadas, inserir/excluir, ocultar, filtrar, classificar e mexer em objetos conforme o que o arquivo libera; a proteção da pasta (estrutura) é só mantida | [x] |
 
 ## Formatação
 

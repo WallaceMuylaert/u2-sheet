@@ -1562,6 +1562,32 @@ console.log("Dados: texto para colunas, remover duplicados, auditoria, filtro po
   await parte.getByRole("button", { name: "OK" }).click();
   await p.keyboard.press("Escape");
   ok((await celula(p, 22, 5))?.valor === 2, "a matriz continua igual");
+
+  // proteção: com senha, digitar numa célula bloqueada é recusado; a liberada aceita
+  await clicar(p, 24, 2);
+  await p.evaluate(() => window.__v.formatar?.({ bloqueada: false }));
+  await p.evaluate(() => { void window.__v.alternarProtecao(); });
+  await p.locator("input[type=password]").fill("abc");
+  await p.keyboard.press("Enter");
+  await p.locator("input[type=password]").fill("abc");
+  await p.keyboard.press("Enter");
+  await p.waitForFunction(() => window.__v.protegida);
+  await clicar(p, 24, 1);
+  await p.keyboard.type("x");
+  const travada = p.getByRole("alertdialog", { name: "Planilha protegida" });
+  ok((await travada.count()) === 1 && (await celula(p, 24, 1))?.valor === "Linha 25", "célula bloqueada não aceita digitação");
+  await travada.getByRole("button", { name: "OK" }).click();
+  await p.evaluate(() => { void window.__v.alternarProtecao(); });
+  await p.locator("input[type=password]").fill("errada");
+  await p.keyboard.press("Enter");
+  const errada = p.getByRole("alertdialog", { name: "Desproteger planilha" });
+  ok((await errada.count()) === 1, "senha errada não desprotege");
+  await errada.getByRole("button", { name: "OK" }).click();
+  await p.evaluate(() => { void window.__v.alternarProtecao(); });
+  await p.locator("input[type=password]").fill("abc");
+  await p.keyboard.press("Enter");
+  await p.waitForFunction(() => !window.__v.protegida);
+  ok(true, "senha certa desprotege");
   ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
   await p.close();
 }

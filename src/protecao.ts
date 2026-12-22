@@ -1,0 +1,120 @@
+import type { Aba, Planilha } from "./model";
+import { attr, primeiro } from "./xml";
+
+/**
+ * Proteção da aba (Revisão → Proteger planilha no Excel). O XML `<sheetProtection>` fica em `Aba.preservado.protecao`;
+ * aqui ele é lido para impedir a edição de células bloqueadas e para conferir a senha ao desproteger.
+ */
+
+/** O que a pessoa pode fazer com a aba protegida. No arquivo, "0" num destes atributos quer dizer "permitido". */
+export type Permissao = "formatCells" | "formatColumns" | "formatRows" | "insertColumns" | "insertRows" | "insertHyperlinks" | "deleteColumns" | "deleteRows" | "sort" | "autoFilter" | "pivotTables" | "objects";
+
+const BLOQUEADAS_POR_PADRAO: Permissao[] = ["formatCells", "formatColumns", "formatRows", "insertColumns", "insertRows", "insertHyperlinks", "deleteColumns", "deleteRows", "sort", "autoFilter", "pivotTables"];
+
+export interface Protecao {
+  permite: Set<Permissao>;
+  temSenha: boolean;
+}
+
+/** null se a aba não está protegida. */
+export function protecaoDa(aba: Aba | null | undefined): Protecao | null {
+  const xml = aba?.preservado?.protecao;
+  if (!xml) return null;
+  const e = primeiro(xml, "sheetProtection");
+  const ligado = (v: string | null): boolean => v === "1" || v === "true";
+  if (!e || !ligado(attr(e, "sheet"))) return null;
+  const permite = new Set<Permissao>();
+  for (const p of BLOQUEADAS_POR_PADRAO) {
+    const v = attr(e, p);
+    if (v === "0" || v === "false") permite.add(p);
+  }
+  // objetos: o padrão é liberado
+  const obj = attr(e, "objects");
+  if (!ligado(obj)) permite.add("objects");
+  return { permite, temSenha: !!(attr(e, "password") || attr(e, "hashValue")) };
+}
+
+/** A célula está bloqueada? (o padrão do Excel é bloqueada; só `Estilo.bloqueada === false` libera) */
+export function celulaBloqueada(p: Planilha, aba: Aba, l: number, c: number): boolean {
+  const cel = aba.celulas.get(`${l},${c}`);
+  const estilo = p.estilos[cel?.estilo ?? 0];
+  return estilo?.bloqueada !== false;
+}
+
+// ------------------------------------------------------------------ senha
+
+const utf16le = (s: string): Uint8Array => {
+  const b = new Uint8Array(s.length * 2);
+  for (let i = 0; i < s.length; i++) {
+    b[2 * i] = s.charCodeAt(i) & 0xff;
+    b[2 * i + 1] = s.charCodeAt(i) >> 8;
+  }
+  return b;
+};
+const base64 = (b: Uint8Array): string => btoa(String.fromCharCode(...b));
+const deBase64 = (t: string): Uint8Array => Uint8Array.from(atob(t), (ch) => ch.charCodeAt(0));
+const juntar = (a: Uint8Array, b: Uint8Array): Uint8Array => {
+  const r = new Uint8Array(a.length + b.length);
+  r.set(a);
+  r.set(b, a.length);
+  return r;
+};
+
+/** Senha antiga do Excel (atributo `password`): 16 bits, em hexadecimal. */
+export function hashAntigo(senha: string): string {
+  let h = 0;
+  for (let i = senha.length - 1; i >= 0; i--) {
+    h = ((h >> 14) & 1) | ((h << 1) & 0x7fff);
+    h ^= senha.charCodeAt(i) & 0xff;
+  }
+  h = ((h >> 14) & 1) | ((h << 1) & 0x7fff);
+  h ^= senha.length;
+  h ^= 0xce4b;
+  return h.toString(16).toUpperCase().padStart(4, "0");
+}
+
+const NOMES_HASH: Record<string, string> = { "SHA-512": "SHA-512", "SHA-384": "SHA-384", "SHA-256": "SHA-256", "SHA-1": "SHA-1" };
+
+/** Hash moderno (ECMA-376): H(sal + senha), depois `giros` vezes H(hash + contador). */
+async function hashModerno(algoritmo: string, sal: Uint8Array, senha: string, giros: number): Promise<Uint8Array> {
+  const nome = NOMES_HASH[algoritmo.toUpperCase()];
+  if (!nome) throw new Error(`algoritmo ${algoritmo}`);
+  let h = new Uint8Array(await crypto.subtle.digest(nome, juntar(sal, utf16le(senha)) as Uint8Array<ArrayBuffer>));
+  const contador = new Uint8Array(4);
+  for (let i = 0; i < giros; i++) {
+    new DataView(contador.buffer).setUint32(0, i, true);
+    h = new Uint8Array(await crypto.subtle.digest(nome, juntar(h, contador) as Uint8Array<ArrayBuffer>));
+  }
+  return h;
+}
+
+/** A senha abre a proteção? Sem senha no arquivo, qualquer uma (inclusive vazia) abre. */
+export async function senhaConfere(aba: Aba, senha: string): Promise<boolean> {
+  const e = primeiro(aba.preservado?.protecao ?? "", "sheetProtection");
+  if (!e) return true;
+  const antiga = attr(e, "password");
+  if (antiga) return antiga.toUpperCase() === hashAntigo(senha);
+  const valor = attr(e, "hashValue");
+  if (!valor) return true;
+  try {
+    const h = await hashModerno(attr(e, "algorithmName") ?? "SHA-512", deBase64(attr(e, "saltValue") ?? ""), senha, Number(attr(e, "spinCount") ?? 100000));
+    return base64(h) === valor;
+  } catch {
+    return false;
+  }
+}
+
+/** `<sheetProtection>` para proteger a aba agora (com senha, no formato que o Excel de hoje grava). */
+export async function xmlProtecao(senha: string, permite: Iterable<Permissao> = []): Promise<string> {
+  const livres = new Set(permite);
+  const at: string[] = [];
+  if (senha) {
+    const sal = crypto.getRandomValues(new Uint8Array(16));
+    const giros = 100000;
+    const h = await hashModerno("SHA-512", sal, senha, giros);
+    at.push(`algorithmName="SHA-512" hashValue="${base64(h)}" saltValue="${base64(sal)}" spinCount="${giros}"`);
+  }
+  at.push('sheet="1" objects="1" scenarios="1"');
+  for (const p of livres) if (p !== "objects") at.push(`${p}="0"`);
+  return `<sheetProtection ${at.join(" ")}/>`;
+}
