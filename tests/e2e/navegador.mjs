@@ -1563,6 +1563,21 @@ console.log("Dados: texto para colunas, remover duplicados, auditoria, filtro po
   await p.keyboard.press("Escape");
   ok((await celula(p, 22, 5))?.valor === 2, "a matriz continua igual");
 
+  // várias seleções: Ctrl + clique soma faixas; negrito vale em todas; clique comum desfaz
+  await clicar(p, 20, 3);
+  await p.keyboard.down("Control");
+  await clicar(p, 22, 3);
+  await clicar(p, 24, 4);
+  await p.keyboard.up("Control");
+  ok((await p.evaluate(() => window.__v.selecao.outras.length)) === 2, "Ctrl + clique soma faixas");
+  await p.keyboard.press("Control+b");
+  ok((await Promise.all([[20, 3], [22, 3], [24, 4]].map(async ([l, c]) => (await celula(p, l, c))?.estilo?.negrito))).every(Boolean) && !(await celula(p, 21, 3))?.estilo?.negrito, "negrito em todas as faixas, e só nelas");
+  await p.keyboard.press("Control+c");
+  const multi = p.getByRole("alertdialog", { name: "Copiar" });
+  ok((await multi.count()) === 1, "copiar com várias seleções avisa");
+  await multi.getByRole("button", { name: "OK" }).click();
+  await p.keyboard.press("ArrowDown");
+  ok((await p.evaluate(() => window.__v.selecao.outras.length)) === 0, "mover com o teclado desfaz a seleção múltipla");
   // proteção: com senha, digitar numa célula bloqueada é recusado; a liberada aceita
   await clicar(p, 24, 2);
   await p.evaluate(() => window.__v.formatar?.({ bloqueada: false }));

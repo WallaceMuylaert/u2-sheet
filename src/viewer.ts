@@ -169,6 +169,8 @@ export class VisualizadorPlanilha {
   #sel: { l: number; c: number } | null = null;
   /** Ponta móvel da seleção (a outra é #sel, a célula ativa). */
   #foco: { l: number; c: number } | null = null;
+  /** Outras faixas da seleção múltipla (Ctrl + clique), além da atual. */
+  #outras: Intervalo[] = [];
   #selecionando = false;
   // --- toque (celular e tablet): toque seleciona, arrastar rola, dois toques editam, segurar e arrastar seleciona um intervalo, pinça muda o zoom
   #toques = new Map<number, { x: number; y: number }>();
@@ -2239,6 +2241,30 @@ export class VisualizadorPlanilha {
   }
 
   /** Seleção limitada à área usada (selecionar uma coluna inteira não gera 100 mil linhas de texto). */
+  /** Todas as faixas da seleção (as do Ctrl + clique e a atual), cortadas na parte usada da aba. */
+  #intervalosUteis(): Intervalo[] {
+    const aba = this.#aba;
+    const r = this.#intervaloUtil();
+    if (!aba || !r) return [];
+    const cortar = (x: Intervalo): Intervalo => ({ ...x, l2: x.l2 >= LIM_LINHAS - 1 ? Math.max(aba.linhas - 1, x.l1) : x.l2, c2: x.c2 >= LIM_COLUNAS - 1 ? Math.max(aba.colunas - 1, x.c1) : x.c2 });
+    return [...this.#outras.map(cortar), r];
+  }
+
+  /** Células de todas as faixas, sem repetir as que se sobrepõem. */
+  #celulasDasFaixas(): Array<[number, number]> {
+    const vistas = new Set<string>();
+    const saida: Array<[number, number]> = [];
+    for (const r of this.#intervalosUteis()) {
+      for (const [l, c] of celulasDoIntervalo(r)) {
+        const k = chave(l, c);
+        if (vistas.has(k)) continue;
+        vistas.add(k);
+        saida.push([l, c]);
+      }
+    }
+    return saida;
+  }
+
   #intervaloUtil(): Intervalo | null {
     const aba = this.#aba;
     const r = this.#intervalo;
@@ -2264,9 +2290,10 @@ export class VisualizadorPlanilha {
   }
 
   /** Célula ativa e o intervalo selecionado (0-based), ou null se nada está selecionado. */
-  get selecao(): { ativa: Posicao; intervalo: Intervalo } | null {
+  /** `outras`: as faixas a mais da seleção múltipla (Ctrl + clique); vazio na seleção comum. */
+  get selecao(): { ativa: Posicao; intervalo: Intervalo; outras: Intervalo[] } | null {
     const r = this.#intervalo;
-    return r && this.#sel ? { ativa: { ...this.#sel }, intervalo: r } : null;
+    return r && this.#sel ? { ativa: { ...this.#sel }, intervalo: r, outras: this.#outras.map((x) => ({ ...x })) } : null;
   }
 
   get podeDesfazer(): boolean {
@@ -2455,7 +2482,7 @@ export class VisualizadorPlanilha {
     const p = this.#planilha;
     const r = this.#intervaloUtil();
     if (!this.#editavel || !aba || !p || !r) return;
-    this.#aplicar("Formatar", celulasDoIntervalo(r).map(([l, c]) => mudancaEstilo(p, aba, l, c, ajuste, this.#regiao)));
+    this.#aplicar("Formatar", this.#celulasDasFaixas().map(([l, c]) => mudancaEstilo(p, aba, l, c, ajuste, this.#regiao)));
   }
 
   #alternar(campo: "negrito" | "italico" | "sublinhado" | "tachado"): void {
@@ -2463,6 +2490,12 @@ export class VisualizadorPlanilha {
     const p = this.#planilha;
     const r = this.#intervaloUtil();
     if (!this.#editavel || !aba || !p || !r) return;
+    // várias faixas: o estado da célula ativa decide (liga em todas ou desliga em todas)
+    if (this.#outras.length) {
+      const ligar = !this.#estiloAtivo()?.[campo];
+      this.#aplicar("Formatar", this.#celulasDasFaixas().map(([l, c]) => mudancaEstilo(p, aba, l, c, { [campo]: ligar }, this.#regiao)));
+      return;
+    }
     this.#aplicar("Formatar", alternarEstilo(p, aba, r, campo, this.#regiao));
   }
 
@@ -2470,7 +2503,7 @@ export class VisualizadorPlanilha {
     const aba = this.#aba;
     const r = this.#intervaloUtil();
     if (!this.#editavel || !aba || !r) return;
-    this.#aplicar("Limpar", celulasDoIntervalo(r).filter(([l, c]) => aba.celulas.get(chave(l, c))?.valor != null || aba.celulas.get(chave(l, c))?.formula !== undefined).map(([l, c]) => mudancaLimpar(aba, l, c)));
+    this.#aplicar("Limpar", this.#celulasDasFaixas().filter(([l, c]) => aba.celulas.get(chave(l, c))?.valor != null || aba.celulas.get(chave(l, c))?.formula !== undefined).map(([l, c]) => mudancaLimpar(aba, l, c)));
   }
 
   #ordenar(crescente: boolean): void {
@@ -3031,6 +3064,8 @@ export class VisualizadorPlanilha {
   #irPara(p: Posicao, estender: boolean): void {
     const aba = this.#aba;
     if (!aba) return;
+    // mover com o teclado (ou ir para um endereço) desfaz a seleção múltipla
+    this.#outras = [];
     const n = { l: Math.max(0, Math.min(p.l, LIM_LINHAS - 1)), c: Math.max(0, Math.min(p.c, LIM_COLUNAS - 1)) };
     if (estender && this.#sel) this.#foco = n;
     else {
@@ -3318,6 +3353,11 @@ export class VisualizadorPlanilha {
 
   #aoCopiar(e: ClipboardEvent, cortar: boolean): void {
     if (this.#editando) return;
+    if (this.#outras.length) {
+      e.preventDefault();
+      void this.#escolher(cortar ? "Recortar" : "Copiar", "Este comando não pode ser usado em várias seleções. Selecione uma faixa só.", ["OK"]);
+      return;
+    }
     const texto = this.#textoDaSelecao();
     if (texto === null || !e.clipboardData) return;
     e.clipboardData.setData("text/plain", texto);
@@ -3524,6 +3564,12 @@ export class VisualizadorPlanilha {
       nova = m ? { l: m.l1, c: m.c1 } : { l: alvo.l, c: alvo.c };
       foco = nova;
     }
+    const somar = (e.ctrlKey || e.metaKey) && e.button === 0 && this.#editavel && !e.shiftKey;
+    if (somar) {
+      // Ctrl + clique: a faixa atual fica guardada e começa outra
+      const atual = this.#intervalo;
+      if (atual) this.#outras.push(atual);
+    } else if (e.button === 0) this.#outras = [];
     if (e.shiftKey && this.#sel && alvo.zona === "celula") this.#foco = alvo.l === nova.l && alvo.c === nova.c ? nova : { l: alvo.l, c: alvo.c };
     else {
       this.#sel = nova;
@@ -5369,6 +5415,16 @@ export class VisualizadorPlanilha {
     ctx.beginPath();
     ctx.rect(this.#lc, this.#ac, this.#cw, this.#ch);
     ctx.clip();
+    // faixas do Ctrl + clique: só o sombreado (como no Excel)
+    for (const o of this.#outras) {
+      const oc2 = Math.min(o.c2, nc - 1);
+      const ol2 = Math.min(o.l2, nl - 1);
+      if (o.c1 > oc2 || o.l1 > ol2) continue;
+      ctx.globalAlpha = 0.18;
+      ctx.fillStyle = this.#t.selecao;
+      ctx.fillRect(fx(o.c1), fy(o.l1), x[oc2 + 1]! - x[o.c1]!, y[ol2 + 1]! - y[o.l1]!);
+      ctx.globalAlpha = 1;
+    }
     if (multipla) {
       ctx.globalAlpha = 0.14;
       ctx.fillStyle = this.#t.selecao;
