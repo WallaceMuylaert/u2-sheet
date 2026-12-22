@@ -1,3 +1,4 @@
+import { URI_CASCATA } from "./model";
 import { attr, decodificar, els, primeiro } from "./xml";
 import { autossuficiente } from "./preservar";
 import type { Flutuante, Grafico, Imagem, SerieGrafico, TipoGrafico } from "./model";
@@ -57,7 +58,7 @@ export function lerGrafico(xml: string): Pick<Grafico, "tipo" | "titulo" | "seri
   const area = primeiro(xml, "plotArea");
   if (!area) return null;
   const tipos: Array<[string, TipoGrafico]> = [
-    ["barChart", "coluna"], ["lineChart", "linha"], ["areaChart", "area"], ["pieChart", "pizza"], ["doughnutChart", "pizza"], ["scatterChart", "dispersao"],
+    ["barChart", "coluna"], ["lineChart", "linha"], ["areaChart", "area"], ["pieChart", "pizza"], ["doughnutChart", "pizza"], ["scatterChart", "dispersao"], ["radarChart", "radar"], ["bubbleChart", "bolhas"],
   ];
   let tipo: TipoGrafico | null = null;
   let miolo = "";
@@ -70,15 +71,28 @@ export function lerGrafico(xml: string): Pick<Grafico, "tipo" | "titulo" | "seri
     }
   }
   if (!tipo) return null;
+  // colunas e linha no mesmo gráfico: combinação (cada série lembra de qual grupo veio)
+  const barras = primeiro(area.miolo, "barChart");
+  const linhas = primeiro(area.miolo, "lineChart");
+  const combinado = !!barras && !!linhas && attr(primeiro(barras.miolo, "barDir"), "val") !== "bar";
+  const grupoDe = new Map<string, "coluna" | "linha">();
+  if (combinado) {
+    for (const s of els(barras!.miolo, "ser")) grupoDe.set(s.miolo, "coluna");
+    for (const s of els(linhas!.miolo, "ser")) grupoDe.set(s.miolo, "linha");
+    miolo = barras!.miolo + linhas!.miolo;
+  }
   if (tipo === "coluna" && attr(primeiro(miolo, "barDir"), "val") === "bar") tipo = "barra";
+  if (combinado) tipo = "combinacao";
+  else if (tipo === "coluna" && xml.includes(URI_CASCATA)) tipo = "cascata";
+  const xy = tipo === "dispersao" || tipo === "bolhas";
   const grupo = attr(primeiro(miolo, "grouping"), "val") ?? "";
   const empilhado = /stacked/i.test(grupo);
 
   const series: SerieGrafico[] = [];
   for (const s of els(miolo, "ser")) {
     const tx = refDe(primeiro(s.miolo, "tx"));
-    const valEl = primeiro(s.miolo, tipo === "dispersao" ? "yVal" : "val");
-    const catEl = primeiro(s.miolo, tipo === "dispersao" ? "xVal" : "cat");
+    const valEl = primeiro(s.miolo, xy ? "yVal" : "val");
+    const catEl = primeiro(s.miolo, xy ? "xVal" : "cat");
     const val = refDe(valEl);
     const cat = refDe(catEl);
     const nomeFixo = tx.ref ? undefined : (decodificar(primeiro(primeiro(s.miolo, "tx")?.miolo ?? "", "v")?.miolo ?? "") || undefined);
@@ -86,10 +100,12 @@ export function lerGrafico(xml: string): Pick<Grafico, "tipo" | "titulo" | "seri
       nome: tx.ref ? tx.cache[0] : nomeFixo,
       nomeRef: tx.ref ?? undefined,
       valores: val.ref ?? "",
-      cor: corDaSerie(s.miolo.replace(/<(?:\w+:)?(?:cat|val|xVal|yVal|tx)[\s>][\s\S]*?<\/(?:\w+:)?(?:cat|val|xVal|yVal|tx)>/g, "")),
+      cor: corDaSerie(s.miolo.replace(/<(?:\w+:)?(?:cat|val|xVal|yVal|tx|bubbleSize)[\s>][\s\S]*?<\/(?:\w+:)?(?:cat|val|xVal|yVal|tx|bubbleSize)>/g, "")),
       cacheValores: val.cache.map((v) => (v === "" || Number.isNaN(Number(v)) ? null : Number(v))),
     };
-    if (tipo === "dispersao") serie.x = cat.ref ?? undefined;
+    if (tipo === "bolhas") serie.tamanhos = refDe(primeiro(s.miolo, "bubbleSize")).ref ?? undefined;
+    if (combinado) serie.tipoSerie = grupoDe.get(s.miolo) ?? "coluna";
+    if (xy) serie.x = cat.ref ?? undefined;
     else serie.categorias = cat.ref ?? undefined;
     serie.cacheCategorias = cat.cache;
     if (serie.valores || serie.cacheValores?.length) series.push(serie);

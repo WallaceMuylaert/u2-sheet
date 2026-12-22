@@ -102,7 +102,11 @@ export interface Mesclagem {
   c2: number;
 }
 
-export type TipoGrafico = "coluna" | "barra" | "linha" | "area" | "pizza" | "dispersao";
+/** Marca nossa (ignorada pelo Excel) para reler como cascata o gráfico que o .xlsx guarda como colunas. */
+export const URI_CASCATA = "{9B3D7C51-2E4A-4C2B-8F0D-55A2C0CA5CDE}";
+
+/** `combinacao`: colunas e linhas juntas (cada série diz o seu em `tipoSerie`); `cascata`: entradas e saídas acumuladas. */
+export type TipoGrafico = "coluna" | "barra" | "linha" | "area" | "pizza" | "dispersao" | "radar" | "bolhas" | "combinacao" | "cascata";
 
 export interface SerieGrafico {
   /** Nome fixo (quando não vem de uma célula). */
@@ -113,8 +117,12 @@ export interface SerieGrafico {
   categorias?: string | undefined;
   /** Referência dos valores (no de dispersão, o eixo Y). */
   valores: string;
-  /** Só na dispersão: referência do eixo X. */
+  /** Só na dispersão e nas bolhas: referência do eixo X. */
   x?: string | undefined;
+  /** Só nas bolhas: referência do tamanho de cada bolha. */
+  tamanhos?: string | undefined;
+  /** Só na combinação: esta série sai como coluna ou como linha. */
+  tipoSerie?: "coluna" | "linha" | undefined;
   cor?: string | undefined;
   /** Valores guardados no arquivo, usados se a referência não puder ser lida. */
   cacheValores?: Array<number | null> | undefined;

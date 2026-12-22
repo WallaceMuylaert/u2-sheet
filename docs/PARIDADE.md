@@ -115,7 +115,7 @@ Legenda do U2: ✅ feito · 🟡 parcial · ❌ falta. Caixinha: `[x]` quando o 
 | Gráficos: colunas, barras, linhas, áreas, pizza, dispersão | sim (17 tipos) | ✅ | | [x] |
 | Inserir gráfico pela faixa | sim | ✅ | | [x] |
 | Editar séries, eixos e cores do gráfico | parcial (painel de formato; profundidade é prioridade futura) | ❌ | | [ ] |
-| Combinação, radar, bolhas, cascata | não citado (cita 17 tipos, sem a lista) | ❌ | | [ ] |
+| Combinação, radar, bolhas, cascata | não citado (cita 17 tipos, sem a lista) | ✅ | guia Inserir; combinação (colunas + linha), radar e bolhas lidos e gravados no `.xlsx`; a cascata vai para o arquivo como colunas (o formato clássico não tem cascata) e volta como cascata no U2 | [x] |
 | Imagens (inserir, mover, redimensionar) | sim (e imagem dentro da célula) | ✅ | | [x] |
 | Formas e caixas de texto | sim | 🟡 | aparecem na tela (retângulo, elipse, losango, triângulo, setas, linhas, texto com cor e alinhamento) e são mantidas no arquivo; grupos e imagens dentro de formas não aparecem; não se cria, move nem edita pela tela; não saem na impressão | [ ] |
 | Sparklines | sim | 🟡 | aparecem na tela (linha, colunas, ganhos/perdas, cor de negativos, marcadores) e são mantidos no arquivo; não se cria nem edita pela tela, nem saem na impressão | [ ] |

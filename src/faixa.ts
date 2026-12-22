@@ -180,6 +180,10 @@ const ICONES: Record<string, string> = {
   gArea: "M3 20V12l5-4 4 3 8-6v15z",
   gPizza: "M12 3v9h9 M20.5 14A9 9 0 119 3.5",
   gDispersao: "M3 3v18h18 M8 15h.01 M12 10h.01 M16 13h.01 M18 7h.01 M7 8h.01",
+  gRadar: "M12 3l8 6-3 10H7L4 9z M12 8l4 3-1.5 5h-5L8 11z",
+  gBolhas: "M3 3v18h18 M8 14a2 2 0 1 0 0.01 0 M15 9a4 4 0 1 0 0.01 0 M17 17a1.5 1.5 0 1 0 0.01 0",
+  gCascata: "M3 3v18h18 M6 17v-6h3v6 M10 11V7h3v4 M14 7v6h3V7",
+  gCombo: "M3 3v18h18 M6 18v-6 M11 18v-9 M16 18v-4 M5 10l5-4 5 3 5-5",
   salvar: "M5 3h11l3 3v15H5z M8 3v6h8V3 M8 21v-7h8v7",
   desfazer: "M9 14L4 9l5-5 M4 9h10a6 6 0 010 12h-3",
   refazer: "M15 14l5-5-5-5 M20 9H10a6 6 0 000 12h3",
@@ -595,6 +599,10 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
         grandes("Áreas", "Gráfico de áreas com os dados selecionados", "gArea", () => ed.grafico("area")),
         grandes("Pizza", "Gráfico de pizza com os dados selecionados", "gPizza", () => ed.grafico("pizza")),
         grandes("Dispersão", "Gráfico de dispersão (X e Y) com os dados selecionados", "gDispersao", () => ed.grafico("dispersao")),
+        grandes("Combinação", "Colunas e linha juntas: a 1ª série em colunas, as outras em linha", "gCombo", () => ed.grafico("combinacao")),
+        grandes("Radar", "Gráfico de radar (teia) com os dados selecionados", "gRadar", () => ed.grafico("radar")),
+        grandes("Bolhas", "Gráfico de bolhas: colunas X, Y e tamanho", "gBolhas", () => ed.grafico("bolhas")),
+        grandes("Cascata", "Gráfico de cascata: entradas e saídas acumuladas", "gCascata", () => ed.grafico("cascata")),
       ),
     ];
     const pagina = (rot: string, titulo: string, ic: string, itens: () => ItemMenu[]): HTMLButtonElement =>

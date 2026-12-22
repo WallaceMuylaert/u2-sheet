@@ -10,6 +10,9 @@ export interface SerieResolvida {
   nome: string;
   valores: Array<number | null>;
   x: Array<number | null> | null;
+  /** Bolhas: tamanho de cada ponto. */
+  tamanhos?: Array<number | null> | null;
+  tipoSerie?: "coluna" | "linha" | undefined;
   cor: string;
 }
 
@@ -68,7 +71,8 @@ export function dadosDoGrafico(p: Planilha, abaAtual: number, g: Grafico): Dados
       if (cats) categorias = cats.map((c) => c.texto);
       else if (s.cacheCategorias) categorias = s.cacheCategorias;
     }
-    series.push({ nome, valores, x, cor: s.cor ?? PALETA[i % PALETA.length]! });
+    const tamanhos = s.tamanhos ? (celulasDaReferencia(p, abaAtual, s.tamanhos)?.map((c) => numero(c.valor)) ?? null) : null;
+    series.push({ nome, valores, x, tamanhos, tipoSerie: s.tipoSerie, cor: s.cor ?? PALETA[i % PALETA.length]! });
   });
   const n = Math.max(0, ...series.map((s) => s.valores.length));
   while (categorias.length < n) categorias.push(String(categorias.length + 1));
@@ -150,6 +154,13 @@ export function graficoDaSelecao(aba: Aba, i: Intervalo, tipo: TipoGrafico): Gra
   const l0 = temTitulo ? l1 + 1 : l1;
   const cat = primeiraColTexto && tipo !== "dispersao";
   const cIni = cat || tipo === "dispersao" ? c1 + 1 : c1;
+  if (tipo === "bolhas") {
+    // de 3 em 3 colunas: X, Y e tamanho (como o Excel)
+    if (c2 < c1 + 2) return null;
+    const series: SerieGrafico[] = [];
+    for (let c = c1; c + 2 <= c2; c += 3) series.push({ ...(temTitulo ? { nomeRef: refDe(aba, l1, c + 1, l1, c + 1) } : { nome: `Série${series.length + 1}` }), x: refDe(aba, l0, c, l2, c), valores: refDe(aba, l0, c + 1, l2, c + 1), tamanhos: refDe(aba, l0, c + 2, l2, c + 2) });
+    return novo(aba, i, tipo, series, null);
+  }
   if (tipo === "dispersao") {
     if (c2 < c1 + 1) return null;
     const series: SerieGrafico[] = [];
@@ -169,8 +180,10 @@ export function graficoDaSelecao(aba: Aba, i: Intervalo, tipo: TipoGrafico): Gra
       ...(temTitulo ? { nomeRef: refDe(aba, l1, c, l1, c) } : { nome: `Série${series.length + 1}` }),
       ...(cat ? { categorias: refDe(aba, l0, c1, l2, c1) } : {}),
       valores: refDe(aba, l0, c, l2, c),
+      // combinação: a 1ª série em colunas, as outras em linha (o padrão do Excel)
+      ...(tipo === "combinacao" ? { tipoSerie: series.length ? ("linha" as const) : ("coluna" as const) } : {}),
     });
-    if (tipo === "pizza") break;
+    if (tipo === "pizza" || tipo === "cascata") break;
   }
   void l1;
   void c1;
@@ -266,7 +279,7 @@ export function desenharGrafico(ctx: CanvasRenderingContext2D, g: Grafico, d: Da
     h -= 26;
   }
   // legenda
-  const itensLegenda = g.tipo === "pizza" ? d.categorias.map((c, i) => ({ nome: c, cor: PALETA[i % PALETA.length]! })) : d.series.map((s) => ({ nome: s.nome, cor: s.cor }));
+  const itensLegenda = g.tipo === "cascata" ? [{ nome: "Aumento", cor: PALETA[0]! }, { nome: "Redução", cor: PALETA[1]! }] : g.tipo === "pizza" ? d.categorias.map((c, i) => ({ nome: c, cor: PALETA[i % PALETA.length]! })) : d.series.map((s) => ({ nome: s.nome, cor: s.cor }));
   if (g.legenda && itensLegenda.length) {
     ctx.font = "12px system-ui, sans-serif";
     const lg = g.legenda;
@@ -308,7 +321,8 @@ export function desenharGrafico(ctx: CanvasRenderingContext2D, g: Grafico, d: Da
   }
 
   if (g.tipo === "pizza") desenharPizza(ctx, d, { x, y, w, h }, cores);
-  else if (g.tipo === "dispersao") desenharDispersao(ctx, d, { x, y, w, h }, cores, fmt);
+  else if (g.tipo === "dispersao" || g.tipo === "bolhas") desenharDispersao(ctx, d, { x, y, w, h }, cores, fmt);
+  else if (g.tipo === "radar") desenharRadar(ctx, d, { x, y, w, h }, cores, fmt);
   else desenharEixos(ctx, g, d, { x, y, w, h }, cores, fmt);
   ctx.restore();
 }
@@ -350,23 +364,117 @@ function desenharDispersao(ctx: CanvasRenderingContext2D, d: DadosGrafico, a: Re
   ctx.font = "11px system-ui, sans-serif";
   const larguraY = Math.max(...ey.ticks.map((t) => ctx.measureText(fmt(t)).width)) + 8;
   const area = { x: a.x + larguraY, y: a.y + 6, w: a.w - larguraY - 8, h: a.h - 28 };
-  const px = (v: number): number => area.x + ((v - ex.min) / (ex.max - ex.min || 1)) * area.w;
-  const py = (v: number): number => area.y + area.h - ((v - ey.min) / (ey.max - ey.min || 1)) * area.h;
+  // bolhas: folga do tamanho da maior, para não cortar as da borda
+  const temBolhas = d.series.some((s) => s.tamanhos);
+  const folga = temBolhas ? Math.max(6, Math.min(area.w, area.h) / 8) : 0;
+  const px = (v: number): number => area.x + folga + ((v - ex.min) / (ex.max - ex.min || 1)) * (area.w - 2 * folga);
+  const py = (v: number): number => area.y + area.h - folga - ((v - ey.min) / (ey.max - ey.min || 1)) * (area.h - 2 * folga);
   grade(ctx, ey.ticks.map(py), area, cores);
   ctx.fillStyle = cores.texto;
   ctx.textAlign = "right";
   for (const t of ey.ticks) ctx.fillText(fmt(t), area.x - 6, py(t));
   ctx.textAlign = "center";
   for (const t of ex.ticks) ctx.fillText(fmt(t), px(t), area.y + area.h + 12);
+  // bolhas: a área é proporcional ao tamanho (o maior tem ~1/8 do lado menor do gráfico)
+  let maiorTam = 0;
+  for (const s of d.series) for (const t of s.tamanhos ?? []) if (t !== null && Math.abs(t) > maiorTam) maiorTam = Math.abs(t);
+  const raioMax = Math.max(6, Math.min(area.w, area.h) / 8);
   d.series.forEach((s) => {
     ctx.fillStyle = s.cor;
     s.valores.forEach((v, i) => {
       const xv = s.x?.[i] ?? i + 1;
       if (v === null || xv === null) return;
+      const t = s.tamanhos?.[i];
       ctx.beginPath();
-      ctx.arc(px(xv), py(v), 4, 0, Math.PI * 2);
+      if (s.tamanhos) {
+        if (t === null || t === undefined || t <= 0 || !maiorTam) return;
+        ctx.globalAlpha = 0.65;
+        ctx.arc(px(xv), py(v), Math.max(2, raioMax * Math.sqrt(t / maiorTam)), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = s.cor;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      } else {
+        ctx.arc(px(xv), py(v), 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    });
+  });
+}
+
+/** Radar: um raio por categoria, a escala do centro para fora, uma linha fechada por série. */
+function desenharRadar(ctx: CanvasRenderingContext2D, d: DadosGrafico, a: Retangulo, cores: CoresGrafico, fmt: Formatador): void {
+  const n = d.categorias.length;
+  if (n < 3 || !d.series.length) return;
+  let min = Infinity;
+  let max = -Infinity;
+  for (const s of d.series) for (const v of s.valores) if (v !== null) [min, max] = [Math.min(min, v), Math.max(max, v)];
+  if (min === Infinity) return;
+  const esc = escalaBonita(Math.min(0, min), max, 5, true);
+  ctx.font = "11px system-ui, sans-serif";
+  const margem = Math.min(80, Math.max(...d.categorias.map((c) => ctx.measureText(c).width)) + 10);
+  const raio = Math.max(10, Math.min(a.w / 2 - margem, a.h / 2 - 18));
+  const cx = a.x + a.w / 2;
+  const cy = a.y + a.h / 2;
+  const ang = (i: number): number => -Math.PI / 2 + (i * 2 * Math.PI) / n;
+  const r = (v: number): number => ((v - esc.min) / (esc.max - esc.min || 1)) * raio;
+  ctx.strokeStyle = cores.grade;
+  ctx.lineWidth = 1;
+  for (const t of esc.ticks) {
+    ctx.beginPath();
+    for (let i = 0; i <= n; i++) {
+      const p = [cx + Math.cos(ang(i)) * r(t), cy + Math.sin(ang(i)) * r(t)] as const;
+      if (i) ctx.lineTo(...p);
+      else ctx.moveTo(...p);
+    }
+    ctx.stroke();
+    ctx.fillStyle = cores.texto;
+    ctx.textAlign = "right";
+    ctx.fillText(fmt(t), cx - 3, cy - r(t));
+  }
+  for (let i = 0; i < n; i++) {
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + Math.cos(ang(i)) * raio, cy + Math.sin(ang(i)) * raio);
+    ctx.stroke();
+    const c = Math.cos(ang(i));
+    ctx.textAlign = Math.abs(c) < 0.2 ? "center" : c > 0 ? "left" : "right";
+    ctx.fillStyle = cores.texto;
+    ctx.fillText(textoCurto(ctx, d.categorias[i]!, margem - 6), cx + c * (raio + 8), cy + Math.sin(ang(i)) * (raio + 10));
+  }
+  for (const s of d.series) {
+    ctx.strokeStyle = s.cor;
+    ctx.fillStyle = s.cor;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    let primeiro = true;
+    s.valores.slice(0, n).forEach((v, i) => {
+      if (v === null) return;
+      const p = [cx + Math.cos(ang(i)) * r(v), cy + Math.sin(ang(i)) * r(v)] as const;
+      if (primeiro) ctx.moveTo(...p);
+      else ctx.lineTo(...p);
+      primeiro = false;
+    });
+    ctx.closePath();
+    ctx.stroke();
+    s.valores.slice(0, n).forEach((v, i) => {
+      if (v === null) return;
+      ctx.beginPath();
+      ctx.arc(cx + Math.cos(ang(i)) * r(v), cy + Math.sin(ang(i)) * r(v), 3, 0, Math.PI * 2);
       ctx.fill();
     });
+  }
+}
+
+/** Cascata: cada valor sobe ou desce a partir do total acumulado até ali. */
+export function degrausDaCascata(valores: Array<number | null>): Array<{ ini: number; fim: number } | null> {
+  let total = 0;
+  return valores.map((v) => {
+    if (v === null) return null;
+    const ini = total;
+    total += v;
+    return { ini, fim: total };
   });
 }
 
@@ -388,7 +496,9 @@ function desenharEixos(ctx: CanvasRenderingContext2D, g: Grafico, d: DadosGrafic
   const empilha = g.empilhado && (g.tipo === "coluna" || g.tipo === "barra" || g.tipo === "area");
   let min = Infinity;
   let max = -Infinity;
-  for (let i = 0; i < n; i++) {
+  const degraus = g.tipo === "cascata" ? degrausDaCascata(d.series[0]?.valores ?? []) : null;
+  if (degraus) for (const dg of degraus) if (dg) [min, max] = [Math.min(min, dg.ini, dg.fim), Math.max(max, dg.ini, dg.fim)];
+  for (let i = 0; i < n && !degraus; i++) {
     let pos = 0;
     let neg = 0;
     for (const s of d.series) {
@@ -407,6 +517,7 @@ function desenharEixos(ctx: CanvasRenderingContext2D, g: Grafico, d: DadosGrafic
       max = Math.max(max, pos);
     }
   }
+  if (min === Infinity) return;
   const esc = escalaBonita(min, max, 6, g.tipo !== "linha");
   ctx.font = "11px system-ui, sans-serif";
   const rotulosCat = d.categorias;
@@ -461,15 +572,40 @@ function desenharEixos(ctx: CanvasRenderingContext2D, g: Grafico, d: DadosGrafic
   }
   ctx.stroke();
 
-  const ns = d.series.length;
   const centro = (i: number): number => (horizontal ? area.y + area.h - (i + 0.5) * banda : area.x + (i + 0.5) * banda);
-  if (g.tipo === "coluna" || g.tipo === "barra") {
+  if (degraus) {
+    // cascata: barra flutuante de um total ao outro; um fio liga o fim de uma ao começo da próxima
+    const larg = banda / 1.5;
+    let ultimo: number | null = null;
+    degraus.forEach((dg, i) => {
+      if (!dg) return;
+      ctx.fillStyle = dg.fim >= dg.ini ? PALETA[0]! : PALETA[1]!;
+      const [a0, a1] = [val(dg.ini), val(dg.fim)];
+      ctx.fillRect(centro(i) - larg / 2, Math.min(a0, a1), larg, Math.max(1, Math.abs(a1 - a0)));
+      if (ultimo !== null) {
+        ctx.strokeStyle = cores.borda;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(centro(ultimo) + larg / 2, Math.round(a0) + 0.5);
+        ctx.lineTo(centro(i) - larg / 2, Math.round(a0) + 0.5);
+        ctx.stroke();
+      }
+      ultimo = i;
+    });
+    return;
+  }
+  // combinação: cada série no seu tipo; nos outros, todas no tipo do gráfico
+  const tipoDe = (s: SerieResolvida): string => (g.tipo === "combinacao" ? (s.tipoSerie ?? "coluna") : g.tipo);
+  const deColuna = d.series.filter((s) => ["coluna", "barra"].includes(tipoDe(s)));
+  const deLinha = d.series.filter((s) => tipoDe(s) === "linha");
+  const ns = deColuna.length;
+  if (ns) {
     const grupo = banda / (1 + 0.5);
     const larg = empilha ? grupo : grupo / ns;
     for (let i = 0; i < n; i++) {
       let pos = 0;
       let neg = 0;
-      d.series.forEach((s, k) => {
+      deColuna.forEach((s, k) => {
         const v = s.valores[i];
         if (v === null || v === undefined) return;
         const ini = empilha ? (v >= 0 ? pos : neg) : 0;
@@ -486,8 +622,9 @@ function desenharEixos(ctx: CanvasRenderingContext2D, g: Grafico, d: DadosGrafic
         else ctx.fillRect(centro(i) + off, Math.min(a0, a1), larg, Math.abs(a1 - a0));
       });
     }
-  } else if (g.tipo === "linha") {
-    for (const s of d.series) {
+  }
+  if (deLinha.length) {
+    for (const s of deLinha) {
       ctx.strokeStyle = s.cor;
       ctx.fillStyle = s.cor;
       ctx.lineWidth = 2.2;
@@ -512,7 +649,8 @@ function desenharEixos(ctx: CanvasRenderingContext2D, g: Grafico, d: DadosGrafic
         ctx.fill();
       });
     }
-  } else if (g.tipo === "area") {
+  }
+  if (g.tipo === "area") {
     const base = new Array<number>(n).fill(0);
     d.series.forEach((s) => {
       const topo = s.valores.map((v, i) => (empilha ? base[i]! + (v ?? 0) : (v ?? 0)));

@@ -1,6 +1,6 @@
 import { ancoraDePosicao, PALETA, posicaoAbsoluta } from "./grafico";
 import { xmlFormas } from "./preservar";
-import type { Aba, Flutuante, Grafico, SerieGrafico } from "./model";
+import { URI_CASCATA, type Aba, type Flutuante, type Grafico, type SerieGrafico } from "./model";
 
 /** Gravação dos gráficos: um drawing por aba (com as âncoras) e um chart por gráfico. */
 
@@ -10,14 +10,23 @@ const NS_C = 'xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" x
 
 const semHex = (c: string): string => c.replace("#", "").toUpperCase().padStart(6, "0").slice(0, 6);
 
-function xmlSerie(g: Grafico, s: SerieGrafico, i: number): string {
+
+function xmlSerie(gr: Grafico, s: SerieGrafico, i: number): string {
+  // na combinação, cada série é escrita no formato do seu grupo
+  const g: Grafico = gr.tipo === "combinacao" ? { ...gr, tipo: s.tipoSerie === "linha" ? "linha" : "coluna" } : gr.tipo === "cascata" ? { ...gr, tipo: "coluna" } : gr;
   const cor = semHex(s.cor ?? PALETA[i % PALETA.length]!);
   const tx = s.nomeRef ? `<c:tx><c:strRef><c:f>${X(s.nomeRef)}</c:f></c:strRef></c:tx>` : s.nome ? `<c:tx><c:v>${X(s.nome)}</c:v></c:tx>` : "";
   const preenchimento = `<a:solidFill><a:srgbClr val="${cor}"/></a:solidFill>`;
-  const sp = g.tipo === "linha" || g.tipo === "dispersao" ? `<c:spPr><a:ln w="28575" cap="rnd">${preenchimento}<a:round/></a:ln></c:spPr>` : `<c:spPr>${preenchimento}</c:spPr>`;
+  const sp = g.tipo === "linha" || g.tipo === "dispersao" || g.tipo === "radar" ? `<c:spPr><a:ln w="28575" cap="rnd">${preenchimento}<a:round/></a:ln></c:spPr>` : `<c:spPr>${preenchimento}</c:spPr>`;
   const cabeca = `<c:idx val="${i}"/><c:order val="${i}"/>${tx}${sp}`;
   const val = `<c:val><c:numRef><c:f>${X(s.valores)}</c:f></c:numRef></c:val>`;
   const cat = s.categorias ? `<c:cat><c:strRef><c:f>${X(s.categorias)}</c:f></c:strRef></c:cat>` : "";
+  if (g.tipo === "bolhas") {
+    const xv = s.x ? `<c:xVal><c:numRef><c:f>${X(s.x)}</c:f></c:numRef></c:xVal>` : "";
+    const tam = s.tamanhos ? `<c:bubbleSize><c:numRef><c:f>${X(s.tamanhos)}</c:f></c:numRef></c:bubbleSize>` : "";
+    return `<c:ser>${cabeca}<c:invertIfNegative val="0"/>${xv}<c:yVal><c:numRef><c:f>${X(s.valores)}</c:f></c:numRef></c:yVal>${tam}<c:bubble3D val="0"/></c:ser>`;
+  }
+  if (g.tipo === "radar") return `<c:ser>${cabeca}<c:marker><c:symbol val="circle"/><c:size val="5"/></c:marker>${cat}${val}</c:ser>`;
   if (g.tipo === "dispersao") {
     const xv = s.x ? `<c:xVal><c:numRef><c:f>${X(s.x)}</c:f></c:numRef></c:xVal>` : "";
     return `<c:ser>${cabeca}<c:marker><c:symbol val="circle"/><c:size val="5"/></c:marker>${xv}<c:yVal><c:numRef><c:f>${X(s.valores)}</c:f></c:numRef></c:yVal><c:smooth val="0"/></c:ser>`;
@@ -37,8 +46,27 @@ const eixoVal = (id: number, cruza: number, pos: string, grade = true): string =
 export function xmlDoGrafico(g: Grafico): string {
   if (g.xmlOriginal && !/\sr:id="/.test(g.xmlOriginal)) return g.xmlOriginal;
   const series = g.series.map((s, i) => xmlSerie(g, s, i)).join("");
-  let plot: string;
+  let plot = "";
+  let ext = "";
   switch (g.tipo) {
+    case "combinacao": {
+      const doTipo = (t: "coluna" | "linha"): string => g.series.map((s, i) => [s, i] as const).filter(([s]) => (s.tipoSerie === "linha" ? "linha" : "coluna") === t).map(([s, i]) => xmlSerie(g, s, i)).join("");
+      const cols = doTipo("coluna");
+      const lins = doTipo("linha");
+      plot = `${cols ? `<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/><c:varyColors val="0"/>${cols}<c:gapWidth val="150"/><c:axId val="111"/><c:axId val="222"/></c:barChart>` : ""}${lins ? `<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>${lins}<c:marker val="1"/><c:axId val="111"/><c:axId val="222"/></c:lineChart>` : ""}${eixoCat("b")}${eixoVal(222, 111, "l")}`;
+      break;
+    }
+    case "cascata":
+      // o .xlsx de hoje não tem cascata no formato clássico: vai como colunas, com a nossa marca para voltar como cascata
+      plot = `<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/><c:varyColors val="0"/>${series}<c:gapWidth val="50"/><c:axId val="111"/><c:axId val="222"/></c:barChart>${eixoCat("b")}${eixoVal(222, 111, "l")}`;
+      ext = `<c:extLst><c:ext uri="${URI_CASCATA}"/></c:extLst>`;
+      break;
+    case "radar":
+      plot = `<c:radarChart><c:radarStyle val="marker"/><c:varyColors val="0"/>${series}<c:axId val="111"/><c:axId val="222"/></c:radarChart>${eixoCat("b")}${eixoVal(222, 111, "l")}`;
+      break;
+    case "bolhas":
+      plot = `<c:bubbleChart><c:varyColors val="0"/>${series}<c:bubbleScale val="100"/><c:showNegBubbles val="0"/><c:axId val="111"/><c:axId val="222"/></c:bubbleChart>${eixoVal(111, 222, "b", false)}${eixoVal(222, 111, "l")}`;
+      break;
     case "coluna":
     case "barra":
       plot = `<c:barChart><c:barDir val="${g.tipo === "barra" ? "bar" : "col"}"/><c:grouping val="${g.empilhado ? "stacked" : "clustered"}"/><c:varyColors val="0"/>${series}<c:gapWidth val="150"/>${g.empilhado ? '<c:overlap val="100"/>' : ""}<c:axId val="111"/><c:axId val="222"/></c:barChart>${eixoCat(g.tipo === "barra" ? "l" : "b")}${eixoVal(222, 111, g.tipo === "barra" ? "b" : "l")}`;
@@ -58,7 +86,7 @@ export function xmlDoGrafico(g: Grafico): string {
   }
   const titulo = g.titulo ? `<c:title><c:tx><c:rich><a:bodyPr/><a:p><a:r><a:t>${X(g.titulo)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>` : "";
   const legenda = g.legenda ? `<c:legend><c:legendPos val="${g.legenda}"/><c:overlay val="0"/></c:legend>` : "";
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><c:chartSpace ${NS_C}><c:roundedCorners val="0"/><c:chart>${titulo}<c:autoTitleDeleted val="${g.titulo ? 0 : 1}"/><c:plotArea><c:layout/>${plot}</c:plotArea>${legenda}<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart></c:chartSpace>`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><c:chartSpace ${NS_C}><c:roundedCorners val="0"/><c:chart>${titulo}<c:autoTitleDeleted val="${g.titulo ? 0 : 1}"/><c:plotArea><c:layout/>${plot}</c:plotArea>${legenda}<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart>${ext}</c:chartSpace>`;
 }
 
 /** XML do drawing de uma aba. O i-ésimo objeto (gráfico ou imagem) usa o relacionamento rId{i+1}. */
