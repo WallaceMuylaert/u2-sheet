@@ -46,7 +46,7 @@ interface Indice {
   nomes: string;
 }
 
-const VOLATEIS = new Set(["NOW", "TODAY", "RAND", "RANDBETWEEN", "OFFSET", "INDIRECT"]);
+const VOLATEIS = new Set(["NOW", "TODAY", "RAND", "RANDBETWEEN", "OFFSET", "INDIRECT", "RANDARRAY"]);
 const COLUNAS_POR_FAIXA = 64;
 /** Teto de comparações: passou disso, vale mais recalcular tudo. */
 const LIMITE_DE_TRABALHO = 3_000_000;
@@ -70,10 +70,17 @@ function coletar(n: Nodo, d: DepsBrutas): void {
       coletar(n.b, d);
       break;
     case "fn":
-      if (VOLATEIS.has(n.nome)) d.sempre = true;
+      // função desconhecida: pode ser um nome definido com LAMBDA, que lê o que quiser
+      if (VOLATEIS.has(n.nome) || (n.orig !== undefined && !n.local)) d.sempre = true;
+      for (const a of n.args) coletar(a, d);
+      break;
+    case "chamar":
+      coletar(n.f, d);
       for (const a of n.args) coletar(a, d);
       break;
     case "nome":
+      if (!n.local && !n.eta) d.sempre = true;
+      break;
     case "tabelaRef":
       d.sempre = true; // o intervalo depende do tamanho da tabela
       break;

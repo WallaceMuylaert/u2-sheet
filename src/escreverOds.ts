@@ -38,14 +38,20 @@ function nodoOds(n: Nodo): string {
     case "bool": return n.v ? "TRUE()" : "FALSE()";
     case "err": return n.v;
     case "vazio": return "";
-    case "nome": return n.nome;
+    // o OpenFormula não tem LET nem LAMBDA: vai só o resultado
+    case "chamar": case "valor": throw new Error("sem equivalente no OpenFormula");
+    case "nome":
+      if (n.local || n.eta) throw new Error("variável de LET ou LAMBDA");
+      return n.nome;
     case "tabelaRef": throw new Error("referência de tabela");
     case "matriz": return `{${n.v.map((l) => l.map((x) => (typeof x === "object" ? x.erro : typeof x === "string" ? `"${x}"` : String(x))).join(";")).join("|")}}`;
     case "ref": return `[${nomeAba(n.aba)}.${ponto(n.p)}]`;
     case "range": return `[${nomeAba(n.aba)}.${ponto(n.a)}:${nomeAba(n.aba) ? nomeAba(n.aba) : ""}.${ponto(n.b)}]`;
     case "un": return `${n.op}${embrulhar(n.x)}`;
     case "pct": return `${embrulhar(n.x)}%`;
-    case "fn": return `${n.nome}(${n.args.map(nodoOds).join(";")})`;
+    case "fn":
+      if (n.nome === "LET" || n.nome === "LAMBDA") throw new Error("sem equivalente no OpenFormula");
+      return `${n.nome}(${n.args.map(nodoOds).join(";")})`;
     case "bin": return `${embrulhar(n.a)}${n.op}${embrulhar(n.b)}`;
   }
 }
@@ -192,6 +198,8 @@ export function perdasNoOds(p: Planilha): string[] {
     if (a.validacoes?.length) r.add("validação de dados");
     if (a.condicionais?.length) r.add("formatação condicional");
     if (a.links?.size) r.add("links");
+    if (a.preservado?.formas?.length) r.add("formas e caixas de texto");
+    if (a.preservado?.sparklines?.length) r.add("minigráficos");
     if (a.preservado?.protecao) r.add("proteção");
   }
   return [...r];

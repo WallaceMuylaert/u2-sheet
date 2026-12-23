@@ -1,6 +1,6 @@
 {
   "name": "u2-sheet",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Visualizador e editor de planilhas .xlsx no navegador, em TypeScript e canvas: fórmulas, gráficos, imagens e formatação condicional.",
   "license": "MIT",
   "type": "module",
@@ -14,8 +14,7 @@
     "prepublishOnly": "npm run typecheck && npm test && npm run build"
   },
   "dependencies": {
-    "fflate": "^0.8.2",
-    "u2-sheet": "^0.2.0"
+    "fflate": "^0.8.2"
   },
   "devDependencies": {
     "playwright-core": "^1.66.0",

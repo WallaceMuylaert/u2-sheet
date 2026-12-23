@@ -1,4 +1,4 @@
-import { chave, type Aba, type Celula, type Estilo, type Flutuante, type Grafico, type Imagem, type RegraCondicional, type Intervalo, type Validacao, type Tabela, type EstiloCondicional, type Comentario, type Link, type TipoGrafico, type Planilha, type Filtro } from "./model";
+import { chave, type Aba, type Celula, type Estilo, type Flutuante, type Grafico, type Imagem, type RegraCondicional, type Intervalo, type Validacao, type Tabela, type EstiloCondicional, type Comentario, type Link, type TipoGrafico, type Planilha, type Preservado, type Filtro } from "./model";
 import { ajusteDoEstiloPronto } from "./estilosPadrao";
 import { comandoAgrupar, comandoAlternarGrupo, comandoDesagrupar, comandoMostrarNivel, grupoDoResumo, nivelDe, nivelMaximo, recolhido } from "./grupos";
 import { MARGENS_PRONTAS, PAPEIS, PAPEL_PADRAO, POLEGADA_EM_CM, type Papel } from "./papel";
@@ -15,9 +15,14 @@ import { abasVisiveis, comandoOcultarAba, abaVazia, comandoDuplicarAba, comandoE
 import { areaDaAlca, mudancasAutoPreencher, type Sentido } from "./autopreencher";
 import { descriptografar, estaCriptografado, SenhaNecessaria } from "./senha";
 import { celulaBloqueada, protecaoDa, senhaConfere, xmlProtecao, type Permissao } from "./protecao";
-import { calcularDinamica, NOMES_RESUMO, preencherAba, type DefinicaoDinamica, type Resumo } from "./dinamica";
-import { desenharForma, lerFormas, retanguloDaForma, type Forma } from "./formas";
-import { desenharSparkline, lerSparklines, valoresSparkline, type GrupoSparkline } from "./sparklines";
+import { criarDialogoDinamica } from "./dialogoDinamica";
+import { calcularDinamica, DinamicaGrande, origemAtual, preencherAba, type DefinicaoDinamica, type TipoDeLinha } from "./dinamica";
+import { desenharForma, ehLinha, lerFormas, retanguloDaForma, type Forma } from "./formas";
+import { comAparencia, comPosicao, comTexto, copiaDaForma, LINHAS, textoDaForma, xmlDaForma } from "./formasEditar";
+import { criarDialogoForma, type MudancaDaForma } from "./dialogoForma";
+import { criarDialogoMinigrafico } from "./dialogoMinigrafico";
+import { comDados, comOpcoes, distribuir, faixaDigitada, grupoDaCelula, grupoNovo, opcoesDe, opcoesNovas, palpite, semMinigraficos, textoDaFaixa, type OpcoesMinigrafico } from "./minigraficosEditar";
+import { desenharSparkline, lerSparklines, limitesDoGrupo, valoresSparkline, type GrupoSparkline, type Limites } from "./sparklines";
 import { aplicarFiltro, mostrarTudo, valoresDaColuna, valoresMarcados, xmlCondicao, type OperadorFiltro } from "./filtro";
 import { localizar, mudancasSubstituir, type OpcoesBusca, type Posicionada } from "./localizar";
 import { formatoDeGravacao } from "./arquivo";
@@ -37,6 +42,7 @@ import { copiarTexto } from "./clipboard";
 import { criarFaixa, TAMANHOS_DA_FAIXA, type AcaoTabela, type EstadoTabela, type AcoesEdicao, type EstadoEdicao, type Faixa } from "./faixa";
 import { aplicarVariaveis, corContraste, legivelNoFundo, resolverTema, TEMAS, v, type NomeTema, type OpcaoTema, type Tema } from "./tema";
 import { quebrarTexto, textoDeNumero } from "./texto";
+import { cobertoPeloTeclado, ehCompacto, ESTILOS_COMPACTOS } from "./compacto";
 import { limitarZoom, proximoZoom } from "./zoom";
 import { divisaProxima, larguraIdeal, tamanhoArrastado } from "./redimensionar";
 import { indiceParaColuna, lerReferencia, lerXlsx, type OpcoesLeitura } from "./xlsx";
@@ -66,6 +72,8 @@ export interface OpcoesVisualizador extends OpcoesLeitura {
   nomeDoArquivo?: string;
   /** Nome gravado como autor das notas novas. */
   autor?: string;
+  /** Layout de tela estreita (celular). Padrão: "auto", pelo tamanho do componente. */
+  compacto?: boolean | "auto";
   /** Chamado ao abrir um link externo (padrão: nova aba do navegador). Só recebe http(s), mailto e tel. */
   aoAbrirLink?: (url: string) => void;
 }
@@ -76,25 +84,77 @@ const SINAL = 10;
 const ALT_CAB_PADRAO = 24;
 const PX = 96 / 72;
 /** Teto de linhas/colunas desenhadas na rolagem (o navegador limita a altura de uma área rolável). */
-type ModoGrafico = "mover" | "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
+/** p1 e p2 são as duas pontas de uma linha. */
+type ModoGrafico = "mover" | "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw" | "p1" | "p2";
+/** Forma do arquivo como objeto da tela: posição refeita a cada consulta (acompanha a largura das colunas que ela cobre). */
+interface FormaNaTela {
+  tipo: "forma";
+  forma: Forma;
+  l: number;
+  c: number;
+  dx: number;
+  dy: number;
+  largura: number;
+  altura: number;
+  /** A lista de que faz parte: diz se ainda é a mesma leitura do XML. */
+  irmas: FormaNaTela[];
+}
+type Objeto = Flutuante | FormaNaTela;
+interface ToqueAtivo {
+  id: number;
+  x: number;
+  y: number;
+  rolou: boolean;
+  evento: PointerEvent;
+  timer: ReturnType<typeof setTimeout> | null;
+  /** O que fazer se for só um toque (botão do filtro, objeto…), em vez de selecionar a célula. */
+  aoTocar?: () => void;
+}
+type Ret = { x: number; y: number; w: number; h: number };
 interface ArrasteGrafico {
-  g: Flutuante;
+  g: Objeto;
   modo: ModoGrafico;
   cx: number;
   cy: number;
   orig: { x: number; y: number; w: number; h: number };
   antes: { l: number; c: number; dx: number; dy: number; largura: number; altura: number };
+  /** Como a forma era ao começar (o arrasto das pontas de uma linha vira os espelhos). */
+  forma?: Forma;
 }
 /** Imagens ficam por baixo, gráficos por cima. */
-const objetosDe = (aba: Aba): Flutuante[] => [...(aba.imagens ?? []), ...(aba.graficos ?? [])];
+const flutuantesDe = (aba: Aba): Flutuante[] => [...(aba.imagens ?? []), ...(aba.graficos ?? [])];
 const MIN_GRAF_W = 120;
 const MIN_GRAF_H = 80;
-const CURSOR_ALCA: Record<ModoGrafico, string> = { mover: "move", n: "ns-resize", s: "ns-resize", e: "ew-resize", w: "ew-resize", ne: "nesw-resize", sw: "nesw-resize", nw: "nwse-resize", se: "nwse-resize" };
+const CURSOR_ALCA: Record<ModoGrafico, string> = { mover: "move", n: "ns-resize", s: "ns-resize", e: "ew-resize", w: "ew-resize", ne: "nesw-resize", sw: "nesw-resize", nw: "nwse-resize", se: "nwse-resize", p1: "crosshair", p2: "crosshair" };
 const alcas = (r: { x: number; y: number; w: number; h: number }): Array<[ModoGrafico, number, number]> => [
   ["nw", r.x, r.y], ["n", r.x + r.w / 2, r.y], ["ne", r.x + r.w, r.y],
   ["w", r.x, r.y + r.h / 2], ["e", r.x + r.w, r.y + r.h / 2],
   ["sw", r.x, r.y + r.h], ["s", r.x + r.w / 2, r.y + r.h], ["se", r.x + r.w, r.y + r.h],
 ];
+/** As pontas de uma linha dentro do retângulo dela. */
+const pontasDaLinha = (f: Forma, r: Ret): [[number, number], [number, number]] => {
+  const xs = f.virarH ? [r.x + r.w, r.x] : [r.x, r.x + r.w];
+  const ys = f.virarV ? [r.y + r.h, r.y] : [r.y, r.y + r.h];
+  return [[xs[0]!, ys[0]!], [xs[1]!, ys[1]!]];
+};
+const alcasDe = (g: Objeto, r: Ret): Array<[ModoGrafico, number, number]> => {
+  if (g.tipo !== "forma" || !ehLinha(g.forma)) return alcas(r);
+  const [a, b] = pontasDaLinha(g.forma, r);
+  return [["p1", ...a], ["p2", ...b]];
+};
+/** O ponto acerta o objeto? Linha: perto do traço. Forma vazada: só a borda, para dar para clicar nas células de dentro. */
+function acerta(g: Objeto, r: Ret, px: number, py: number, FOLGA = 6): boolean {
+  const dentro = (d: number): boolean => px >= r.x - d && px <= r.x + r.w + d && py >= r.y - d && py <= r.y + r.h + d;
+  if (g.tipo !== "forma") return dentro(0);
+  if (ehLinha(g.forma)) {
+    const [[ax, ay], [bx, by]] = pontasDaLinha(g.forma, r);
+    const q = (bx - ax) ** 2 + (by - ay) ** 2;
+    const k = q ? Math.max(0, Math.min(1, ((px - ax) * (bx - ax) + (py - ay) * (by - ay)) / q)) : 0;
+    return Math.hypot(px - ax - k * (bx - ax), py - ay - k * (by - ay)) <= FOLGA + g.forma.espessura / 2;
+  }
+  if (g.forma.fundo || g.forma.paragrafos.some((p) => p.texto)) return dentro(0);
+  return dentro(FOLGA) && !(px > r.x + FOLGA && px < r.x + r.w - FOLGA && py > r.y + FOLGA && py < r.y + r.h - FOLGA);
+}
 const LIM_LINHAS = 100_000;
 const LIM_COLUNAS = 1_000;
 
@@ -178,9 +238,23 @@ export class VisualizadorPlanilha {
   #selecionando = false;
   // --- toque (celular e tablet): toque seleciona, arrastar rola, dois toques editam, segurar e arrastar seleciona um intervalo, pinça muda o zoom
   #toques = new Map<number, { x: number; y: number }>();
-  #toque: { id: number; x: number; y: number; rolou: boolean; evento: PointerEvent; timer: ReturnType<typeof setTimeout> | null } | null = null;
+  #toque: ToqueAtivo | null = null;
+  /** O último ponteiro foi um dedo: alças grandes, áreas de toque maiores e barra de ações. */
+  #dedo = false;
+  /** Distância entre o dedo e a célula que a alça de seleção segura. */
+  #desvio = { x: 0, y: 0 };
+  /** A alça do canto preenche (em vez de ajustar a seleção): pedido na barra de ações. */
+  #modoPreencher = false;
+  #acoes: HTMLElement | null = null;
+  #tocouEm = 0;
+  /** Onde começou a seleção com o ponteiro: arrastar de um cabeçalho continua pegando colunas (ou linhas) inteiras. */
+  #zonaInicial: "celula" | "coluna" | "linha" | "canto" = "celula";
+  #compacto = false;
+  #teclado = 0;
+  #alturaVista = 0;
+  readonly #aoMudarVista = (): void => this.#medirTela();
   #selecionandoPorToque = false;
-  #ultimoToque: { t: number; l: number; c: number } | null = null;
+  #ultimoToque: { t: number; l: number; c: number; objeto?: Objeto } | null = null;
   #duploToqueEm = 0;
   #pinca: { dist: number; zoom: number } | null = null;
   readonly #historico = new Historico();
@@ -188,6 +262,7 @@ export class VisualizadorPlanilha {
   #editando: { l: number; c: number; inicial: string } | null = null;
   #cancelando = false;
   readonly #area: HTMLDivElement;
+  readonly #calco: HTMLDivElement;
   #quadro = 0;
   #lc = LARG_CAB_PADRAO;
   #ac = ALT_CAB_PADRAO;
@@ -203,7 +278,7 @@ export class VisualizadorPlanilha {
   readonly #barra: HTMLDivElement;
   #faixa: Faixa | null;
   #arraste: { tipo: "col" | "lin"; indice: number; inicio: number; tamanho: number; antes: FotoVista } | null = null;
-  #graficoSel: Flutuante | null = null;
+  #graficoSel: Objeto | null = null;
   #avaliador: Avaliador | null = null;
   #nomeAberto: string | null = null;
   #dica: HTMLElement | null = null;
@@ -277,6 +352,9 @@ export class VisualizadorPlanilha {
         this.#rolagem.focus({ preventScroll: true });
       }
     });
+    barra.dataset.u2Barra = "";
+    this.#conteudo.enterKeyHint = "done";
+    this.#conteudo.autocapitalize = "off";
     barra.append(this.#endereco, cancelar, confirmar, icone("fx", "Inserir função", v("barraTexto")), this.#conteudo);
 
     const area = document.createElement("div");
@@ -305,14 +383,35 @@ export class VisualizadorPlanilha {
     Object.assign(this.#editor.style, { position: "absolute", display: "none", boxSizing: "border-box", border: `2px solid ${v("selecao")}`, padding: "0 3px", margin: "0", outline: "none", background: v("fundo"), color: v("barraTexto"), zIndex: "5" });
     this.#editor.addEventListener("keydown", (e) => this.#teclarEditor(e));
     this.#editor.addEventListener("blur", () => this.#confirmarEdicao());
+    this.#editor.enterKeyHint = "next";
+    this.#editor.autocapitalize = "off";
+    this.#editor.autocomplete = "off";
+    area.dataset.u2Area = "";
     area.append(this.#canvas, this.#rolagem, this.#editor, this.#anuncio);
 
     this.#barraAbas = document.createElement("div");
     Object.assign(this.#barraAbas.style, { display: opcoes.abas === false ? "none" : "flex", gap: "2px", padding: "0 6px", borderTop: `1px solid ${v("borda")}`, background: v("abasBg"), overflowX: "auto" });
 
     this.#faixa = opcoes.faixa ? this.#criarFaixa() : null;
+    this.#barraAbas.dataset.u2Abas = "";
+    const estilos = document.createElement("style");
+    estilos.textContent = ESTILOS_COMPACTOS;
+    container.append(estilos);
     if (this.#faixa) container.append(this.#faixa.el);
     container.append(barra, area, this.#barraAbas);
+    if (this.#faixa) container.append(this.#faixa.folha);
+    // espaço do teclado virtual: encolhe a grade em vez de deixar o teclado por cima dela
+    this.#calco = document.createElement("div");
+    this.#calco.style.flex = "none";
+    container.append(this.#calco);
+    container.addEventListener("pointerdown", (e) => {
+      const dedo = e.pointerType === "touch";
+      if (dedo === this.#dedo) return;
+      this.#dedo = dedo;
+      if (!dedo) this.#esconderAcoes();
+      this.#medirTela();
+      this.#agendar();
+    }, true);
     if (this.#carregando) container.append(this.#carregando.el);
     this.#rolagem.addEventListener("scroll", () => this.#agendar());
     this.#rolagem.addEventListener("pointerdown", (e) => this.#apertar(e));
@@ -324,20 +423,74 @@ export class VisualizadorPlanilha {
     });
     // deixa o navegador rolar com um dedo, mas a pinça é nossa (zoom da planilha, não da página)
     this.#rolagem.style.touchAction = "pan-x pan-y";
+    this.#rolagem.style.userSelect = "none";
+    this.#rolagem.style.setProperty("-webkit-touch-callout", "none");
+    // o toque já foi tratado: sem o clique de mouse que o navegador inventa depois (ele tiraria o foco do editor)
+    this.#rolagem.addEventListener("touchend", (e) => {
+      if (Date.now() - this.#tocouEm < 50 && e.cancelable) e.preventDefault();
+    }, { passive: false });
     this.#rolagem.addEventListener("pointercancel", (e) => this.#cancelarToque(e));
     // segurando e arrastando para selecionar, o dedo não pode rolar a página
     this.#rolagem.addEventListener("touchmove", (e) => {
-      if (this.#selecionandoPorToque) e.preventDefault();
+      if ((this.#selecionandoPorToque || this.#selecionando || this.#arraste || this.#alca || this.#arrasteGrafico) && e.cancelable) e.preventDefault();
     }, { passive: false });
     this.#rolagem.addEventListener("keydown", (e) => this.#teclar(e));
     this.#rolagem.addEventListener("copy", (e) => this.#aoCopiar(e, false));
     this.#rolagem.addEventListener("cut", (e) => this.#aoCopiar(e, true));
     this.#rolagem.addEventListener("paste", (e) => this.#aoColar(e));
-    this.#rolagem.addEventListener("contextmenu", (e) => this.#menuDeCelula(e));
-    this.#observador = new ResizeObserver(() => this.#agendar());
+    this.#rolagem.addEventListener("contextmenu", (e) => {
+      // segurar o dedo seleciona um intervalo; o menu dele é a barra de ações
+      if (this.#dedo) e.preventDefault();
+      else this.#menuDeCelula(e);
+    });
+    this.#observador = new ResizeObserver(() => {
+      this.#medirTela();
+      const h = this.#rolagem.clientHeight;
+      // a grade encolheu (teclado, painel de comandos): a célula ativa continua à vista
+      if (h < this.#alturaVista && this.#dedo && this.#foco && this.#foco.l < LIM_LINHAS - 1 && this.#foco.c < LIM_COLUNAS - 1) this.#garantirVisivel(this.#foco.l, this.#foco.c);
+      this.#alturaVista = h;
+      this.#agendar();
+    });
     this.#observador.observe(area);
+    this.#observador.observe(container);
+    window.visualViewport?.addEventListener("resize", this.#aoMudarVista);
+    window.visualViewport?.addEventListener("scroll", this.#aoMudarVista);
+    this.#medirTela();
     this.#atualizarFaixa();
     this.#fontesJaPermitidas();
+  }
+
+  /** Está no layout de tela estreita? */
+  get compacto(): boolean {
+    return this.#compacto;
+  }
+
+  /** Acerta o layout ao tamanho do componente e ao teclado virtual. */
+  #medirTela(): void {
+    const raiz = this.#raiz;
+    const dedo = this.#dedo || (typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches);
+    const modo = this.#opcoes.compacto ?? "auto";
+    const compacto = modo === "auto" ? ehCompacto(raiz.clientWidth, raiz.clientHeight, dedo) : modo;
+    if (compacto !== this.#compacto) {
+      this.#compacto = compacto;
+      raiz.toggleAttribute("data-u2-compacto", compacto);
+      this.#faixa?.compactar(compacto);
+      this.#agendar();
+    }
+    const r = raiz.getBoundingClientRect();
+    const alturaPagina = document.documentElement.clientHeight;
+    // só quem encosta na beirada da tela precisa fugir do recorte e da barra do aparelho
+    raiz.toggleAttribute("data-u2-beirada", r.bottom >= alturaPagina - 1);
+    const ativo = document.activeElement;
+    const digitando = !!ativo && raiz.contains(ativo) && /^(INPUT|TEXTAREA)$/.test(ativo.tagName);
+    const vv = window.visualViewport;
+    const coberto = digitando && vv ? Math.min(cobertoPeloTeclado(r.bottom, alturaPagina, vv), Math.max(0, r.height - 120)) : 0;
+    if (coberto !== this.#teclado) {
+      this.#teclado = coberto;
+      raiz.toggleAttribute("data-u2-digitando", coberto > 0);
+      raiz.style.setProperty("--u2-teclado", `${coberto}px`);
+      this.#calco.style.height = `${coberto}px`;
+    }
   }
 
   #criarFaixa(): Faixa {
@@ -410,8 +563,13 @@ export class VisualizadorPlanilha {
 
   #trocarFaixa(sim: boolean): void {
     this.#faixa?.el.remove();
+    this.#faixa?.folha.remove();
     this.#faixa = sim ? this.#criarFaixa() : null;
-    if (this.#faixa) this.#raiz.prepend(this.#faixa.el);
+    if (this.#faixa) {
+      this.#raiz.prepend(this.#faixa.el);
+      this.#calco.before(this.#faixa.folha);
+      this.#faixa.compactar(this.#compacto);
+    }
     this.#atualizarFaixa();
   }
 
@@ -537,6 +695,8 @@ export class VisualizadorPlanilha {
 
   destruir(): void {
     this.#observador.disconnect();
+    window.visualViewport?.removeEventListener("resize", this.#aoMudarVista);
+    window.visualViewport?.removeEventListener("scroll", this.#aoMudarVista);
     cancelAnimationFrame(this.#quadro);
     this.#raiz.replaceChildren();
   }
@@ -561,7 +721,9 @@ export class VisualizadorPlanilha {
         this.#rolagem.focus({ preventScroll: true });
       });
       if (editar) {
-        b.title = "Duplo clique para renomear; botão direito para mais opções";
+        b.title = "Duplo clique para renomear; botão direito (ou segurar o dedo) para mais opções";
+        b.style.setProperty("-webkit-touch-callout", "none");
+        b.style.userSelect = "none";
         b.addEventListener("dblclick", () => void this.renomearAba(i));
         // arrastar a aba para outro lugar da barra
         b.draggable = true;
@@ -583,21 +745,38 @@ export class VisualizadorPlanilha {
           e.preventDefault();
           this.moverAba(Number(m[1]), i);
         });
-        b.addEventListener("contextmenu", (e) => {
-          e.preventDefault();
+        const menu = (x: number, y: number): void => {
           const p = this.#planilha;
           const visiveis = p ? abasVisiveis(p).length : 0;
           const ocultas = p ? p.abas.filter((x) => x.oculta === "hidden") : [];
-          this.#abrirMenu(e.clientX, e.clientY, [
+          this.#abrirMenu(x, y, [
             ["Renomear", () => void this.renomearAba(i)],
             ["Duplicar", () => this.duplicarAba(i)],
             ["Mover para a esquerda", () => this.moverAba(i, i - 1), i > 0],
             ["Mover para a direita", () => this.moverAba(i, i + 1), !!p && i < p.abas.length - 1],
             ["Ocultar", () => this.ocultarAba(i, true), visiveis > 1],
-            [ocultas.length ? `Reexibir… (${ocultas.length})` : "Reexibir…", () => this.#menuReexibir(e.clientX, e.clientY), ocultas.length > 0],
+            [ocultas.length ? `Reexibir… (${ocultas.length})` : "Reexibir…", () => this.#menuReexibir(x, y), ocultas.length > 0],
             ["Excluir", () => this.excluirAba(i), visiveis > 1],
           ]);
+        };
+        b.addEventListener("contextmenu", (e) => {
+          e.preventDefault();
+          if (!this.#dedo) menu(e.clientX, e.clientY);
         });
+        // no toque: segurar abre o menu (o arrastar do navegador atrapalharia rolar as abas)
+        let espera: ReturnType<typeof setTimeout> | undefined;
+        let segurou = false;
+        const soltar = (): void => clearTimeout(espera);
+        b.addEventListener("pointerdown", (e) => {
+          const dedo = e.pointerType === "touch";
+          b.draggable = !dedo;
+          segurou = false;
+          if (dedo) espera = setTimeout(() => { segurou = true; menu(e.clientX, e.clientY); }, 500);
+        });
+        for (const ev of ["pointerup", "pointercancel", "pointerleave"] as const) b.addEventListener(ev, soltar);
+        // o clique que vem ao levantar o dedo trocaria de aba e fecharia o menu
+        // (ou cairia no item do menu que apareceu debaixo do dedo)
+        b.addEventListener("touchend", (e) => { if (segurou && e.cancelable) e.preventDefault(); }, { passive: false });
       }
       this.#barraAbas.append(b);
     });
@@ -623,125 +802,119 @@ export class VisualizadorPlanilha {
     }
   }
 
-  /** Inserir → Tabela dinâmica: escolhe os campos e cria uma aba com o resumo. */
+  /** Inserir → Tabela dinâmica: escolhe os campos e cria uma aba com o resumo. Numa aba que já é dinâmica, edita os campos. */
   async tabelaDinamica(): Promise<void> {
     const p = this.#planilha;
     const aba = this.#aba;
+    if (!p || !aba || !this.#editavel) return;
+    if (aba.dinamica) return this.editarDinamica();
     const r = this.#intervaloUtil();
     const a = this.#sel;
-    if (!p || !aba || !r || !a || !this.#editavel) return;
-    const area = r.l1 === r.l2 && r.c1 === r.c2 ? regiaoAtual(aba, a) : r;
+    if (!r || !a) return;
+    const naTabela = tabelaEm(aba, a.l, a.c);
+    const t = naTabela?.cabecalho ? naTabela : null;
+    const area = t ? { ...t.intervalo, l2: t.intervalo.l2 - (t.totais ? 1 : 0) } : r.l1 === r.l2 && r.c1 === r.c2 ? regiaoAtual(aba, a) : r;
     if (area.l2 <= area.l1) {
       void this.#escolher("Tabela dinâmica", "Selecione os dados com a linha de cabeçalho (ou uma célula dentro deles).", ["OK"]);
       return;
     }
-    const def = await this.#dialogoDinamica(aba, area);
+    const def = await this.#dialogoDinamica(aba, area, null, t?.nome);
     if (!def) return;
-    const res = calcularDinamica(p, def);
-    if (!res) return;
     const nova = abaVazia(nomeLivreComo(p, "Dinâmica"), aba);
-    nova.dinamica = def;
-    preencherAba(nova, res, estiloDerivado(p, 0, { negrito: true, fundo: "#DDEBF7" }), estiloDerivado(p, 0, { negrito: true }), (n) => formatarValor(n, "General", this.#regiao));
-    nova.largurasColunas.set(0, 160);
+    if (!this.#calcularNaAba(nova, def)) return;
     this.#cancelarEdicao();
     this.#executar(comandoNovaAba(p, this.#abaAtual + 1, nova));
     this.#trocarAba(p.abas.indexOf(nova));
   }
 
-  /** Dados → Atualizar: refaz a tabela dinâmica da aba ativa com os dados de agora. */
-  atualizarDinamica(): void {
+  /** Muda os campos, os valores e os filtros da tabela dinâmica da aba ativa. */
+  async editarDinamica(): Promise<void> {
     const p = this.#planilha;
     const aba = this.#aba;
-    if (!p || !aba || !this.#editavel) return;
+    if (!p || !aba?.dinamica || !this.#editavel) return;
+    const o = origemAtual(p, aba.dinamica);
+    if (!o) {
+      void this.#escolher("Tabela dinâmica", `Os dados de origem (aba "${aba.dinamica.origem}") não existem mais.`, ["OK"]);
+      return;
+    }
+    const def = await this.#dialogoDinamica(o.aba, o.area, o.def, aba.dinamica.tabela);
+    if (def) this.#refazerDinamica(aba, def, "Editar tabela dinâmica");
+  }
+
+  /** Dados → Atualizar: refaz a tabela dinâmica da aba ativa com os dados de agora. */
+  atualizarDinamica(): void {
+    const aba = this.#aba;
+    if (!this.#planilha || !aba || !this.#editavel) return;
     if (!aba.dinamica) {
       void this.#escolher("Atualizar", "Esta aba não é uma tabela dinâmica criada no U2.", ["OK"]);
       return;
     }
-    const res = calcularDinamica(p, aba.dinamica);
-    if (!res) {
-      void this.#escolher("Atualizar", `A aba de origem "${aba.dinamica.origem}" não existe mais.`, ["OK"]);
-      return;
-    }
-    const antes = { celulas: aba.celulas, linhas: aba.linhas, colunas: aba.colunas };
-    const molde = { ...aba, celulas: new Map(aba.celulas) };
-    const est = (l: number, c: number): number => aba.celulas.get(chave(l, c))?.estilo ?? 0;
-    preencherAba(molde, res, est(0, 0), est(aba.linhas - 1, 0), (n) => formatarValor(n, "General", this.#regiao));
-    const depois = { celulas: molde.celulas, linhas: molde.linhas, colunas: molde.colunas };
-    const por = (x: typeof antes): void => {
-      aba.celulas = x.celulas;
-      aba.linhas = x.linhas;
-      aba.colunas = x.colunas;
-      this.#montarGeometria(aba);
-    };
-    this.#executar({ rotulo: "Atualizar tabela dinâmica", fazer: () => por(depois), desfazer: () => por(antes) });
+    this.#refazerDinamica(aba, aba.dinamica, "Atualizar tabela dinâmica");
   }
 
-  #dialogoDinamica(aba: Aba, area: Intervalo): Promise<DefinicaoDinamica | null> {
-    return new Promise((responder) => {
-      const fundo = document.createElement("div");
-      Object.assign(fundo.style, { position: "fixed", inset: "0", zIndex: "1000", display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(0,0,0,.35)" });
-      const caixa = document.createElement("form");
-      caixa.setAttribute("role", "dialog");
-      caixa.setAttribute("aria-label", "Tabela dinâmica");
-      Object.assign(caixa.style, { display: "flex", flexDirection: "column", gap: "8px", width: "360px", maxWidth: "92%", padding: "16px", borderRadius: "10px", background: v("faixaBg"), color: v("botaoTexto"), border: `1px solid ${v("borda")}`, font: "13px system-ui, sans-serif" });
-      const campo = { padding: "4px 6px", borderRadius: "6px", border: `1px solid ${v("borda")}`, background: "transparent", color: "inherit", font: "inherit" };
-      const nomes: Array<[string, string]> = [];
-      for (let c = area.c1; c <= area.c2; c++) nomes.push([String(c), aba.celulas.get(chave(area.l1, c))?.texto || `Coluna ${indiceParaColuna(c)}`]);
-      const sel = (rot: string, lista: Array<[string, string]>, valor: string): HTMLSelectElement => {
-        const s = document.createElement("select");
-        s.setAttribute("aria-label", rot);
-        Object.assign(s.style, campo);
-        for (const [val, t] of lista) {
-          const o = new Option(t, val);
-          Object.assign(o.style, { background: v("faixaBg"), color: v("botaoTexto") });
-          s.append(o);
+  /** Calcula e preenche a aba; false (com aviso) se não deu. */
+  #calcularNaAba(aba: Aba, def: DefinicaoDinamica): boolean {
+    const p = this.#planilha!;
+    try {
+      const res = calcularDinamica(p, def, this.#regiao);
+      if (!res) {
+        void this.#escolher("Tabela dinâmica", `Os dados de origem (aba "${def.origem}") ou as colunas dos valores não existem mais.`, ["OK"]);
+        return false;
+      }
+      const estilos = new Map<string, number>();
+      const estilo = (tipo: TipoDeLinha, formato: string): number => {
+        const k = `${tipo}|${formato}`;
+        let e = estilos.get(k);
+        if (e === undefined) {
+          const base = tipo === "cabecalho" ? { negrito: true, fundo: "#DDEBF7" } : tipo === "total" || tipo === "subtotal" ? { negrito: true } : tipo === "nota" ? { italico: true } : {};
+          estilos.set(k, (e = tipo === "dado" && formato === "General" ? 0 : estiloDerivado(p, 0, { ...base, formato })));
         }
-        s.value = valor;
-        return s;
+        return e;
       };
-      // palpite: linhas = 1ª coluna de texto; valores = última coluna com número
-      const numerica = (c: number): boolean => typeof aba.celulas.get(chave(area.l1 + 1, c))?.valor === "number";
-      let cNum = area.c2;
-      while (cNum > area.c1 && !numerica(cNum)) cNum--;
-      const sLin = sel("Linhas", nomes, String(area.c1));
-      const sCol = sel("Colunas", [["", "(nenhum)"], ...nomes], "");
-      const sVal = sel("Valores", nomes, String(cNum));
-      const sRes = sel("Resumir por", Object.entries(NOMES_RESUMO), numerica(cNum) ? "soma" : "contagem");
-      const linha = (rot: string, el: HTMLElement): HTMLLabelElement => {
-        const l = document.createElement("label");
-        Object.assign(l.style, { display: "grid", gridTemplateColumns: "100px 1fr", gap: "8px", alignItems: "center" });
-        l.append(Object.assign(document.createElement("span"), { textContent: rot }), el);
-        return l;
-      };
-      const botoes = document.createElement("div");
-      Object.assign(botoes.style, { display: "flex", justifyContent: "flex-end", gap: "8px" });
-      const botao = (t: string, tipo: "submit" | "button"): HTMLButtonElement => {
-        const b = document.createElement("button");
-        b.type = tipo;
-        b.textContent = t;
-        Object.assign(b.style, campo, { padding: "5px 14px", cursor: "pointer" });
-        return b;
-      };
-      const cancelar = botao("Cancelar", "button");
-      botoes.append(cancelar, botao("OK", "submit"));
-      caixa.append(Object.assign(document.createElement("strong"), { textContent: "Tabela dinâmica" }), linha("Linhas", sLin), linha("Colunas", sCol), linha("Valores", sVal), linha("Resumir por", sRes), botoes);
-      fundo.append(caixa);
-      const fechar = (x: DefinicaoDinamica | null): void => {
-        fundo.remove();
+      preencherAba(aba, res, estilo, (n, f) => formatarValor(n, f, this.#regiao));
+      aba.dinamica = def;
+      // largura pelo conteúdo (só na primeira vez de cada coluna: a que a pessoa ajustou fica)
+      for (let c = 0; c < aba.colunas; c++) {
+        if (aba.largurasColunas.has(c)) continue;
+        let n = 0;
+        res.tipos.forEach((t, l) => {
+          const x = aba.celulas.get(chave(l, c));
+          // o título de cima e as notas podem passar por cima das vizinhas
+          if (x && t !== "nota" && !(l === 0 && res.colunaTotal !== null)) n = Math.max(n, x.texto.length);
+        });
+        aba.largurasColunas.set(c, Math.min(320, Math.max(72, n * 7.5 + 16)));
+      }
+      return true;
+    } catch (e) {
+      if (!(e instanceof DinamicaGrande)) throw e;
+      void this.#escolher("Tabela dinâmica", e.message, ["OK"]);
+      return false;
+    }
+  }
+
+  #refazerDinamica(aba: Aba, def: DefinicaoDinamica, rotulo: string): void {
+    type Foto = Pick<Aba, "celulas" | "linhas" | "colunas" | "largurasColunas" | "dinamica">;
+    const foto = (a: Aba): Foto => ({ celulas: a.celulas, linhas: a.linhas, colunas: a.colunas, largurasColunas: a.largurasColunas, dinamica: a.dinamica });
+    const molde: Aba = { ...aba, largurasColunas: new Map(aba.largurasColunas) };
+    if (!this.#calcularNaAba(molde, def)) return;
+    const antes = foto(aba);
+    const depois = foto(molde);
+    const por = (x: Foto): void => {
+      Object.assign(aba, x);
+      this.#montarGeometria(aba);
+    };
+    this.#executar({ rotulo, fazer: () => por(depois), desfazer: () => por(antes) });
+  }
+
+  #dialogoDinamica(aba: Aba, area: Intervalo, atual: DefinicaoDinamica | null, tabela: string | undefined): Promise<DefinicaoDinamica | null> {
+    return new Promise((responder) => {
+      const el = criarDialogoDinamica(this.#planilha!, aba, area, atual, tabela, this.#regiao, (d) => {
+        el.remove();
         this.#rolagem.focus({ preventScroll: true });
-        responder(x);
-      };
-      caixa.addEventListener("submit", (e) => {
-        e.preventDefault();
-        fechar({ origem: aba.nome, intervalo: { ...area }, linhas: Number(sLin.value), ...(sCol.value ? { colunas: Number(sCol.value) } : {}), valores: Number(sVal.value), resumo: sRes.value as Resumo });
+        responder(d);
       });
-      cancelar.addEventListener("click", () => fechar(null));
-      fundo.addEventListener("keydown", (e) => {
-        e.stopPropagation();
-        if (e.key === "Escape") fechar(null);
-      });
-      this.#raiz.append(fundo);
-      sLin.focus();
+      this.#raiz.append(el);
+      el.querySelector("select")?.focus();
     });
   }
 
@@ -1125,7 +1298,8 @@ export class VisualizadorPlanilha {
 
   #botaoSob(e: MouseEvent, aba: Aba): number | null {
     const { px, py } = this.#pontoDe(e);
-    const b = this.#botoesDoFiltro(aba).find((x) => px >= x.x && px <= x.x + x.lado && py >= x.y && py <= x.y + x.lado);
+    const f = this.#dedo ? 10 : 0;
+    const b = this.#botoesDoFiltro(aba).find((x) => px >= x.x - f && px <= x.x + x.lado + f && py >= x.y - f && py <= x.y + x.lado + f);
     return b ? b.c : null;
   }
 
@@ -1614,7 +1788,8 @@ export class VisualizadorPlanilha {
     const b = this.#setaLista();
     if (!b) return false;
     const { px, py } = this.#pontoDe(e);
-    return px >= b.x && px <= b.x + b.lado && py >= b.y && py <= b.y + b.lado;
+    const f = this.#dedo ? 10 : 0;
+    return px >= b.x - f && px <= b.x + b.lado + f && py >= b.y - f && py <= b.y + b.lado + f;
   }
 
   /** Abre a lista suspensa da célula ativa (clique na ▼ ou Alt+↓). */
@@ -1981,13 +2156,50 @@ export class VisualizadorPlanilha {
   #sobAlca(e: MouseEvent): boolean {
     const a = this.#posicaoDaAlca();
     if (!a) return false;
+    if (this.#dedo && !this.#modoPreencher) return false;
     const { px, py } = this.#pontoDe(e);
-    return Math.abs(px - a.x) <= 5 && Math.abs(py - a.y) <= 5;
+    const f = this.#dedo ? 20 : 5;
+    return Math.abs(px - a.x) <= f && Math.abs(py - a.y) <= f;
+  }
+
+  /** Alças redondas dos dois cantos da seleção, no toque: [canto, x, y]. */
+  #alcasDaSelecao(): Array<["ini" | "fim", number, number]> {
+    const aba = this.#aba;
+    const r = this.#intervalo;
+    if (!this.#dedo || !aba || !r || this.#modoPreencher || this.#editando || this.#graficoSel) return [];
+    const { x, y } = this.#geo;
+    if (r.c2 >= x.length - 1 || r.l2 >= y.length - 1) return []; // coluna ou linha inteira
+    const fc = Math.min(aba.congelarColunas, x.length - 1);
+    const fr = Math.min(aba.congelarLinhas, y.length - 1);
+    const px = (c: number, borda: number): number => this.#lc + x[borda]! - (c < fc ? 0 : this.#rolagem.scrollLeft / this.#zoom);
+    const py = (l: number, borda: number): number => this.#ac + y[borda]! - (l < fr ? 0 : this.#rolagem.scrollTop / this.#zoom);
+    // rolada para trás dos painéis congelados (ou dos cabeçalhos), a alça some
+    const visivel = (l: number, c: number, ax: number, ay: number): boolean => ax >= (c < fc ? this.#lc : this.#lc + x[fc]!) - 1 && ay >= (l < fr ? this.#ac : this.#ac + y[fr]!) - 1;
+    const saida: Array<["ini" | "fim", number, number]> = [["ini", px(r.c1, r.c1), py(r.l1, r.l1)], ["fim", px(r.c2, r.c2 + 1), py(r.l2, r.l2 + 1)]];
+    return saida.filter(([q, ax, ay]) => (q === "ini" ? visivel(r.l1, r.c1, ax, ay) : visivel(r.l2, r.c2, ax, ay)));
+  }
+
+  /** Dedo numa alça da seleção: o canto oposto fica parado e este acompanha o dedo. */
+  #apertarAlcaDaSelecao(e: PointerEvent): boolean {
+    const r = this.#intervalo;
+    if (!r) return false;
+    const { px, py } = this.#pontoDe(e);
+    const perto = this.#alcasDaSelecao().map(([q, x, y]) => ({ q, x, y, d: Math.hypot(px - x, py - y) })).sort((a, b) => a.d - b.d)[0];
+    if (!perto || perto.d > 18) return false;
+    this.#esconderAcoes();
+    this.#sel = perto.q === "ini" ? { l: r.l2, c: r.c2 } : { l: r.l1, c: r.c1 };
+    this.#foco = perto.q === "ini" ? { l: r.l1, c: r.c1 } : { l: r.l2, c: r.c2 };
+    const dentro = perto.q === "ini" ? 3 : -3;
+    this.#desvio = { x: (perto.x + dentro - px) * this.#zoom, y: (perto.y + dentro - py) * this.#zoom };
+    this.#selecionando = true;
+    this.#rolagem.setPointerCapture(e.pointerId);
+    return true;
   }
 
   #soltarAlca(): void {
     const a = this.#alca;
     this.#alca = null;
+    this.#modoPreencher = false;
     if (a?.destino) this.#preencherAte(a.origem, a.destino);
     else this.#agendar();
   }
@@ -2047,7 +2259,7 @@ export class VisualizadorPlanilha {
   #montarGeometria(aba: Aba): void {
     let nl = Math.min(LIM_LINHAS, Math.max(aba.linhas + 20, 60, (this.#foco?.l ?? 0) + 20, (this.#sel?.l ?? 0) + 20));
     let nc = Math.min(LIM_COLUNAS, Math.max(aba.colunas + 5, 26, (this.#foco?.c ?? 0) + 5, (this.#sel?.c ?? 0) + 5));
-    for (const g of objetosDe(aba)) {
+    for (const g of this.#objetosDe(aba)) {
       // a área rolável tem que alcançar o fim de cada gráfico
       const p = posicaoAbsoluta(aba, g);
       const fim = ancoraDePosicao(aba, p.x + g.largura, p.y + g.altura);
@@ -2083,7 +2295,7 @@ export class VisualizadorPlanilha {
         if (pos > px + 20) break;
         bordas.push({ indice: c, pos, tamanho: x[c + 1]! - x[c]! });
       }
-      const d = divisaProxima(bordas, px);
+      const d = divisaProxima(bordas, px, this.#dedo ? 12 : 4);
       return d ? { tipo: "col", indice: d.indice } : null;
     }
     if (px < this.#lc && py >= this.#ac) {
@@ -2094,7 +2306,7 @@ export class VisualizadorPlanilha {
         if (pos > py + 20) break;
         bordas.push({ indice: l, pos, tamanho: y[l + 1]! - y[l]! });
       }
-      const d = divisaProxima(bordas, py);
+      const d = divisaProxima(bordas, py, this.#dedo ? 7 : 4);
       return d ? { tipo: "lin", indice: d.indice } : null;
     }
     return null;
@@ -2130,9 +2342,9 @@ export class VisualizadorPlanilha {
       return;
     }
     if (this.#selecionando) {
-      const alvo = this.#alvo(e, true);
-      if (alvo && this.#sel) {
-        const nf = alvo.zona === "coluna" ? { l: LIM_LINHAS - 1, c: alvo.c } : alvo.zona === "linha" ? { l: alvo.l, c: LIM_COLUNAS - 1 } : { l: alvo.l, c: alvo.c };
+      const alvo = this.#alvo({ clientX: e.clientX + this.#desvio.x, clientY: e.clientY + this.#desvio.y } as PointerEvent, true);
+      if (alvo && this.#sel && this.#zonaInicial !== "canto") {
+        const nf = this.#zonaInicial === "coluna" ? { l: LIM_LINHAS - 1, c: alvo.c } : this.#zonaInicial === "linha" ? { l: alvo.l, c: LIM_COLUNAS - 1 } : { l: alvo.l, c: alvo.c };
         if (!this.#foco || nf.l !== this.#foco.l || nf.c !== this.#foco.c) {
           this.#foco = nf;
           this.#aoMudarSelecao();
@@ -2166,12 +2378,33 @@ export class VisualizadorPlanilha {
         this.#pincel = null;
         this.#formatar({ ...estilo });
       }
+      this.#desvio = { x: 0, y: 0 };
+      if (e.pointerType === "touch") {
+        const zona = this.#alvo(e)?.zona;
+        const r = this.#intervalo;
+        this.#tocouEm = Date.now();
+        // segurar um cabeçalho sem arrastar abre logo o menu (inserir, excluir…), como nas abas
+        if (e.type === "pointerup" && this.#editavel && r && ((zona === "coluna" && r.c1 === r.c2) || (zona === "linha" && r.l1 === r.l2))) this.#abrirMenu(e.clientX, e.clientY, this.#itensDaCelula());
+        else this.#mostrarAcoes();
+      }
       return;
     }
     if (!this.#arraste) return;
-    const { tipo, antes } = this.#arraste;
+    const { tipo, antes, inicio, indice } = this.#arraste;
     this.#arraste = null;
     if (this.#rolagem.hasPointerCapture(e.pointerId)) this.#rolagem.releasePointerCapture(e.pointerId);
+    if (e.pointerType === "touch" && e.type === "pointerup" && Math.abs((tipo === "col" ? e.clientX : e.clientY) - inicio) < 4) {
+      // a área da divisa é larga no toque: sem arrastar, era um toque no cabeçalho
+      if (aba) {
+        repor(tipo === "col" ? aba.largurasColunas : aba.alturasLinhas, indice, (tipo === "col" ? antes.larguras : antes.alturas).get(indice));
+        if (tipo === "col" && !antes.recolhidas.has(indice)) this.#colunasRecolhidas.get(aba)?.delete(indice);
+        this.#montarGeometria(aba);
+      }
+      this.#clicar(e);
+      this.#selecionando = false;
+      this.#mostrarAcoes();
+      return;
+    }
     if (aba) this.#registrarVista(tipo === "col" ? "Largura da coluna" : "Altura da linha", aba, antes);
   }
 
@@ -2218,6 +2451,16 @@ export class VisualizadorPlanilha {
       this.#rolagem.setPointerCapture(e.pointerId);
       return;
     }
+    if (aba && e.button === 2 && !d && this.#editavel) {
+      // botão direito num objeto: seleciona e deixa o menu dele abrir
+      const sob = this.#sobGrafico(e, aba);
+      if (sob) {
+        this.#confirmarEdicao();
+        this.#graficoSel = sob.g;
+        this.#agendar();
+        return;
+      }
+    }
     if (this.#graficoSel) {
       this.#graficoSel = null;
       this.#agendar();
@@ -2238,8 +2481,35 @@ export class VisualizadorPlanilha {
       return true;
     }
     if (this.#toques.size > 2) return true;
-    if (!aba || this.#divisaSob(e) || this.#sobSetaLista(e) || this.#botaoSob(e, aba) !== null || this.#sobAlca(e) || this.#sobGrafico(e, aba) || this.#graficoSel) return false;
-    const toque = { id: e.pointerId, x: e.clientX, y: e.clientY, rolou: false, evento: e, timer: null as ReturnType<typeof setTimeout> | null };
+    if (!aba || this.#sobAlca(e)) return false;
+    // a alça da seleção vem antes das divisas: a da primeira linha encosta no cabeçalho
+    if (this.#apertarAlcaDaSelecao(e)) return true;
+    if (this.#divisaSob(e)) return false;
+    const objeto = this.#editavel ? this.#sobGrafico(e, aba)?.g : undefined;
+    // objeto já selecionado: arrastar move ou redimensiona. Os outros só depois de um toque, para dar para rolar por cima deles
+    if (objeto && objeto === this.#graficoSel) {
+      this.#esconderAcoes();
+      return false;
+    }
+    const toque: ToqueAtivo = { id: e.pointerId, x: e.clientX, y: e.clientY, rolou: false, evento: e, timer: null };
+    this.#toque = toque;
+    const coluna = this.#botaoSob(e, aba);
+    if (objeto) toque.aoTocar = () => this.#tocarObjeto(objeto);
+    else if (this.#sobSetaLista(e)) toque.aoTocar = () => { this.#confirmarEdicao(); this.abrirLista(); };
+    else if (coluna !== null) toque.aoTocar = () => { this.#confirmarEdicao(); this.#abrirFiltro(coluna, e.clientX, e.clientY + 8); };
+    if (objeto) {
+      // segurar o objeto abre o menu dele, como nas abas; ao soltar não há mais nada a fazer
+      toque.timer = setTimeout(() => {
+        toque.timer = null;
+        if (this.#toque !== toque || toque.rolou) return;
+        this.#tocarObjeto(objeto);
+        this.#esconderAcoes();
+        toque.aoTocar = () => {};
+        this.#abrirMenu(e.clientX, e.clientY, this.#itensDoObjeto(objeto));
+        if (typeof navigator.vibrate === "function") navigator.vibrate(15);
+      }, 450);
+    }
+    if (toque.aoTocar) return true;
     // segurar sem mexer: a partir daqui arrastar seleciona um intervalo, em vez de rolar
     toque.timer = setTimeout(() => {
       toque.timer = null;
@@ -2254,7 +2524,6 @@ export class VisualizadorPlanilha {
       }
       if (typeof navigator.vibrate === "function") navigator.vibrate(15);
     }, 450);
-    this.#toque = toque;
     return true;
   }
 
@@ -2291,17 +2560,134 @@ export class VisualizadorPlanilha {
       return false; // o fim da seleção é o mesmo do mouse
     }
     if (t.rolou) return true;
-    // toque simples: seleciona; o segundo toque na mesma célula edita
-    this.#clicar(t.evento);
-    this.#selecionando = false;
-    const a = this.#sel;
+    this.#tocouEm = Date.now();
+    if (t.aoTocar) {
+      t.aoTocar();
+      return true;
+    }
+    if (this.#editavel && this.#aba && this.#apertarSinalDeGrupo(t.evento, this.#aba)) return true;
+    // toque simples: seleciona; o segundo toque logo em seguida na mesma célula edita; mais tarde, abre a barra de ações
+    const alvo = this.#alvo(t.evento);
+    const r = this.#intervalo;
+    const dentro = !!r && !this.#graficoSel && !this.#editando && alvo?.zona === "celula" && alvo.l >= r.l1 && alvo.l <= r.l2 && alvo.c >= r.c1 && alvo.c <= r.c2;
     const agora = Date.now();
-    if (a && this.#ultimoToque && agora - this.#ultimoToque.t < 350 && this.#ultimoToque.l === a.l && this.#ultimoToque.c === a.c) {
+    const u = this.#ultimoToque;
+    if (dentro && u && !u.objeto && agora - u.t < 350 && u.l === alvo.l && u.c === alvo.c) {
       this.#ultimoToque = null;
       this.#duploToqueEm = agora;
-      if (this.#editavel && this.#alvo(t.evento)?.zona === "celula") this.#iniciarEdicao();
-    } else this.#ultimoToque = a ? { t: agora, l: a.l, c: a.c } : null;
+      this.#clicar(t.evento);
+      this.#selecionando = false;
+      if (this.#editavel) this.#iniciarEdicao();
+      return true;
+    }
+    this.#ultimoToque = alvo ? { t: agora, l: alvo.l, c: alvo.c } : null;
+    const abrir = (dentro && !this.#acoes) || (alvo !== null && alvo.zona !== "celula");
+    // tocar dentro de um intervalo mostra as ações dele, sem desmanchar a seleção
+    if (!dentro || !abrir || !this.#editavel) {
+      this.#graficoSel = null;
+      this.#clicar(t.evento);
+      this.#selecionando = false;
+    }
+    if (abrir) this.#mostrarAcoes();
     return true;
+  }
+
+  /** Toque num gráfico, imagem ou forma: seleciona e mostra as ações; dois toques editam. */
+  #tocarObjeto(o: Objeto): void {
+    this.#confirmarEdicao();
+    this.#rolagem.focus({ preventScroll: true });
+    this.#graficoSel = o;
+    this.#ultimoToque = { t: Date.now(), l: -1, c: -1, objeto: o };
+    this.#mostrarAcoes();
+    this.#agendar();
+  }
+
+  #editarObjeto(o: Objeto): void {
+    if (o.tipo === "forma") {
+      if (ehLinha(o.forma)) void this.formatarForma();
+      else this.#escreverNaForma(o);
+    } else if (o.tipo !== "imagem") void this.editarGrafico();
+  }
+
+  // ---- barra de ações do toque (o que no computador fica no botão direito)
+
+  #mostrarAcoes(): void {
+    this.#esconderAcoes();
+    const aba = this.#aba;
+    const o = this.#graficoSel;
+    if (!aba || this.#editando || (!o && !this.#sel)) return;
+    const itens: Array<[string, (b: HTMLElement) => void]> = [];
+    const onde = (b: HTMLElement): { x: number; y: number } => ((r) => ({ x: r.left, y: r.bottom + 4 }))(b.getBoundingClientRect());
+    if (o) {
+      if (o.tipo !== "imagem") itens.push(["Editar", () => this.#editarObjeto(o)]);
+      itens.push(["Excluir", () => this.#apagarGrafico()], ["Mais", (b) => this.#abrirMenu(onde(b).x, onde(b).y, this.#itensDoObjeto(o))]);
+    } else {
+      const r = this.#intervalo;
+      const uma = r && r.l1 === r.l2 && r.c1 === r.c2;
+      if (this.#editavel && uma) itens.push(["Editar", () => this.#iniciarEdicao()]);
+      itens.push(["Copiar", () => void this.copiarSelecao()]);
+      if (this.#editavel) {
+        itens.push(["Colar", () => void this.#colarDaAreaDeTransferencia()], ["Limpar", () => this.#limpar("conteudo")]);
+        const preencher: Array<[string, () => void]> = this.#posicaoDaAlca() ? [["Preencher arrastando", () => { this.#modoPreencher = true; this.#agendar(); }]] : [];
+        itens.push(["Mais", (b) => this.#abrirMenu(onde(b).x, onde(b).y, [...preencher, ...this.#itensDaCelula()])]);
+      }
+    }
+    const barra = document.createElement("div");
+    barra.setAttribute("role", "toolbar");
+    barra.setAttribute("aria-label", "Ações da seleção");
+    Object.assign(barra.style, { position: "absolute", zIndex: "4", display: "flex", maxWidth: "calc(100% - 8px)", overflowX: "auto", scrollbarWidth: "none", borderRadius: "10px", background: v("faixaBg"), color: v("botaoTexto"), border: `1px solid ${v("borda")}`, boxShadow: "0 4px 16px rgba(0,0,0,.28)" });
+    for (const [texto, acao] of itens) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = texto;
+      Object.assign(b.style, { border: "none", background: "transparent", color: "inherit", font: "14px system-ui, sans-serif", minHeight: "44px", padding: "0 11px", flex: "none", cursor: "pointer" });
+      b.addEventListener("click", () => {
+        const alvo = { getBoundingClientRect: ((q) => () => q)(b.getBoundingClientRect()) } as HTMLElement;
+        this.#esconderAcoes();
+        this.#rolagem.focus({ preventScroll: true });
+        acao(alvo);
+      });
+      barra.append(b);
+    }
+    this.#acoes = barra;
+    this.#area.append(barra);
+    this.#posicionarAcoes();
+  }
+
+  #esconderAcoes(): void {
+    this.#acoes?.remove();
+    this.#acoes = null;
+  }
+
+  /** Acima da seleção; sem espaço, abaixo; com a seleção maior que a tela, no pé da grade. */
+  #posicionarAcoes(): void {
+    const barra = this.#acoes;
+    if (!barra) return;
+    const aba = this.#aba;
+    const o = this.#graficoSel;
+    const s = this.#intervalo;
+    if (!aba || this.#editando || (!o && !s)) return this.#esconderAcoes();
+    const z = this.#zoom;
+    let q: Ret;
+    if (o) q = this.#retGrafico(aba, o);
+    else {
+      const { x, y } = this.#geo;
+      const n = { l2: Math.min(s!.l2, y.length - 2), c2: Math.min(s!.c2, x.length - 2) };
+      const px = (c: number, b: number): number => this.#lc + x[b]! - (c < aba.congelarColunas ? 0 : this.#rolagem.scrollLeft / z);
+      const py = (l: number, b: number): number => this.#ac + y[b]! - (l < aba.congelarLinhas ? 0 : this.#rolagem.scrollTop / z);
+      const [x1, y1] = [px(s!.c1, s!.c1), py(s!.l1, s!.l1)];
+      q = { x: x1, y: y1, w: px(n.c2, n.c2 + 1) - x1, h: py(n.l2, n.l2 + 1) - y1 };
+    }
+    const [w, h] = [barra.offsetWidth, barra.offsetHeight];
+    const [larg, alt] = [this.#rolagem.clientWidth, this.#rolagem.clientHeight];
+    const topo = q.y * z;
+    const base = (q.y + q.h) * z;
+    const fora = base < this.#ac * z || topo > alt || (q.x + q.w) * z < this.#lc * z || q.x * z > larg;
+    barra.style.visibility = fora ? "hidden" : "";
+    const acima = topo - h - 14;
+    const y = acima >= this.#ac * z ? acima : base + 14 + h <= alt ? base + 14 : alt - h - 6;
+    barra.style.top = `${y}px`;
+    barra.style.left = `${Math.max(4, Math.min((q.x + q.w / 2) * z - w / 2, larg - w - 4))}px`;
   }
 
   #cancelarToque(e: PointerEvent): void {
@@ -2316,6 +2702,10 @@ export class VisualizadorPlanilha {
       this.#selecionandoPorToque = false;
       this.#selecionando = false;
     }
+    // o sistema interrompeu um arrasto (ligação, gesto da borda): vale até onde foi
+    this.#desvio = { x: 0, y: 0 };
+    this.#selecionando = false;
+    if (this.#arraste || this.#alca || this.#arrasteGrafico) this.#soltar(e);
   }
 
   #ajustarColuna(aba: Aba, planilha: Planilha, ctx: CanvasRenderingContext2D, coluna: number): void {
@@ -2577,6 +2967,12 @@ export class VisualizadorPlanilha {
     this.#avaliador = null;
     if (this.#planilha) recalcular(this.#planilha, { regiao: this.#regiao, ...(mudadas ? { mudadas } : {}) });
     const aba = this.#aba;
+    const sel = this.#graficoSel;
+    if (aba && sel?.tipo === "forma") {
+      // o XML das formas é outro: a seleção passa para a leitura nova, se for a mesma forma
+      const lista = this.#formasDa(aba);
+      if (lista !== sel.irmas) this.#graficoSel = lista.length === sel.irmas.length ? (lista[sel.irmas.indexOf(sel)] ?? null) : null;
+    }
     if (aba) this.#montarGeometria(aba);
     this.#atualizarBarra();
     this.#agendar();
@@ -2588,13 +2984,14 @@ export class VisualizadorPlanilha {
   /** Comandos que não mexem no conteúdo da aba: valem mesmo com ela protegida. */
   static readonly #LIVRES = new Set(["Renomear aba", "Nova aba", "Mover aba", "Excluir aba", "Duplicar aba", "Congelar painéis", "Linhas de grade", "Cabeçalhos", "Barra de fórmulas", "Tema escuro", "Imprimir", "Configurar página", "Cabeçalho e rodapé", "Definir nome", "Renomear nome", "Excluir nome", "Proteger planilha", "Desproteger planilha", "Nível", "Quebra de página", "Ocultar aba", "Reexibir aba"]);
   /** Comandos que chegam depois de a mudança já estar na tela (arrastar). */
-  static readonly #AO_VIVO = new Set(["Largura da coluna", "Altura da linha", "Mover gráfico", "Redimensionar gráfico"]);
+  static readonly #AO_VIVO = new Set(["Largura da coluna", "Altura da linha", "Mover gráfico", "Redimensionar gráfico", "Mover forma", "Redimensionar forma"]);
   static readonly #PRECISA: Record<string, Permissao> = {
     "Inserir linhas": "insertRows", "Excluir linhas": "deleteRows", "Inserir colunas": "insertColumns", "Excluir colunas": "deleteColumns",
     "Largura da coluna": "formatColumns", "Ajustar colunas": "formatColumns", "Ajustar coluna": "formatColumns",
     "Altura da linha": "formatRows", "Ajustar linhas": "formatRows", "Ajustar linha": "formatRows",
     Ocultar: "formatRows", Reexibir: "formatRows", Filtrar: "autoFilter", Filtro: "autoFilter", Classificar: "sort",
     "Mover gráfico": "objects", "Redimensionar gráfico": "objects", "Editar gráfico": "objects", "Excluir gráfico": "objects", "Excluir imagem": "objects", "Inserir imagem": "objects", "Inserir gráfico": "objects",
+    "Inserir forma": "objects", "Mover forma": "objects", "Redimensionar forma": "objects", "Editar forma": "objects", "Excluir forma": "objects", "Ordem da forma": "objects",
   };
 
   /** Barra o comando se a aba está protegida e ele mexe no que a proteção trava. Avisa como o Excel. */
@@ -3086,7 +3483,8 @@ export class VisualizadorPlanilha {
       const t = await navigator.clipboard.readText();
       if (t) this.#colarCom(t, "tudo");
     } catch {
-      /* o navegador não deixou ler a área de transferência: use Ctrl+V */
+      // o navegador não deixou ler a área de transferência: no computador resta o Ctrl+V; no toque, o que foi copiado aqui dentro
+      if (this.#dedo && this.#copia) this.#colarCom(this.#copia.texto, "tudo");
     }
   }
 
@@ -3276,6 +3674,13 @@ export class VisualizadorPlanilha {
       limparValidacao: () => this.limparValidacao(),
       localizar: (substituir) => this.abrirLocalizar(substituir),
       imagem: () => this.#escolherImagem(),
+      forma: (tipo) => void this.inserirForma(tipo),
+      formatarForma: () => void this.formatarForma(),
+      minigrafico: (acao) => {
+        if (acao === "editar") void this.editarMinigrafico();
+        else if (acao === "limpar") this.limparMinigraficos();
+        else void this.inserirMinigrafico(acao);
+      },
       condicional: (tipo) => void this.formatarCondicional(tipo),
       limparCondicional: (escopo) => this.limparCondicionais(escopo),
       preencher: (sentido) => this.#preencher(sentido),
@@ -3285,7 +3690,12 @@ export class VisualizadorPlanilha {
         if (!aba || !r) return;
         this.#executar(ocultarReexibir(aba, eixo, eixo === "linhas" ? r.l1 : r.c1, eixo === "linhas" ? Math.min(r.l2, aba.linhas + 100) : Math.min(r.c2, aba.colunas + 100), ocultar));
       },
-      devolverFoco: () => this.#rolagem.focus({ preventScroll: true }),
+      devolverFoco: () => {
+        // a ação abriu uma caixa ou o texto de uma forma: o teclado é dela
+        const ativo = document.activeElement;
+        if (ativo && this.#raiz.contains(ativo) && ativo.closest("[role=dialog], [role=alertdialog], textarea")) return;
+        this.#rolagem.focus({ preventScroll: true });
+      },
     };
   }
 
@@ -3362,6 +3772,7 @@ export class VisualizadorPlanilha {
       e.preventDefault();
       return;
     }
+    if (ed && this.#graficoSel?.tipo === "forma" && this.#teclarForma(e, this.#graficoSel)) return;
     if (ctrl && !e.altKey) {
       const t = k.toLowerCase();
       if (t === "p" && !e.shiftKey) {
@@ -3498,6 +3909,7 @@ export class VisualizadorPlanilha {
   }
 
   #iniciarEdicao(inicial?: string): void {
+    this.#esconderAcoes();
     const aba = this.#aba;
     if (!this.#editavel || !aba || !this.#sel) return;
     const { l, c } = this.#sel;
@@ -3534,10 +3946,14 @@ export class VisualizadorPlanilha {
     const est = this.#estiloAtivo();
     const st = this.#editor.style;
     st.left = `${esq * z}px`;
-    st.top = `${topo * z}px`;
     st.width = `${Math.max(x[c2 + 1]! - x[e.c]!, 80) * z}px`;
-    st.height = `${(y[l2 + 1]! - y[e.l]!) * z}px`;
-    st.font = `${(est?.tamanho ?? 11) * PX * z}px ${pilhaDeFonte(est?.fonte ?? "Calibri")}`;
+    // no toque, letra de 16 px ou mais: abaixo disso o iPhone amplia a página ao focar
+    const minimo = this.#dedo || this.#compacto ? 16 : 0;
+    const altura = Math.max((y[l2 + 1]! - y[e.l]!) * z, minimo && 30);
+    // o campo pode ser mais alto que a linha: na última à vista, sobe em vez de passar para baixo do teclado
+    st.top = `${minimo && topo * z < this.#rolagem.clientHeight ? Math.min(topo * z, this.#rolagem.clientHeight - altura) : topo * z}px`;
+    st.height = `${altura}px`;
+    st.font = `${Math.max((est?.tamanho ?? 11) * PX * z, minimo)}px ${pilhaDeFonte(est?.fonte ?? "Calibri")}`;
   }
 
   #teclarEditor(e: KeyboardEvent): void {
@@ -3586,6 +4002,7 @@ export class VisualizadorPlanilha {
   }
 
   #confirmarEdicao(depois?: Tecla): void {
+    this.#fecharTextoDaForma();
     const ed = this.#editando;
     const aba = this.#aba;
     const p = this.#planilha;
@@ -3615,6 +4032,7 @@ export class VisualizadorPlanilha {
   }
 
   #cancelarEdicao(): void {
+    this.#fecharTextoDaForma();
     if (!this.#editando) return;
     this.#cancelando = true;
     this.#editando = null;
@@ -3650,6 +4068,13 @@ export class VisualizadorPlanilha {
   /** Botão direito numa célula (ao editar): copiar, colar, colar especial, estrutura, limpar, nota e link. */
   #menuDeCelula(e: MouseEvent): void {
     if (!this.#editavel || !this.#aba) return;
+    const objeto = this.#sobGrafico(e as PointerEvent, this.#aba)?.g;
+    if (objeto) {
+      e.preventDefault();
+      this.#graficoSel = objeto;
+      this.#menuDeObjeto(e, objeto);
+      return;
+    }
     const alvo = this.#alvo(e as PointerEvent);
     if (!alvo || alvo.zona !== "celula") return;
     e.preventDefault();
@@ -3661,6 +4086,10 @@ export class VisualizadorPlanilha {
       this.#aoMudarSelecao();
     }
     this.#rolagem.focus({ preventScroll: true });
+    this.#abrirMenu(e.clientX, e.clientY, this.#itensDaCelula());
+  }
+
+  #itensDaCelula(): Array<[string, () => void]> {
     const itens: Array<[string, () => void]> = [
       ["Recortar", () => void this.copiarSelecao().then(() => this.#limparSelecao())],
       ["Copiar", () => void this.copiarSelecao()],
@@ -3676,8 +4105,10 @@ export class VisualizadorPlanilha {
       ["Nota…", () => void this.editarComentario()],
       ["Link…", () => void this.editarLink()],
     ];
+    if (this.#aba?.dinamica && this.#editavel) itens.unshift(["Editar tabela dinâmica…", () => void this.editarDinamica()], ["Atualizar tabela dinâmica", () => this.atualizarDinamica()]);
+    if (this.#sel && this.#aba && this.#sparklinesDa(this.#aba)?.has(chave(this.#sel.l, this.#sel.c))) itens.push(["Editar minigráfico…", () => void this.editarMinigrafico()], ["Limpar minigráficos", () => this.limparMinigraficos()]);
     // depois da ação o foco volta para a grade (Ctrl+Z, setas etc. continuam valendo)
-    this.#abrirMenu(e.clientX, e.clientY, itens.map(([t, f]) => [t, () => { f(); this.#rolagem.focus({ preventScroll: true }); }] as [string, () => void]));
+    return itens.map(([t, f]) => [t, () => { f(); if (!this.#raiz.querySelector("[role=dialog]")) this.#rolagem.focus({ preventScroll: true }); }]);
   }
 
   /** Guarda as células copiadas (com fórmulas e formatos) para colar dentro da própria planilha. */
@@ -3801,6 +4232,12 @@ export class VisualizadorPlanilha {
     const planilha = this.#planilha;
     const ctx = this.#canvas.getContext("2d");
     const d = this.#divisaSob(e as PointerEvent);
+    const objeto = !d && this.#editavel && aba ? this.#sobGrafico(e as PointerEvent, aba)?.g : undefined;
+    if (objeto?.tipo === "forma") {
+      if (ehLinha(objeto.forma)) void this.formatarForma();
+      else this.#escreverNaForma(objeto);
+      return;
+    }
     // dois cliques num gráfico: editar gráfico
     if (!d && this.#editavel && aba && this.graficoSelecionado && this.#sobGrafico(e as PointerEvent, aba)?.g === this.graficoSelecionado) {
       void this.editarGrafico();
@@ -3847,9 +4284,12 @@ export class VisualizadorPlanilha {
   }
 
   #clicar(e: PointerEvent): void {
+    this.#esconderAcoes();
+    this.#modoPreencher = false;
     const aba = this.#aba;
     const alvo = this.#alvo(e);
     if (!aba || !alvo) return;
+    this.#zonaInicial = alvo.zona;
     this.#confirmarEdicao();
     this.#rolagem.focus({ preventScroll: true });
     if (alvo.zona === "celula" && e.button === 0 && (!this.#editavel || e.ctrlKey || e.metaKey)) {
@@ -3902,7 +4342,10 @@ export class VisualizadorPlanilha {
   get #intervalo(): Intervalo | null {
     const aba = this.#aba;
     if (!aba || !this.#sel) return null;
-    return expandirMesclagens(aba, intervaloEntre(this.#sel, this.#foco ?? this.#sel));
+    const r = intervaloEntre(this.#sel, this.#foco ?? this.#sel);
+    // coluna ou linha inteira não cresce por causa de um título mesclado (como no Excel): "Excluir coluna" apagaria as vizinhas
+    if ((r.l1 === 0 && r.l2 >= LIM_LINHAS - 1) || (r.c1 === 0 && r.c2 >= LIM_COLUNAS - 1)) return r;
+    return expandirMesclagens(aba, r);
   }
 
   #aoMudarSelecao(): void {
@@ -3911,14 +4354,16 @@ export class VisualizadorPlanilha {
       const { x, y } = this.#geo;
       const f = this.#foco ?? this.#sel;
       if (f && (f.l + 5 >= y.length - 1 || f.c + 3 >= x.length - 1)) this.#montarGeometria(aba);
-      if (f) this.#garantirVisivel(f.l, f.c);
+      // coluna, linha ou planilha inteira: a tela não vai atrás do fim da seleção (-1 = não rolar nesse sentido)
+      const tudo = this.#selecionando && this.#zonaInicial === "canto";
+      if (f) this.#garantirVisivel(tudo || f.l >= LIM_LINHAS - 1 ? -1 : f.l, tudo || f.c >= LIM_COLUNAS - 1 ? -1 : f.c);
     }
     this.#atualizarBarra();
     this.#mostrarMensagemDeEntrada();
     this.#agendar();
   }
 
-  /** Rola a tela para a célula aparecer (respeitando os painéis congelados). */
+  /** Rola a tela para a célula aparecer (respeitando os painéis congelados); -1 não rola naquele sentido. */
   #garantirVisivel(l: number, c: number): void {
     const aba = this.#aba;
     if (!aba) return;
@@ -3991,7 +4436,7 @@ export class VisualizadorPlanilha {
     const texto = this.#conteudo.value;
     this.#barraMexida = false;
     const mz = matrizDaCelula(aba, a.l, a.c);
-    if (mz) {
+    if (mz && (mz.filas * mz.cols > 1 || texto.trim().startsWith("{="))) {
       // a barra mostra {=...}: sem as chaves, mexer na matriz é mexer nela inteira
       const sem = /^\{(=[\s\S]*)\}$/.exec(texto.trim())?.[1] ?? texto;
       if (sem === this.#textoParaEditar(a.l, a.c)) return true;
@@ -4105,6 +4550,7 @@ export class VisualizadorPlanilha {
         }
         for (const it of itens) {
           const linha = document.createElement("div");
+          linha.dataset.u2Ficha = "";
           Object.assign(linha.style, { display: "grid", gridTemplateColumns: "130px 1fr 110px auto auto", gap: "6px", alignItems: "center" });
           const nome = document.createElement("input");
           nome.value = it.nome;
@@ -4149,6 +4595,7 @@ export class VisualizadorPlanilha {
       };
       // criar
       const novo = document.createElement("form");
+      novo.dataset.u2Ficha = "";
       Object.assign(novo.style, { display: "grid", gridTemplateColumns: "130px 1fr 110px auto", gap: "6px", alignItems: "center", borderTop: `1px solid ${v("borda")}`, paddingTop: "10px" });
       const nNome = document.createElement("input");
       nNome.placeholder = "Novo nome";
@@ -4359,7 +4806,7 @@ export class VisualizadorPlanilha {
     const saida: ObjetoImpresso[] = [];
     const cores = { fundo: "#ffffff", texto: "#222222", grade: "#dddddd", borda: "#cccccc" };
     const fmt = (n: number): string => String(Math.round(n * 100) / 100).replace(".", this.#regiao.decimal);
-    for (const g of objetosDe(aba)) {
+    for (const g of flutuantesDe(aba)) {
       try {
         if (g.tipo === "imagem") {
           if (!/^image\/(png|jpe?g|gif|webp|bmp|svg\+xml)$/.test(g.mime)) continue;
@@ -4381,7 +4828,41 @@ export class VisualizadorPlanilha {
         // um gráfico que não desenha não impede a impressão do resto
       }
     }
-    return saida;
+    /** Pinta numa tela à parte; `folga` é o que o desenho passa do retângulo (contorno, pontas de seta). */
+    const pintar = (x: { l: number; c: number; dx: number; dy: number }, w: number, h: number, folga: number, f: (cx: CanvasRenderingContext2D) => void): ObjetoImpresso | null => {
+      const tela = document.createElement("canvas");
+      const larg = w + 2 * folga;
+      const alt = h + 2 * folga;
+      const k = Math.min(2, 8000 / Math.max(larg, alt, 1)); // 2x para sair nítido, sem passar do que o navegador aceita
+      tela.width = Math.max(1, Math.round(larg * k));
+      tela.height = Math.max(1, Math.round(alt * k));
+      const cx = tela.getContext("2d");
+      if (!cx) return null;
+      cx.scale(k, k);
+      cx.translate(folga, folga);
+      f(cx);
+      return { l: x.l, c: x.c, dx: x.dx - folga, dy: x.dy - folga, largura: larg, altura: alt, src: tela.toDataURL("image/png") };
+    };
+    // formas por baixo das imagens e dos gráficos, como na tela
+    const formas = this.#formasDa(aba).flatMap((o) => {
+      const folga = (o.forma.geometria === "wedgeRectCallout" ? o.altura * 0.13 + 2 : ehLinha(o.forma) ? 4 + o.forma.espessura * 3 : o.forma.espessura + 1) + (o.forma.rotacao ? Math.max(o.largura, o.altura) / 2 : 0);
+      return pintar(o, o.largura, o.altura, folga, (cx) => desenharForma(cx, o.forma, { x: 0, y: 0, w: o.largura, h: o.altura }, pilhaDeFonte("Calibri"))) ?? [];
+    });
+    const minis: ObjetoImpresso[] = [];
+    const limites = new Map<GrupoSparkline, Limites>();
+    for (const { g, s } of this.#sparklinesDa(aba)?.values() ?? []) {
+      const m = aba.mesclagens.find((x) => x.l1 === s.l && x.c1 === s.c) ?? { l1: s.l, c1: s.c, l2: s.l, c2: s.c };
+      let w = 0;
+      let h = 0;
+      for (let c = m.c1; c <= m.c2; c++) w += aba.ocultaColunas.has(c) ? 0 : (aba.largurasColunas.get(c) ?? aba.larguraPadrao);
+      for (let l = m.l1; l <= m.l2; l++) h += aba.ocultaLinhas.has(l) ? 0 : (aba.alturasLinhas.get(l) ?? aba.alturaPadrao);
+      if (!w || !h) continue;
+      let lim = limites.get(g);
+      if (!lim) limites.set(g, (lim = limitesDoGrupo(p, aba, g)));
+      const o = pintar({ l: s.l, c: s.c, dx: 0, dy: 0 }, w, h, 0, (cx) => desenharSparkline(cx, g, valoresSparkline(p, aba, s), { x: 0, y: 0, w, h }, lim));
+      if (o) minis.push(o);
+    }
+    return [...minis, ...formas, ...saida];
   }
 
   /** Como o Excel: ao inclinar ou empilhar o texto, a linha cresce o bastante para ele caber (nunca diminui). */
@@ -4524,7 +5005,7 @@ export class VisualizadorPlanilha {
       const emCm = (pol: number): string => (Math.round(pol * POLEGADA_EM_CM * 100) / 100).toString().replace(".", this.#regiao.decimal);
       const campos = {} as Record<"esq" | "dir" | "cima" | "baixo", { i: HTMLInputElement; original: number; mostrado: string }>;
       const grade = document.createElement("div");
-      Object.assign(grade.style, { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" });
+      Object.assign(grade.style, { display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: "8px" });
       for (const [k, rotulo] of [["cima", "Superior (cm)"], ["baixo", "Inferior (cm)"], ["esq", "Esquerda (cm)"], ["dir", "Direita (cm)"]] as const) {
         const l = document.createElement("label");
         Object.assign(l.style, { display: "flex", flexDirection: "column", gap: "3px" });
@@ -4847,6 +5328,8 @@ export class VisualizadorPlanilha {
       ctx.stroke();
       // apaga a grade dentro de mesclagens
       for (const m of aba.mesclagens) {
+        // só as desta região: uma mescla que rolou para baixo dos painéis congelados não pode pintar por cima deles
+        if (m.l2 < l1 || m.l1 > l2 || m.c2 < c1 || m.c1 > c2) continue;
         const r = retangulo(m.l1, m.c1);
         const cel = aba.celulas.get(chave(m.l1, m.c1));
         ctx.fillStyle = efeito(m.l1, m.c1)?.fundo ?? ((cel && estilos[cel.estilo]?.fundo) || this.#t.fundo);
@@ -4859,10 +5342,15 @@ export class VisualizadorPlanilha {
 
     // 3) minigráficos, barras de dados, ícones e texto
     const minis = this.#sparklinesDa(aba);
+    const limites = new Map<GrupoSparkline, Limites>();
     for (const { l, c } of lista) {
       if (cobertas.has(chave(l, c))) continue;
       const mini = minis?.get(chave(l, c));
-      if (mini && this.#planilha && aparece(retangulo(l, c))) desenharSparkline(ctx, mini.g, valoresSparkline(this.#planilha, aba, mini.s), retangulo(l, c));
+      if (mini && this.#planilha && aparece(retangulo(l, c))) {
+        let lim = limites.get(mini.g);
+        if (!lim) limites.set(mini.g, (lim = limitesDoGrupo(this.#planilha, aba, mini.g)));
+        desenharSparkline(ctx, mini.g, valoresSparkline(this.#planilha, aba, mini.s), retangulo(l, c), lim);
+      }
       const ef = efeito(l, c);
       if (ef?.barra && aparece(retangulo(l, c))) {
         const r = retangulo(l, c);
@@ -5167,15 +5655,16 @@ export class VisualizadorPlanilha {
     const px = (e.clientX - r.left) / this.#zoom;
     const py = (e.clientY - r.top) / this.#zoom;
     const { x, y } = this.#geo;
+    const f = this.#dedo ? 8 : 0;
     let cmd: Comando | null = null;
     if (alvo.zona === "linha") {
       const fr = aba.congelarLinhas;
       const topo = this.#ac + y[alvo.l]! - (alvo.l < fr ? 0 : this.#rolagem.scrollTop / this.#zoom);
-      if (px >= 2 && px <= 3 + SINAL + 2 && py >= topo + (y[alvo.l + 1]! - y[alvo.l]! - SINAL) / 2 - 2 && py <= topo + (y[alvo.l + 1]! - y[alvo.l]! + SINAL) / 2 + 2) cmd = comandoAlternarGrupo(aba, "linhas", alvo.l);
+      if (px >= 2 - f && px <= 5 + SINAL + f && py >= topo + (y[alvo.l + 1]! - y[alvo.l]! - SINAL) / 2 - 2 - f && py <= topo + (y[alvo.l + 1]! - y[alvo.l]! + SINAL) / 2 + 2 + f) cmd = comandoAlternarGrupo(aba, "linhas", alvo.l);
     } else {
       const fc = aba.congelarColunas;
       const esq = this.#lc + x[alvo.c]! - (alvo.c < fc ? 0 : this.#rolagem.scrollLeft / this.#zoom);
-      if (px - esq >= 2 && px - esq <= 3 + SINAL + 2 && py >= (this.#ac - SINAL) / 2 - 2 && py <= (this.#ac + SINAL) / 2 + 2) cmd = comandoAlternarGrupo(aba, "colunas", alvo.c);
+      if (px - esq >= 2 - f && px - esq <= 5 + SINAL + f && py >= (this.#ac - SINAL) / 2 - 2 - f && py <= (this.#ac + SINAL) / 2 + 2 + f) cmd = comandoAlternarGrupo(aba, "colunas", alvo.c);
     }
     if (!cmd) return false;
     e.preventDefault();
@@ -5213,7 +5702,7 @@ export class VisualizadorPlanilha {
   // ---- gráficos
 
   /** Retângulo do gráfico na tela (px sem zoom) e a área onde ele pode aparecer (o painel da célula âncora). */
-  #retGrafico(aba: Aba, g: Flutuante): { x: number; y: number; w: number; h: number; clip: [number, number, number, number] } {
+  #retGrafico(aba: Aba, g: Pick<Objeto, "l" | "c" | "dx" | "dy" | "largura" | "altura">): { x: number; y: number; w: number; h: number; clip: [number, number, number, number] } {
     const { x, y } = this.#geo;
     const fc = Math.min(aba.congelarColunas, x.length - 1);
     const fr = Math.min(aba.congelarLinhas, y.length - 1);
@@ -5236,47 +5725,52 @@ export class VisualizadorPlanilha {
     };
   }
 
-  /** Formas e caixas de texto do arquivo, por aba; refeitas só quando o XML guardado muda. */
-  readonly #cacheFormas = new WeakMap<string[], Forma[]>();
+  /** Formas e caixas de texto da aba; relidas só quando o XML guardado muda. */
+  readonly #cacheFormas = new WeakMap<string[], FormaNaTela[]>();
 
-  #desenharFormas(ctx: CanvasRenderingContext2D, aba: Aba): void {
+  #formasDa(aba: Aba): FormaNaTela[] {
     const xmls = aba.preservado?.formas;
-    if (!xmls?.length) return;
+    if (!xmls?.length) return [];
     let formas = this.#cacheFormas.get(xmls);
-    if (!formas) this.#cacheFormas.set(xmls, (formas = lerFormas(xmls, this.#planilha?.tema ?? [])));
-    for (const f of formas) {
-      const abs = retanguloDaForma(aba, f);
-      const r = this.#retGrafico(aba, { ...f.de, largura: abs.w, altura: abs.h } as unknown as Flutuante);
-      if (r.x > this.#cw || r.y > this.#ch || r.x + r.w < 0 || r.y + r.h < 0) continue;
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(r.clip[0], r.clip[1], Math.max(0, r.clip[2] - r.clip[0]), Math.max(0, r.clip[3] - r.clip[1]));
-      ctx.clip();
-      desenharForma(ctx, f, r, pilhaDeFonte("Calibri"));
-      ctx.restore();
+    if (!formas) {
+      formas = [];
+      for (const forma of lerFormas(xmls, this.#planilha?.tema ?? [])) formas.push({ tipo: "forma", forma, ...forma.de, largura: 0, altura: 0, irmas: formas });
+      this.#cacheFormas.set(xmls, formas);
     }
+    for (const o of formas) {
+      if (this.#arrasteGrafico?.g === o) continue; // a posição é a do ponteiro até soltar
+      const r = retanguloDaForma(aba, o.forma);
+      Object.assign(o, o.forma.de, { largura: r.w, altura: r.h });
+    }
+    return formas;
+  }
+
+  /** Tudo que fica solto sobre as células, de baixo para cima. */
+  #objetosDe(aba: Aba): Objeto[] {
+    return [...this.#formasDa(aba), ...flutuantesDe(aba)];
   }
 
   #desenharGraficos(ctx: CanvasRenderingContext2D, aba: Aba, planilha: Planilha): void {
-    this.#desenharFormas(ctx, aba);
-    const lista = objetosDe(aba);
+    const lista = this.#objetosDe(aba);
     if (!lista.length) return;
     const cores = { fundo: this.#t.fundo, texto: this.#t.textoAuto, grade: this.#t.grade, borda: this.#t.separador };
     const fmt = (n: number): string => String(Math.round(n * 100) / 100).replace(".", this.#regiao.decimal);
     for (const g of lista) {
       const r = this.#retGrafico(aba, g);
-      if (r.x > this.#cw || r.y > this.#ch || r.x + r.w < 0 || r.y + r.h < 0) continue;
+      const passa = g.tipo === "forma" ? 24 + r.h * 0.13 + (g.forma.rotacao ? Math.max(r.w, r.h) / 2 : 0) : 0; // pontas de seta, de balão e forma girada saem do retângulo
+      if (r.x - passa > this.#cw || r.y - passa > this.#ch || r.x + r.w + passa < 0 || r.y + r.h + passa < 0) continue;
       ctx.save();
       ctx.beginPath();
       ctx.rect(r.clip[0], r.clip[1], Math.max(0, r.clip[2] - r.clip[0]), Math.max(0, r.clip[3] - r.clip[1]));
       ctx.clip();
-      if (g.tipo === "imagem") this.#desenharImagem(ctx, g, r);
+      if (g.tipo === "forma") desenharForma(ctx, g.forma, r, pilhaDeFonte("Calibri"));
+      else if (g.tipo === "imagem") this.#desenharImagem(ctx, g, r);
       else desenharGrafico(ctx, g, dadosDoGrafico(planilha, this.#abaAtual, g), r, cores, fmt);
       if (g === this.#graficoSel && this.#editavel) {
         ctx.strokeStyle = this.#t.selecao;
         ctx.lineWidth = 2;
-        ctx.strokeRect(r.x, r.y, r.w, r.h);
-        for (const [, hx, hy] of alcas(r)) {
+        if (g.tipo !== "forma" || !ehLinha(g.forma)) ctx.strokeRect(r.x, r.y, r.w, r.h);
+        for (const [, hx, hy] of alcasDe(g, r)) {
           ctx.fillStyle = this.#t.fundo;
           ctx.fillRect(hx - 4, hy - 4, 8, 8);
           ctx.lineWidth = 1.5;
@@ -5313,22 +5807,23 @@ export class VisualizadorPlanilha {
   }
 
   /** O que está sob o ponteiro entre os gráficos: uma alça do gráfico selecionado ou o corpo de algum. */
-  #sobGrafico(e: PointerEvent, aba: Aba): { g: Flutuante; modo: ModoGrafico } | null {
-    const lista = objetosDe(aba);
+  #sobGrafico(e: PointerEvent, aba: Aba): { g: Objeto; modo: ModoGrafico } | null {
+    const lista = this.#objetosDe(aba);
     if (!lista.length) return null;
     const rb = this.#rolagem.getBoundingClientRect();
     const px = (e.clientX - rb.left) / this.#zoom;
     const py = (e.clientY - rb.top) / this.#zoom;
     const sel = this.#graficoSel;
+    const folga = this.#dedo ? 16 : 6;
     if (sel && lista.includes(sel)) {
       const r = this.#retGrafico(aba, sel);
-      for (const [modo, hx, hy] of alcas(r)) if (Math.abs(px - hx) <= 6 && Math.abs(py - hy) <= 6) return { g: sel, modo };
+      for (const [modo, hx, hy] of alcasDe(sel, r)) if (Math.abs(px - hx) <= folga && Math.abs(py - hy) <= folga) return { g: sel, modo };
     }
     for (let i = lista.length - 1; i >= 0; i--) {
       const g = lista[i]!;
       const r = this.#retGrafico(aba, g);
       const dentroDoPainel = px >= r.clip[0] && px <= r.clip[2] && py >= r.clip[1] && py <= r.clip[3];
-      if (dentroDoPainel && px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h) return { g, modo: "mover" };
+      if (dentroDoPainel && acerta(g, r, px, py, this.#dedo ? 14 : 6)) return { g, modo: "mover" };
     }
     return null;
   }
@@ -5348,6 +5843,7 @@ export class VisualizadorPlanilha {
       cy: e.clientY,
       orig: { x: p.x, y: p.y, w: alvo.g.largura, h: alvo.g.altura },
       antes: { l: alvo.g.l, c: alvo.g.c, dx: alvo.g.dx, dy: alvo.g.dy, largura: alvo.g.largura, altura: alvo.g.altura },
+      ...(alvo.g.tipo === "forma" ? { forma: alvo.g.forma } : {}),
     };
     this.#rolagem.setPointerCapture(e.pointerId);
     e.preventDefault();
@@ -5361,22 +5857,41 @@ export class VisualizadorPlanilha {
     const dy = (e.clientY - a.cy) / this.#zoom;
     let { x, y, w, h } = a.orig;
     const m = a.modo;
+    // a forma pode ser bem menor que um gráfico
+    const minW = a.g.tipo === "forma" ? 8 : MIN_GRAF_W;
+    const minH = a.g.tipo === "forma" ? 8 : MIN_GRAF_H;
     if (m === "mover") {
       x += dx;
       y += dy;
+    } else if ((m === "p1" || m === "p2") && a.g.tipo === "forma") {
+      const pontas = pontasDaLinha(a.forma!, a.orig);
+      const [fx, fy] = pontas[m === "p1" ? 1 : 0];
+      const [ox, oy] = pontas[m === "p1" ? 0 : 1];
+      let nx = Math.max(0, ox + dx);
+      let ny = Math.max(0, oy + dy);
+      if (e.shiftKey) {
+        // Shift: na horizontal, na vertical ou a 45 graus
+        const [lx, ly] = [Math.abs(nx - fx), Math.abs(ny - fy)];
+        if (lx > 2 * ly) ny = fy;
+        else if (ly > 2 * lx) nx = fx;
+        else ny = Math.max(0, fy + Math.sign(ny - fy) * lx);
+      }
+      [x, y, w, h] = [Math.min(fx, nx), Math.min(fy, ny), Math.abs(nx - fx), Math.abs(ny - fy)];
+      const [ini, fim] = m === "p1" ? [[nx, ny], [fx, fy]] : [[fx, fy], [nx, ny]];
+      a.g.forma = { ...a.forma!, virarH: fim[0]! < ini[0]!, virarV: fim[1]! < ini[1]! };
     } else {
       if (m.includes("w")) {
-        const nx = Math.min(x + dx, x + w - MIN_GRAF_W);
+        const nx = Math.min(x + dx, x + w - minW);
         w += x - nx;
         x = nx;
       }
-      if (m.includes("e")) w = Math.max(MIN_GRAF_W, w + dx);
+      if (m.includes("e")) w = Math.max(minW, w + dx);
       if (m.includes("n")) {
-        const ny = Math.min(y + dy, y + h - MIN_GRAF_H);
+        const ny = Math.min(y + dy, y + h - minH);
         h += y - ny;
         y = ny;
       }
-      if (m.includes("s")) h = Math.max(MIN_GRAF_H, h + dy);
+      if (m.includes("s")) h = Math.max(minH, h + dy);
     }
     if (a.g.tipo === "imagem" && m.length === 2 && m !== "mover") {
       const h2 = (w * a.orig.h) / a.orig.w;
@@ -5394,6 +5909,27 @@ export class VisualizadorPlanilha {
     this.#arrasteGrafico = null;
     if (this.#rolagem.hasPointerCapture(e.pointerId)) this.#rolagem.releasePointerCapture(e.pointerId);
     const depois = { l: a.g.l, c: a.g.c, dx: a.g.dx, dy: a.g.dy, largura: a.g.largura, altura: a.g.altura };
+    if (e.pointerType === "touch") {
+      const u = this.#ultimoToque;
+      this.#ultimoToque = null;
+      if (JSON.stringify(depois) === JSON.stringify(a.antes) && u?.objeto === a.g && Date.now() - u.t < 450) {
+        this.#tocouEm = Date.now();
+        this.#editarObjeto(a.g);
+        return;
+      }
+      queueMicrotask(() => this.#mostrarAcoes()); // depois de o comando trocar a forma pela leitura nova
+    }
+    if (a.g.tipo === "forma") {
+      const aba = this.#aba;
+      const virada = a.g.forma;
+      a.g.forma = a.forma!;
+      if (!aba || JSON.stringify(depois) === JSON.stringify(a.antes)) return;
+      const p = posicaoAbsoluta(aba, depois);
+      const linhaReta = a.modo === "p1" || a.modo === "p2";
+      this.#trocarForma(a.modo === "mover" ? "Mover forma" : "Redimensionar forma", aba, a.g, (xml) =>
+        comPosicao(xml, aba, { ...p, w: depois.largura, h: depois.altura }, linhaReta ? { h: virada.virarH, v: virada.virarV } : undefined));
+      return;
+    }
     if (JSON.stringify(depois) === JSON.stringify(a.antes)) return;
     const g = a.g;
     this.#executar({
@@ -5469,6 +6005,13 @@ export class VisualizadorPlanilha {
       const tEmp = Object.assign(document.createElement("input"), { type: "checkbox", checked: g.empilhado });
       tEmp.setAttribute("aria-label", "Empilhado");
       const numTexto = (n: number | undefined): string => (n === undefined ? "" : String(n).replace(".", this.#regiao.decimal));
+      // o rótulo e o campo dele não se separam quando a linha quebra na tela estreita
+      const par = (rotulo: string, campoDoPar: HTMLElement): HTMLSpanElement => {
+        const s = document.createElement("span");
+        Object.assign(s.style, { display: "inline-flex", gap: "6px", alignItems: "center" });
+        s.append(Object.assign(document.createElement("span"), { textContent: rotulo }), campoDoPar);
+        return s;
+      };
       const tMin = Object.assign(document.createElement("input"), { value: numTexto(g.eixoMin), placeholder: "automático" });
       const tMax = Object.assign(document.createElement("input"), { value: numTexto(g.eixoMax), placeholder: "automático" });
       tMin.setAttribute("aria-label", "Mínimo do eixo");
@@ -5481,10 +6024,13 @@ export class VisualizadorPlanilha {
       const linhas: Linha[] = [];
       const addSerie = (s: Grafico["series"][number], i: number): void => {
         const el = document.createElement("div");
+        el.dataset.u2Ficha = "";
         Object.assign(el.style, { display: "grid", gridTemplateColumns: "1fr 1.4fr 36px 90px 24px", gap: "4px", alignItems: "center" });
         const nome = Object.assign(document.createElement("input"), { value: s.nomeRef ? `=${s.nomeRef}` : (s.nome ?? "") });
         nome.setAttribute("aria-label", `Nome da série ${i + 1}`);
         const valores = Object.assign(document.createElement("input"), { value: s.valores ? `=${s.valores}` : "" });
+        nome.placeholder = "Nome";
+        valores.placeholder = "Valores (=Aba!$B$2:$B$9)";
         valores.setAttribute("aria-label", `Valores da série ${i + 1}`);
         const cor = Object.assign(document.createElement("input"), { type: "color", value: (s.cor ?? PALETA[i % PALETA.length]!).toLowerCase() });
         cor.setAttribute("aria-label", `Cor da série ${i + 1}`);
@@ -5508,6 +6054,7 @@ export class VisualizadorPlanilha {
       };
       g.series.forEach(addSerie);
       const cab = document.createElement("div");
+      cab.dataset.u2Titulos = "";
       Object.assign(cab.style, { display: "grid", gridTemplateColumns: "1fr 1.4fr 36px 90px 24px", gap: "4px", fontSize: "11px", opacity: "0.75" });
       for (const t of ["Nome (texto ou =célula)", "Valores (=Aba!$B$2:$B$9)", "Cor", "Na combinação", ""]) cab.append(Object.assign(document.createElement("span"), { textContent: t }));
       lista.prepend(cab);
@@ -5529,7 +6076,7 @@ export class VisualizadorPlanilha {
       };
       const cancelar = botao("Cancelar", "button");
       botoes.append(cancelar, botao("OK", "submit"));
-      caixa.append(titulo, linha("Título", tTitulo), linha("Tipo", tTipo), linha("Legenda", tLeg), linha("Empilhado", tEmp), linha("Eixo de valores", Object.assign(document.createElement("span"), { textContent: "mín." }), tMin, Object.assign(document.createElement("span"), { textContent: "máx." }), tMax), lista, mais, aviso, botoes);
+      caixa.append(titulo, linha("Título", tTitulo), linha("Tipo", tTipo), linha("Legenda", tLeg), linha("Empilhado", tEmp), linha("Eixo de valores", par("mín.", tMin), par("máx.", tMax)), lista, mais, aviso, botoes);
       fundo.append(caixa);
       const fechar = (x: Grafico | null): void => {
         fundo.remove();
@@ -5582,6 +6129,10 @@ export class VisualizadorPlanilha {
     const aba = this.#aba;
     const g = this.#graficoSel;
     if (!aba || !g) return;
+    if (g.tipo === "forma") {
+      this.#trocarPreservado("Excluir forma", aba, { formas: aba.preservado?.formas?.filter((_, k) => k !== g.forma.indice) });
+      return;
+    }
     const lista: Flutuante[] | undefined = g.tipo === "imagem" ? aba.imagens : aba.graficos;
     const i = lista?.indexOf(g) ?? -1;
     if (!lista || i < 0) return;
@@ -5637,6 +6188,291 @@ export class VisualizadorPlanilha {
       if (f) void f.arrayBuffer().then((b) => this.inserirImagem(new Uint8Array(b), f.type || "image/png", f.name));
     });
     entrada.click();
+  }
+
+  // ---- formas e caixas de texto
+
+  /** Troca parte do que a aba guarda como XML (formas, minigráficos). Nenhuma célula muda, então nada é recalculado. */
+  #trocarPreservado(rotulo: string, aba: Aba, mudanca: Partial<Preservado>): void {
+    const antes = aba.preservado;
+    const depois: Preservado = { ...antes, ...mudanca };
+    if (!depois.formas?.length) delete depois.formas;
+    if (!depois.sparklines?.length) delete depois.sparklines;
+    this.#executar({
+      rotulo,
+      afetadas: [],
+      fazer: () => void (aba.preservado = depois),
+      desfazer: () => {
+        if (antes) aba.preservado = antes;
+        else delete aba.preservado;
+      },
+    });
+  }
+
+  #trocarForma(rotulo: string, aba: Aba, o: FormaNaTela, f: (xml: string) => string): void {
+    const formas = aba.preservado?.formas;
+    const xml = formas?.[o.forma.indice];
+    if (!formas || xml === undefined) return;
+    const novo = f(xml);
+    if (novo !== xml) this.#trocarPreservado(rotulo, aba, { formas: formas.map((x, i) => (i === o.forma.indice ? novo : x)) });
+  }
+
+  /** A aba protegida deixa mexer nas formas? Se não, avisa. */
+  #podeMexerNasFormas(aba: Aba): boolean {
+    const prot = protecaoDa(aba);
+    if (!prot || prot.permite.has("objects")) return true;
+    this.#avisarProtegida();
+    return false;
+  }
+
+  /** Acrescenta a forma por cima das outras e a deixa selecionada. */
+  #acrescentarForma(aba: Aba, xml: string): FormaNaTela | null {
+    const antes = aba.preservado?.formas ?? [];
+    this.#trocarPreservado("Inserir forma", aba, { formas: [...antes, xml] });
+    if (aba.preservado?.formas?.length !== antes.length + 1) return null; // a proteção barrou
+    this.#graficoSel = this.#formasDa(aba).at(-1) ?? null;
+    this.#agendar();
+    return this.#graficoSel?.tipo === "forma" ? this.#graficoSel : null;
+  }
+
+  /** Inserir → Formas: `tipo` é o nome da figura no Excel (rect, ellipse, rightArrow…), linha, seta, setaDupla ou caixa (caixa de texto). */
+  inserirForma(tipo: string): Forma | null {
+    const aba = this.#aba;
+    if (!aba || !this.#editavel || !this.#podeMexerNasFormas(aba)) return null;
+    this.#confirmarEdicao();
+    const { l, c } = this.#sel ?? { l: 0, c: 0 };
+    let { x, y } = posicaoAbsoluta(aba, { l, c, dx: 0, dy: 0 });
+    // uma nova no mesmo lugar não pode esconder a anterior
+    while (this.#formasDa(aba).some((o) => ((p) => Math.abs(p.x - x) < 2 && Math.abs(p.y - y) < 2)(posicaoAbsoluta(aba, o)))) {
+      x += 14;
+      y += 14;
+    }
+    const reta = LINHAS.some(([t]) => t === tipo);
+    const o = this.#acrescentarForma(aba, xmlDaForma(aba, tipo, { x, y, w: tipo === "caixa" ? 200 : 150, h: reta ? 60 : 90 }));
+    if (!o) return null;
+    this.#garantirVisivel(l, c);
+    if (tipo === "caixa") this.#escreverNaForma(o);
+    else this.#rolagem.focus({ preventScroll: true });
+    return o.forma;
+  }
+
+  /** Texto, letra, figura, preenchimento e contorno da forma selecionada. */
+  async formatarForma(): Promise<void> {
+    const aba = this.#aba;
+    if (!aba || !this.#editavel) return;
+    this.#confirmarEdicao();
+    const o = this.#graficoSel;
+    if (o?.tipo !== "forma") {
+      void this.#escolher("Formatar forma", "Clique numa forma ou caixa de texto para selecioná-la e tente de novo.", ["OK"]);
+      return;
+    }
+    if (!this.#podeMexerNasFormas(aba)) return;
+    const m = await new Promise<MudancaDaForma | null>((responder) => {
+      const el = criarDialogoForma(o.forma, (x) => {
+        el.remove();
+        this.#rolagem.focus({ preventScroll: true });
+        responder(x);
+      });
+      this.#raiz.append(el);
+      el.querySelector<HTMLElement>("textarea, input, select")?.focus();
+    });
+    if (!m || this.#aba !== aba) return;
+    this.#trocarForma("Editar forma", aba, o, (xml) => comAparencia(m.texto === undefined ? xml : comTexto(xml, m.texto), m.aparencia));
+  }
+
+  /** Escrevendo direto na forma. */
+  #textoForma: { el: HTMLTextAreaElement; o: FormaNaTela; aba: Aba } | null = null;
+
+  #escreverNaForma(o: FormaNaTela, acrescentar = ""): void {
+    const aba = this.#aba;
+    if (!aba || !this.#editavel || !this.#podeMexerNasFormas(aba)) return;
+    this.#confirmarEdicao();
+    this.#graficoSel = o;
+    const el = document.createElement("textarea");
+    el.setAttribute("aria-label", "Texto da forma");
+    el.dataset.livre = "";
+    el.value = textoDaForma(o.forma) + acrescentar;
+    const p = o.forma.paragrafos[0];
+    Object.assign(el.style, {
+      position: "absolute", zIndex: "5", boxSizing: "border-box", resize: "none", overflow: "auto", margin: "0", border: `2px solid ${v("selecao")}`, outline: "none",
+      background: o.forma.fundo ?? v("fundo"), color: p?.cor ?? (o.forma.fundo ? corContraste(o.forma.fundo) : v("barraTexto")), textAlign: p?.alinhamento ?? "left",
+      fontWeight: p?.negrito ? "bold" : "normal", fontStyle: p?.italico ? "italic" : "normal", fontFamily: pilhaDeFonte("Calibri"), lineHeight: "1.2",
+    });
+    el.addEventListener("keydown", (e) => {
+      e.stopPropagation();
+      const salvar = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s";
+      if (e.key !== "Escape" && !salvar) return;
+      e.preventDefault();
+      this.#fecharTextoDaForma();
+      this.#rolagem.focus({ preventScroll: true });
+      if (salvar) this.salvar();
+    });
+    el.addEventListener("blur", () => this.#fecharTextoDaForma());
+    this.#textoForma = { el, o, aba };
+    this.#area.append(el);
+    this.#posicionarTextoDaForma();
+    el.focus({ preventScroll: true });
+    el.setSelectionRange(el.value.length, el.value.length);
+    this.#agendar();
+  }
+
+  #posicionarTextoDaForma(): void {
+    const t = this.#textoForma;
+    if (!t) return;
+    const r = this.#retGrafico(t.aba, t.o);
+    const z = this.#zoom;
+    const margem = 7;
+    Object.assign(t.el.style, { left: `${r.x * z}px`, top: `${r.y * z}px`, width: `${Math.max(60, r.w) * z}px`, height: `${Math.max(28, r.h) * z}px`, padding: `${(margem / 2) * z}px ${margem * z - 2}px`, fontSize: `${Math.max((t.o.forma.paragrafos[0]?.tamanho ?? 11) * PX * z, this.#dedo || this.#compacto ? 16 : 0)}px` });
+  }
+
+  /** Grava o texto (Esc também grava, como no Excel). Se a aba já é outra, o texto é descartado. */
+  #fecharTextoDaForma(): void {
+    const t = this.#textoForma;
+    if (!t) return;
+    this.#textoForma = null;
+    const texto = t.el.value;
+    t.el.remove();
+    if (this.#aba !== t.aba || texto === textoDaForma(t.o.forma)) return;
+    this.#trocarForma("Editar forma", t.aba, t.o, (xml) => comTexto(xml, texto));
+  }
+
+  /** Teclas com uma forma selecionada: setas movem, Enter/F2 ou uma letra escrevem, Ctrl+D duplica. */
+  #teclarForma(e: KeyboardEvent, o: FormaNaTela): boolean {
+    const aba = this.#aba;
+    if (!aba) return false;
+    const ctrl = e.ctrlKey || e.metaKey;
+    const reta = ehLinha(o.forma);
+    const passo = ctrl ? 1 : 10;
+    const anda = { ArrowLeft: [-passo, 0], ArrowRight: [passo, 0], ArrowUp: [0, -passo], ArrowDown: [0, passo] }[e.key];
+    if (anda && !e.altKey) {
+      const p = posicaoAbsoluta(aba, o);
+      this.#trocarForma("Mover forma", aba, o, (xml) => comPosicao(xml, aba, { x: p.x + anda[0]!, y: p.y + anda[1]!, w: o.largura, h: o.altura }));
+    } else if (ctrl && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "d") this.#duplicarForma(o);
+    else if ((e.key === "Enter" || e.key === "F2") && !ctrl) {
+      if (reta) void this.formatarForma();
+      else this.#escreverNaForma(o);
+    } else if (!reta && e.key.length === 1 && !ctrl && !e.altKey) this.#escreverNaForma(o, e.key);
+    else return false;
+    e.preventDefault();
+    return true;
+  }
+
+  #duplicarForma(o: FormaNaTela): void {
+    const aba = this.#aba;
+    const xml = aba?.preservado?.formas?.[o.forma.indice];
+    if (!aba || xml === undefined) return;
+    const p = posicaoAbsoluta(aba, o);
+    this.#acrescentarForma(aba, copiaDaForma(aba, xml, { x: p.x + 14, y: p.y + 14, w: o.largura, h: o.altura }));
+  }
+
+  /** Põe a forma na frente ou atrás das outras (gráficos e imagens continuam por cima). */
+  #ordenarForma(o: FormaNaTela, frente: boolean): void {
+    const aba = this.#aba;
+    const formas = aba?.preservado?.formas;
+    const xml = formas?.[o.forma.indice];
+    if (!aba || !formas || xml === undefined || formas.length < 2) return;
+    const outras = formas.filter((_, i) => i !== o.forma.indice);
+    this.#trocarPreservado("Ordem da forma", aba, { formas: frente ? [...outras, xml] : [xml, ...outras] });
+    if (aba.preservado?.formas === formas) return;
+    this.#graficoSel = this.#formasDa(aba).at(frente ? -1 : 0) ?? null;
+    this.#agendar();
+  }
+
+  /** Botão direito numa forma, imagem ou gráfico. */
+  #menuDeObjeto(e: MouseEvent, o: Objeto): void {
+    this.#agendar();
+    this.#rolagem.focus({ preventScroll: true });
+    this.#abrirMenu(e.clientX, e.clientY, this.#itensDoObjeto(o));
+  }
+
+  #itensDoObjeto(o: Objeto): Array<[string, () => void]> {
+    const itens: Array<[string, () => void]> = [];
+    if (o.tipo === "forma") {
+      if (!ehLinha(o.forma)) itens.push(["Editar texto", () => this.#escreverNaForma(o)]);
+      itens.push([ehLinha(o.forma) ? "Formatar linha…" : "Formatar forma…", () => void this.formatarForma()], ["Duplicar", () => this.#duplicarForma(o)], ["Trazer para a frente", () => this.#ordenarForma(o, true)], ["Enviar para trás", () => this.#ordenarForma(o, false)]);
+    } else if (o.tipo !== "imagem") itens.push(["Editar gráfico…", () => void this.editarGrafico()]);
+    itens.push(["Excluir", () => this.#apagarGrafico()]);
+    return itens;
+  }
+
+  // ---- minigráficos
+
+  #abrirCaixaDeMinigrafico(o: OpcoesMinigrafico, dados: string, onde: string | null, aceitar: Parameters<typeof criarDialogoMinigrafico>[3]): Promise<void> {
+    return new Promise((responder) => {
+      const sair = (): void => {
+        el.remove();
+        this.#rolagem.focus({ preventScroll: true });
+        responder();
+      };
+      const el = criarDialogoMinigrafico(o, dados, onde, (x) => {
+        aceitar(x);
+        sair();
+      }, sair);
+      this.#raiz.append(el);
+      const campo = Array.from(el.querySelectorAll<HTMLInputElement>("input")).find((i) => i.type === "text" && !i.value) ?? el.querySelector<HTMLElement>("select");
+      campo?.focus();
+    });
+  }
+
+  /** Inserir → Minigráfico: pergunta os dados e onde colocar (já com um palpite pela seleção). */
+  async inserirMinigrafico(tipo: GrupoSparkline["tipo"]): Promise<void> {
+    const aba = this.#aba;
+    const p = this.#planilha;
+    const r = this.#intervaloUtil();
+    if (!aba || !p || !r || !this.#editavel) return;
+    if (protecaoDa(aba)) return this.#avisarProtegida();
+    this.#confirmarEdicao();
+    const sugestao = palpite(aba, r);
+    const curto = (i: Intervalo | null): string => (i ? textoDaFaixa(aba.nome, i).replace(/^.*!/, "") : "");
+    await this.#abrirCaixaDeMinigrafico(opcoesNovas(tipo), curto(sugestao.dados), curto(sugestao.onde), (x) => {
+      const fonte = faixaDigitada(p, aba, x.dados, "Dados");
+      const destino = faixaDigitada(p, aba, x.onde, "Onde colocar");
+      if (destino.aba !== aba) throw new Error("Onde colocar: os minigráficos têm que ficar na aba aberta.");
+      const itens = distribuir(fonte.aba, fonte.i, destino.i);
+      if (itens.length > 10_000) throw new Error("São minigráficos demais de uma vez (o limite é 10.000).");
+      this.#trocarPreservado("Inserir minigráfico", aba, { sparklines: [...(semMinigraficos(aba.preservado?.sparklines, destino.i) ?? []), grupoNovo(x.opcoes, itens)] });
+    });
+  }
+
+  /** Tipo, cores e pontos do grupo do minigráfico da célula ativa, e os dados dele. */
+  async editarMinigrafico(): Promise<void> {
+    const aba = this.#aba;
+    const p = this.#planilha;
+    const s = this.#sel;
+    if (!aba || !p || !this.#editavel) return;
+    this.#confirmarEdicao();
+    const atual = s && this.#sparklinesDa(aba)?.get(chave(s.l, s.c));
+    if (!s || !atual) {
+      void this.#escolher("Editar minigráfico", "Selecione uma célula que tenha um minigráfico e tente de novo.", ["OK"]);
+      return;
+    }
+    if (protecaoDa(aba)) return this.#avisarProtegida();
+    const antes = opcoesDe(atual.g);
+    const dados = textoDaFaixa(atual.s.aba ?? aba.nome, atual.s);
+    await this.#abrirCaixaDeMinigrafico(antes, dados, null, (x) => {
+      const xmls = aba.preservado?.sparklines ?? [];
+      const i = grupoDaCelula(xmls, s.l, s.c);
+      let xml = xmls[i];
+      if (xml === undefined) return;
+      const original = xml;
+      if (x.dados !== dados) {
+        const f = faixaDigitada(p, aba, x.dados, "Dados");
+        const [item] = distribuir(f.aba, f.i, { l1: s.l, c1: s.c, l2: s.l, c2: s.c });
+        xml = comDados(xml, s.l, s.c, item!.formula);
+      }
+      xml = comOpcoes(xml, x.opcoes, antes);
+      if (xml !== original) this.#trocarPreservado("Editar minigráfico", aba, { sparklines: xmls.map((y, k) => (k === i ? xml! : y)) });
+    });
+  }
+
+  /** Tira os minigráficos das células selecionadas. */
+  limparMinigraficos(): void {
+    const aba = this.#aba;
+    const r = this.#intervalo;
+    const xmls = aba?.preservado?.sparklines;
+    if (!aba || !r || !xmls || !this.#editavel) return;
+    const novos = semMinigraficos(xmls, r);
+    if (novos?.join() !== xmls.join()) this.#trocarPreservado("Limpar minigráficos", aba, { sparklines: novos });
   }
 
   // ---- formatação condicional
@@ -5762,7 +6598,12 @@ export class VisualizadorPlanilha {
   }
 
   get objetoSelecionado(): Flutuante | null {
-    return this.#graficoSel;
+    return this.#graficoSel?.tipo === "forma" ? null : this.#graficoSel;
+  }
+
+  /** A forma ou caixa de texto selecionada. */
+  get formaSelecionada(): Forma | null {
+    return this.#graficoSel?.tipo === "forma" ? this.#graficoSel.forma : null;
   }
 
   /** Cria um gráfico com os dados selecionados (ou o bloco de dados em volta da célula ativa) e o seleciona. */
@@ -5791,7 +6632,7 @@ export class VisualizadorPlanilha {
   }
 
   get graficoSelecionado(): Grafico | null {
-    return this.#graficoSel && this.#graficoSel.tipo !== "imagem" ? this.#graficoSel : null;
+    return this.#graficoSel && this.#graficoSel.tipo !== "imagem" && this.#graficoSel.tipo !== "forma" ? this.#graficoSel : null;
   }
 
   // ---- auditoria de fórmulas (setas de precedentes e dependentes)
@@ -5985,7 +6826,22 @@ export class VisualizadorPlanilha {
       ctx.setLineDash([]);
     }
     const alca = this.#posicaoDaAlca();
-    if (alca && !this.#graficoSel) {
+    const z = this.#zoom;
+    for (const [, ax, ay] of this.#alcasDaSelecao()) {
+      ctx.beginPath();
+      ctx.arc(ax, ay, 7 / z, 0, Math.PI * 2);
+      ctx.fillStyle = this.#t.selecao;
+      ctx.fill();
+      ctx.lineWidth = 2 / z;
+      ctx.strokeStyle = this.#t.fundo;
+      ctx.stroke();
+    }
+    if (alca && this.#dedo && this.#modoPreencher) {
+      ctx.fillStyle = this.#t.fundo;
+      ctx.fillRect(alca.x - 10 / z, alca.y - 10 / z, 20 / z, 20 / z);
+      ctx.fillStyle = this.#t.selecao;
+      ctx.fillRect(alca.x - 8 / z, alca.y - 8 / z, 16 / z, 16 / z);
+    } else if (alca && !this.#graficoSel && !this.#dedo) {
       ctx.fillStyle = this.#t.fundo;
       ctx.fillRect(alca.x - 4, alca.y - 4, 8, 8);
       ctx.fillStyle = this.#t.selecao;
@@ -5993,5 +6849,7 @@ export class VisualizadorPlanilha {
     }
     ctx.restore();
     this.#posicionarEditor();
+    this.#posicionarTextoDaForma();
+    this.#posicionarAcoes();
   }
 }

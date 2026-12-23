@@ -48,6 +48,11 @@ export interface Celula {
   /** Só na célula de origem de um resultado que se espalha (`=CLASSIFICAR(...)`): quantas linhas e colunas ele ocupa. */
   derrame?: { filas: number; cols: number };
   /**
+   * Fórmula dinâmica (digitada no U2 ou marcada pelo Excel 365): se der uma matriz, ela se espalha.
+   * Sem isto, é a fórmula comum de um arquivo antigo, que dá um valor só.
+   */
+  dinamica?: true;
+  /**
    * Fórmula matricial clássica (Ctrl+Shift+Enter), só na célula de origem: o tamanho fixo que ela ocupa.
    * Diferente do derrame, não cresce nem dá #SPILL!: o que sobra fica #N/D e o que não cabe é cortado.
    */

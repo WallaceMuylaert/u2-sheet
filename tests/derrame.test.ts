@@ -88,11 +88,12 @@ describe("matrizes dinâmicas", () => {
     void h;
   });
 
-  it("não derrama fórmulas comuns que devolvem matriz (nada que já funcionava muda)", () => {
+  it("um intervalo sozinho também se espalha", () => {
     const { aba, v, poe } = montar([["3"], ["1"], ["2"]]);
     poe(0, 2, "=A1:A3");
     expect(v(0, 2)).toBe(3);
-    expect(aba.celulas.has("1,2")).toBe(false);
+    expect([v(1, 2), v(2, 2)]).toEqual([1, 2]);
+    expect(aba.celulas.get("0,2")?.derrame).toEqual({ filas: 3, cols: 1 });
   });
 
   it("grava como fórmula de matriz no .xlsx e volta igual", () => {

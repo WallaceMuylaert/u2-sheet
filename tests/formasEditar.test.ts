@@ -1,0 +1,124 @@
+import { describe, expect, it } from "vitest";
+import { lerFormas, retanguloDaForma } from "../src/formas";
+import { comAparencia, comPosicao, comTexto, copiaDaForma, FORMAS, LINHAS, textoDaForma, xmlDaForma } from "../src/formasEditar";
+import { htmlDeImpressao, intervaloDeImpressao } from "../src/impressao";
+import { lerCsv } from "../src/csv";
+import { escreverXlsx } from "../src/escrever";
+import { lerXlsx } from "../src/xlsx";
+import type { Aba } from "../src/model";
+
+const nova = () => lerCsv("a;b\n1;2");
+const uma = (xml: string) => lerFormas([xml], [])[0]!;
+const R = { x: 100, y: 50, w: 150, h: 90 };
+/** Toda tag aberta é fechada na ordem. */
+function bemFormado(xml: string): boolean {
+  const pilha: string[] = [];
+  for (const m of xml.matchAll(/<(\/?)([\w:]+)[^>]*?(\/?)>/g)) {
+    if (m[3]) continue;
+    if (m[1]) {
+      if (pilha.pop() !== m[2]) return false;
+    } else pilha.push(m[2]!);
+  }
+  return !pilha.length;
+}
+
+describe("criar formas", () => {
+  it("todas as figuras e linhas saem bem formadas, no lugar pedido", () => {
+    const aba = nova().abas[0]!;
+    for (const [tipo] of [...FORMAS, ...LINHAS, ["caixa", ""]] as Array<[string, string]>) {
+      const xml = xmlDaForma(aba, tipo, R);
+      expect(bemFormado(xml), tipo).toBe(true);
+      const f = uma(xml);
+      const r = retanguloDaForma(aba, f);
+      for (const k of ["x", "y", "w", "h"] as const) expect(r[k], `${tipo} ${k}`).toBeCloseTo(R[k], 1);
+    }
+    expect(uma(xmlDaForma(aba, "caixa", R))).toMatchObject({ caixaDeTexto: true, fundo: "#FFFFFF" });
+    expect(uma(xmlDaForma(aba, "ellipse", R))).toMatchObject({ geometria: "ellipse", fundo: "#4472C4" });
+    expect(uma(xmlDaForma(aba, "setaDupla", R))).toMatchObject({ conector: true, setaInicio: true, setaFim: true });
+  });
+
+  it("salvar e reabrir mantém a forma, o texto e as cores", () => {
+    const p = nova();
+    const aba = p.abas[0]!;
+    const xml = comAparencia(comTexto(xmlDaForma(aba, "rect", R), "Olá & <tchau>\nlinha 2"), { fundo: "#FF0000", linha: null, negrito: true });
+    aba.preservado = { formas: [xml] };
+    const a = lerXlsx(escreverXlsx(p)).abas[0]!;
+    const f = lerFormas(a.preservado!.formas!, [])[0]!;
+    expect(textoDaForma(f)).toBe("Olá & <tchau>\nlinha 2");
+    expect(f).toMatchObject({ fundo: "#FF0000", linha: null });
+    expect(f.paragrafos.every((x) => x.negrito)).toBe(true);
+  });
+});
+
+describe("alterar formas", () => {
+  const DO_ARQUIVO = `<xdr:twoCellAnchor editAs="oneCell" xmlns:xdr="x" xmlns:a="y"><xdr:from><xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>2</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>3</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>5</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:sp macro="" textlink="$A$1"><xdr:nvSpPr><xdr:cNvPr id="7" name="Aviso"><a:extLst><a:ext uri="{FF2B5EF4-FFF2-40B4-BE49-F238E27FC236}"><a16:creationId xmlns:a16="z" id="{1}"/></a:ext></a:extLst></xdr:cNvPr><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr><a:prstGeom prst="roundRect"><a:avLst><a:gd name="adj" fmla="val 9000"/></a:avLst></a:prstGeom><a:ln w="12700" cap="rnd"><a:noFill/><a:prstDash val="dash"/></a:ln><a:effectLst><a:outerShdw blurRad="1"><a:srgbClr val="123456"/></a:outerShdw></a:effectLst><a:extLst><a:ext uri="{q}"><a14:hiddenFill xmlns:a14="w"><a:solidFill><a:srgbClr val="ABCDEF"/></a:solidFill></a14:hiddenFill></a:ext></a:extLst></xdr:spPr><xdr:style><a:lnRef idx="2"><a:schemeClr val="accent1"/></a:lnRef><a:fillRef idx="1"><a:schemeClr val="accent2"/></a:fillRef><a:fontRef idx="minor"><a:schemeClr val="lt1"/></a:fontRef></xdr:style><xdr:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr sz="1400" u="sng"/><a:t>um</a:t></a:r><a:r><a:rPr sz="900" b="1"/><a:t> dois</a:t></a:r></a:p><a:p><a:pPr algn="r"/><a:r><a:t>três</a:t></a:r></a:p></xdr:txBody></xdr:sp><xdr:clientData/></xdr:twoCellAnchor>`;
+
+  it("sem contorno não quer dizer sem preenchimento, e o preenchimento escondido não conta", () => {
+    expect(uma(DO_ARQUIVO)).toMatchObject({ linha: null, fundo: "#ED7D31" });
+  });
+
+  it("mudar a cor mantém tracejado, sombra e extensões, na ordem do formato", () => {
+    const x = comAparencia(DO_ARQUIVO, { fundo: "#00FF00", linha: "#0000FF", espessura: 2 });
+    expect(bemFormado(x)).toBe(true);
+    expect(uma(x)).toMatchObject({ fundo: "#00FF00", linha: "#0000FF", espessura: 2 });
+    expect(x).toContain('<a:ln w="19050" cap="rnd"><a:solidFill><a:srgbClr val="0000FF"/></a:solidFill><a:prstDash val="dash"/></a:ln><a:effectLst>');
+    expect(x).toContain("hiddenFill");
+    expect(x).toMatch(/<\/a:prstGeom><a:solidFill>/);
+    const sem = comAparencia(x, { fundo: null });
+    expect(uma(sem).fundo).toBeNull();
+    expect(sem.match(/00FF00/)).toBeNull();
+  });
+
+  it("mudar só uma linha do texto não toca no formato das outras; a ligação com a célula é desfeita", () => {
+    const x = comTexto(DO_ARQUIVO, "um dois\nTRÊS $& ok\nquatro");
+    expect(bemFormado(x)).toBe(true);
+    expect(x).toContain('<a:rPr sz="900" b="1"/><a:t> dois</a:t>');
+    expect(textoDaForma(uma(x))).toBe("um dois\nTRÊS $& ok\nquatro");
+    expect(uma(x).paragrafos.map((p) => p.alinhamento)).toEqual(["left", "right", "right"]);
+    expect(x).toContain('textlink=""');
+    expect(textoDaForma(uma(comTexto(x, "")))).toBe("");
+  });
+
+  it("formato da letra vale para todos os trechos e mantém o resto (sublinhado)", () => {
+    const x = comAparencia(DO_ARQUIVO, { tamanho: 20, corTexto: "#112233", negrito: false, alinhamento: "center", ancoraTexto: "b" });
+    expect(bemFormado(x)).toBe(true);
+    expect(x.match(/sz="2000"/g)).toHaveLength(3);
+    expect(x).toContain('u="sng"');
+    const f = uma(x);
+    expect(f.ancoraTexto).toBe("b");
+    for (const p of f.paragrafos) expect(p).toMatchObject({ tamanho: 20, cor: "#112233", negrito: false, alinhamento: "center" });
+  });
+
+  it("mover e virar uma linha; âncoras de uma célula e absoluta", () => {
+    const aba = nova().abas[0]!;
+    const l = comPosicao(xmlDaForma(aba, "seta", R), aba, { x: 10, y: 20, w: 30, h: 0 }, { h: true, v: false });
+    expect(uma(l)).toMatchObject({ virarH: true, virarV: false });
+    expect(uma(comPosicao(l, aba, R)).virarH).toBe(true); // mover não desvira
+    const um = DO_ARQUIVO.replace(/twoCellAnchor/g, "oneCellAnchor").replace(/<xdr:to>.*<\/xdr:to>/, '<xdr:ext cx="9525" cy="9525"/>');
+    const abs = um.replace(/oneCellAnchor/g, "absoluteAnchor").replace(/<xdr:from>.*<\/xdr:from>/, '<xdr:pos x="0" y="0"/>');
+    for (const x of [um, abs, DO_ARQUIVO]) {
+      const r = retanguloDaForma(aba, uma(comPosicao(x, aba, R)));
+      expect(r.x).toBeCloseTo(R.x, 1);
+      expect(r.y).toBeCloseTo(R.y, 1);
+      expect(r.w).toBeCloseTo(R.w, 1);
+      expect(r.h).toBeCloseTo(R.h, 1);
+    }
+  });
+
+  it("a cópia tem outro número e perde a identidade única", () => {
+    const aba = { ...nova().abas[0]!, preservado: { formas: [DO_ARQUIVO] } } as Aba;
+    const c = copiaDaForma(aba, DO_ARQUIVO, R);
+    expect(bemFormado(c)).toBe(true);
+    expect(c).toContain('id="8" name="Aviso"');
+    expect(c).not.toContain("creationId");
+    expect(c).toContain("hiddenFill");
+  });
+
+  it("a forma fora dos dados entra na área de impressão", () => {
+    const aba = nova().abas[0]!;
+    expect(intervaloDeImpressao(aba)).toMatchObject({ l2: 1, c2: 1 });
+    aba.preservado = { formas: [xmlDaForma(aba, "rect", { x: 0, y: 0, w: [0, 1, 2, 3, 4].reduce((n, c) => n + (aba.largurasColunas.get(c) ?? aba.larguraPadrao), 0), h: aba.alturaPadrao * 8 })] };
+    expect(intervaloDeImpressao(aba)).toMatchObject({ l2: 7, c2: 4 });
+    expect(htmlDeImpressao(aba, [])).toContain("<table");
+  });
+});

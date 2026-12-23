@@ -1,0 +1,258 @@
+import { textoDoParagrafo, type Forma } from "./formas";
+import { ancoraDePosicao } from "./grafico";
+import type { Aba } from "./model";
+
+/**
+ * Criar e alterar formas e caixas de texto. A forma continua sendo o XML da âncora (`Aba.preservado.formas`): cada função
+ * recebe esse texto e devolve outro, mexendo só no que mudou. O que o U2 não conhece (sombra, 3D, efeitos) fica como veio.
+ */
+
+const EMU = 9525;
+const emu = (px: number): number => Math.round(px * EMU);
+const X = (s: string): string => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+export interface Retangulo {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** As formas do menu Inserir → Formas. */
+export const FORMAS: Array<[string, string]> = [
+  ["rect", "Retângulo"], ["roundRect", "Retângulo arredondado"], ["ellipse", "Elipse"], ["triangle", "Triângulo"], ["rtTriangle", "Triângulo retângulo"], ["diamond", "Losango"],
+  ["parallelogram", "Paralelogramo"], ["hexagon", "Hexágono"], ["plus", "Cruz"], ["star5", "Estrela"], ["homePlate", "Etiqueta"], ["wedgeRectCallout", "Balão"],
+  ["rightArrow", "Seta para a direita"], ["leftArrow", "Seta para a esquerda"], ["upArrow", "Seta para cima"], ["downArrow", "Seta para baixo"], ["leftRightArrow", "Seta dupla"],
+];
+export const LINHAS: Array<[string, string]> = [["linha", "Linha"], ["seta", "Linha com seta"], ["setaDupla", "Linha com seta nas duas pontas"]];
+
+export interface Aparencia {
+  geometria: string;
+  /** null = sem preenchimento / sem contorno. */
+  fundo: string | null;
+  linha: string | null;
+  /** Do contorno, em px. */
+  espessura: number;
+  setaInicio: boolean;
+  setaFim: boolean;
+  negrito: boolean;
+  italico: boolean;
+  /** Em pt. */
+  tamanho: number;
+  corTexto: string;
+  alinhamento: "left" | "center" | "right";
+  ancoraTexto: "t" | "ctr" | "b";
+}
+
+// ------------------------------------------------------------------ pedaços de XML
+
+/** Põe, troca ou tira (null) um atributo na abertura de um elemento. */
+function comAtributo(abertura: string, nome: string, valor: string | null): string {
+  const re = new RegExp(`\\s${nome}="[^"]*"`);
+  if (valor === null) return abertura.replace(re, "");
+  if (re.test(abertura)) return abertura.replace(re, () => ` ${nome}="${valor}"`);
+  return abertura.replace(/\s*\/?>$/, (fim) => ` ${nome}="${valor}"${fim.trim()}`);
+}
+
+/** Troca o primeiro elemento `nome`: `f` recebe a abertura (sempre terminada em `>`), o miolo e o prefixo ("a:"). */
+function trocar(xml: string, nome: string, f: (abertura: string, miolo: string, prefixo: string) => string, todos = false): string {
+  const re = new RegExp(`<(\\w+:)?${nome}(\\s[^>]*?)?(?:/>|>([\\s\\S]*?)</(?:\\w+:)?${nome}>)`, todos ? "g" : "");
+  return xml.replace(re, (_, p: string | undefined, attrs: string | undefined, miolo: string | undefined) => f(`<${p ?? ""}${nome}${attrs ?? ""}>`, miolo ?? "", p ?? ""));
+}
+const fechar = (abertura: string, miolo: string, prefixo: string, nome: string): string => (miolo ? `${abertura}${miolo}</${prefixo}${nome}>` : abertura.replace(/>$/, "/>"));
+const alterar = (xml: string, nome: string, f: (abertura: string, miolo: string, prefixo: string) => [string, string], todos = false): string =>
+  trocar(xml, nome, (a, m, p) => {
+    const [a2, m2] = f(a, m, p);
+    return fechar(a2, m2, p, nome);
+  }, todos);
+
+const tem = (xml: string, nome: string): boolean => new RegExp(`<(?:\\w+:)?${nome}[\\s/>]`).test(xml);
+/** O prefixo do DrawingML neste trecho ("a:" em quase todo arquivo). */
+const prefixoDe = (xml: string): string => /<(\w+:)?(?:prstGeom|custGeom|bodyPr|xfrm)[\s/>]/.exec(xml)?.[1] ?? "a:";
+
+const PREENCHIMENTO = /^\s*<(\w+:)?(noFill|solidFill|gradFill|blipFill|pattFill|grpFill)(?:\s[^>]*?)?(?:\/>|>[\s\S]*?<\/(?:\w+:)?\2>)/;
+const xmlCor = (a: string, cor: string | null): string => (cor === null ? `<${a}noFill/>` : `<${a}solidFill><${a}srgbClr val="${cor.replace("#", "").toUpperCase()}"/></${a}solidFill>`);
+
+/** Separa o miolo em [até o fim do elemento `nome`, resto]; sem ele, ["", miolo]. */
+function depoisDe(miolo: string, nome: string): [string, string] {
+  const m = new RegExp(`<(?:\\w+:)?${nome}(?:\\s[^>]*?)?(?:/>|>[\\s\\S]*?</(?:\\w+:)?${nome}>)`).exec(miolo);
+  const fim = m ? m.index + m[0].length : 0;
+  return [miolo.slice(0, fim), miolo.slice(fim)];
+}
+
+// ------------------------------------------------------------------ posição
+
+/** Põe a forma no retângulo dado (px da planilha). `virar` troca os espelhos (pontas das linhas). */
+export function comPosicao(xml: string, aba: Aba, r: Retangulo, virar?: { h: boolean; v: boolean }): string {
+  const x = Math.max(0, r.x);
+  const y = Math.max(0, r.y);
+  const canto = (px: number, py: number, p: string): string => {
+    const a = ancoraDePosicao(aba, px, py);
+    return `<${p}col>${a.c}</${p}col><${p}colOff>${emu(a.dx)}</${p}colOff><${p}row>${a.l}</${p}row><${p}rowOff>${emu(a.dy)}</${p}rowOff>`;
+  };
+  const tamanho = `cx="${emu(r.w)}" cy="${emu(r.h)}"`;
+  let s = xml;
+  const raiz = /^\s*<(?:\w+:)?(\w+)/.exec(xml)?.[1];
+  if (raiz === "absoluteAnchor") s = s.replace(/<((?:\w+:)?pos)\s[^>]*?\/>/, (_, t: string) => `<${t} x="${emu(x)}" y="${emu(y)}"/>`);
+  else s = alterar(s, "from", (a, _m, p) => [a, canto(x, y, p)]);
+  if (raiz === "twoCellAnchor") s = alterar(s, "to", (a, _m, p) => [a, canto(x + r.w, y + r.h, p)]);
+  else s = s.replace(/<((?:\w+:)?ext)\s[^>]*?\/>/, (_, t: string) => `<${t} ${tamanho}/>`);
+  return alterar(s, "spPr", (ab, miolo) => {
+    const a = prefixoDe(miolo);
+    const base = tem(miolo, "xfrm") ? miolo : `<${a}xfrm></${a}xfrm>${miolo}`;
+    return [ab, alterar(base, "xfrm", (x1) => {
+      let abre = x1;
+      if (virar) abre = comAtributo(comAtributo(abre, "flipH", virar.h ? "1" : null), "flipV", virar.v ? "1" : null);
+      return [abre, `<${a}off x="${emu(x)}" y="${emu(y)}"/><${a}ext ${tamanho}/>`];
+    })];
+  });
+}
+
+// ------------------------------------------------------------------ forma nova
+
+const maiorId = (formas: string[]): number => Math.max(1, ...formas.flatMap((x) => [...x.matchAll(/<(?:\w+:)?cNvPr\s[^>]*?\bid="(\d+)"/g)].map((m) => Number(m[1]))));
+
+/** XML de uma forma nova, como o Excel grava. `tipo`: um de `FORMAS`, de `LINHAS` ou "caixa" (caixa de texto). */
+export function xmlDaForma(aba: Aba, tipo: string, r: Retangulo): string {
+  const id = maiorId(aba.preservado?.formas ?? []) + 1;
+  const tema = (val: string, sombra = ""): string => (sombra ? `<a:schemeClr val="${val}"><a:shade val="${sombra}"/></a:schemeClr>` : `<a:schemeClr val="${val}"/>`);
+  const estilo = (ln: string, fundo: string, fonte: string): string =>
+    `<xdr:style>${ln}${fundo}<a:effectRef idx="0">${tema("accent1")}</a:effectRef><a:fontRef idx="minor">${tema(fonte)}</a:fontRef></xdr:style>`;
+  const geo = (prst: string): string => `<a:prstGeom prst="${prst}"><a:avLst/></a:prstGeom>`;
+  let corpo: string;
+  if (LINHAS.some(([t]) => t === tipo)) {
+    const pontas = tipo === "linha" ? "" : `<a:ln>${tipo === "setaDupla" ? '<a:headEnd type="triangle"/>' : ""}<a:tailEnd type="triangle"/></a:ln>`;
+    corpo = `<xdr:cxnSp macro=""><xdr:nvCxnSpPr><xdr:cNvPr id="${id}" name="Conector ${id}"/><xdr:cNvCxnSpPr/></xdr:nvCxnSpPr><xdr:spPr>${geo(tipo === "linha" ? "line" : "straightConnector1")}${pontas}</xdr:spPr>${estilo(`<a:lnRef idx="1">${tema("accent1")}</a:lnRef>`, `<a:fillRef idx="0">${tema("accent1")}</a:fillRef>`, "tx1")}</xdr:cxnSp>`;
+  } else {
+    const caixa = tipo === "caixa";
+    const nome = caixa ? "CaixaDeTexto" : (FORMAS.find(([t]) => t === tipo)?.[1] ?? "Forma");
+    const pinta = caixa ? `<a:solidFill>${tema("lt1")}</a:solidFill><a:ln w="9525" cmpd="sng"><a:solidFill>${tema("lt1", "50000")}</a:solidFill></a:ln>` : "";
+    const st = caixa
+      ? estilo(`<a:lnRef idx="0">${tema("accent1")}</a:lnRef>`, `<a:fillRef idx="0">${tema("accent1")}</a:fillRef>`, "dk1")
+      : estilo(`<a:lnRef idx="2">${tema("accent1", "50000")}</a:lnRef>`, `<a:fillRef idx="1">${tema("accent1")}</a:fillRef>`, "lt1");
+    corpo = `<xdr:sp macro="" textlink=""><xdr:nvSpPr><xdr:cNvPr id="${id}" name="${X(nome)} ${id}"/><xdr:cNvSpPr${caixa ? ' txBox="1"' : ""}/></xdr:nvSpPr><xdr:spPr>${geo(caixa ? "rect" : tipo)}${pinta}</xdr:spPr>${st}<xdr:txBody><a:bodyPr vertOverflow="clip" horzOverflow="clip"${caixa ? ' wrap="square"' : ""} rtlCol="0" anchor="${caixa ? "t" : "ctr"}"/><a:lstStyle/><a:p><a:pPr algn="${caixa ? "l" : "ctr"}"/><a:endParaRPr lang="pt-BR" sz="1100"/></a:p></xdr:txBody></xdr:sp>`;
+  }
+  const xml = `<xdr:twoCellAnchor xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><xdr:from></xdr:from><xdr:to></xdr:to>${corpo}<xdr:clientData/></xdr:twoCellAnchor>`;
+  return comPosicao(xml, aba, r);
+}
+
+/** Cópia da forma, com outro número. A identidade única que o Excel dá a cada forma não pode se repetir. */
+export function copiaDaForma(aba: Aba, xml: string, r: Retangulo): string {
+  const id = maiorId(aba.preservado?.formas ?? []) + 1;
+  const sem = xml.replace(/<((?:\w+:)?ext)\s[^>]*>\s*<\w+:creationId[^>]*\/>\s*<\/\1>/g, "").replace(/<((?:\w+:)?extLst)>\s*<\/\1>/g, "");
+  return comPosicao(sem.replace(/(<(?:\w+:)?cNvPr\s[^>]*?\bid=")\d+"/, (_, a: string) => `${a}${id}"`), aba, r);
+}
+
+// ------------------------------------------------------------------ texto
+
+export const textoDaForma = (f: Forma): string => f.paragrafos.map((p) => p.texto).join("\n");
+
+const PARAGRAFO = /<(?:\w+:)?p(?:\s[^>]*?)?(?:\/>|>([\s\S]*?)<\/(?:\w+:)?p>)/g;
+const ELEMENTO = (nome: string): RegExp => new RegExp(`<(?:\\w+:)?${nome}(?:\\s[^>]*?)?(?:/>|>[\\s\\S]*?</(?:\\w+:)?${nome}>)`);
+
+/** A forma com corpo de texto (as do arquivo podem vir sem). */
+function comCorpo(xml: string): string {
+  if (tem(xml, "txBody")) return xml;
+  const p = /<(\w+:)?sp[\s>]/.exec(xml)?.[1] ?? "xdr:";
+  const a = prefixoDe(xml);
+  return xml.replace(/<\/(?:\w+:)?sp>/, (fim) => `<${p}txBody><${a}bodyPr rtlCol="0" anchor="ctr"/><${a}lstStyle/><${a}p><${a}pPr algn="ctr"/><${a}endParaRPr lang="pt-BR" sz="1100"/></${a}p></${p}txBody>${fim}`);
+}
+
+/** Troca o texto. Linhas iguais às de antes ficam como estavam; as outras herdam o formato do parágrafo no mesmo lugar. */
+export function comTexto(xml: string, texto: string): string {
+  // o texto deixa de vir da célula à qual a forma estava ligada
+  const base = comCorpo(xml).replace(/\stextlink="[^"]+"/, ' textlink=""');
+  return alterar(base, "txBody", (ab, miolo) => {
+    const a = prefixoDe(miolo);
+    const velhos = [...miolo.matchAll(PARAGRAFO)];
+    const inicio = velhos[0]?.index ?? miolo.length;
+    const novos = texto.replace(/\r\n?/g, "\n").split("\n").map((linha, i) => {
+      const mesmo = velhos[i];
+      if (mesmo && textoDoParagrafo(mesmo[1] ?? "") === linha) return mesmo[0];
+      const modelo = (mesmo ?? velhos.at(-1))?.[1] ?? "";
+      const pPr = ELEMENTO("pPr").exec(modelo)?.[0] ?? "";
+      const rPr = (ELEMENTO("rPr").exec(modelo) ?? ELEMENTO("endParaRPr").exec(modelo))?.[0].replace(/endParaRPr/g, "rPr") ?? `<${a}rPr lang="pt-BR" sz="1100"/>`;
+      return `<${a}p>${pPr}${linha ? `<${a}r>${rPr}<${a}t>${X(linha)}</${a}t></${a}r>` : rPr.replace(/(<\/?(?:\w+:)?)rPr/g, "$1endParaRPr")}</${a}p>`;
+    });
+    return [ab, miolo.slice(0, inicio) + novos.join("")];
+  });
+}
+
+// ------------------------------------------------------------------ aparência
+
+/** Aplica só o que foi pedido em `m`; o resto da forma fica como está. */
+export function comAparencia(xml: string, m: Partial<Aparencia>): string {
+  let s = xml;
+  if (m.geometria !== undefined && tem(s, "prstGeom")) s = alterar(s, "prstGeom", (ab, _m, a) => [comAtributo(ab, "prst", m.geometria!), `<${a}avLst/>`]);
+  const mexeLinha = m.linha !== undefined || m.espessura !== undefined || m.setaInicio !== undefined || m.setaFim !== undefined;
+  if (m.fundo !== undefined || mexeLinha) {
+    s = alterar(s, "spPr", (ab, miolo) => {
+      const a = prefixoDe(miolo);
+      // ordem do formato: posição, geometria, preenchimento, contorno, efeitos
+      let [antes, resto] = depoisDe(miolo, tem(miolo, "custGeom") ? "custGeom" : tem(miolo, "prstGeom") ? "prstGeom" : "xfrm");
+      const cheio = PREENCHIMENTO.exec(resto)?.[0] ?? "";
+      resto = resto.slice(cheio.length);
+      antes += m.fundo === undefined ? cheio : xmlCor(a, m.fundo);
+      if (mexeLinha) {
+        if (!/^\s*<(?:\w+:)?ln[\s/>]/.test(resto)) resto = `<${a}ln/>${resto}`;
+        resto = alterar(resto, "ln", (abre, dentro) => {
+          let d = dentro;
+          if (m.linha !== undefined) d = xmlCor(a, m.linha) + d.replace(PREENCHIMENTO, "");
+          for (const [ponta, liga] of [["headEnd", m.setaInicio], ["tailEnd", m.setaFim]] as const) {
+            if (liga === undefined) continue;
+            d = d.replace(ELEMENTO(ponta), "");
+            if (!liga) continue;
+            const nova = `<${a}${ponta} type="triangle"/>`;
+            const onde = d.search(ponta === "headEnd" ? /<(?:\w+:)?(?:tailEnd|extLst)[\s/>]/ : /<(?:\w+:)?extLst[\s/>]/);
+            d = onde < 0 ? d + nova : d.slice(0, onde) + nova + d.slice(onde);
+          }
+          return [m.espessura === undefined ? abre : comAtributo(abre, "w", String(emu(m.espessura))), d];
+        });
+      }
+      return [ab, antes + resto];
+    });
+  }
+  const mexeLetra = m.negrito !== undefined || m.italico !== undefined || m.tamanho !== undefined || m.corTexto !== undefined;
+  if (mexeLetra || m.alinhamento !== undefined || m.ancoraTexto !== undefined) {
+    s = alterar(comCorpo(s), "txBody", (ab, miolo) => {
+      const a = prefixoDe(miolo);
+      let t = m.ancoraTexto === undefined ? miolo : alterar(miolo, "bodyPr", (x, d) => [comAtributo(x, "anchor", m.ancoraTexto!), d]);
+      t = alterar(t, "p", (abre, dentro) => {
+        let d = dentro;
+        if (m.alinhamento !== undefined) {
+          const algn = { left: "l", center: "ctr", right: "r" }[m.alinhamento];
+          d = tem(d, "pPr") ? alterar(d, "pPr", (x, k) => [comAtributo(x, "algn", algn), k]) : `<${a}pPr algn="${algn}"/>${d}`;
+        }
+        if (mexeLetra) {
+          // todo trecho precisa ter onde guardar o formato
+          d = d.replace(/(<(?:\w+:)?r>)(?!\s*<(?:\w+:)?rPr)/g, (_, r: string) => `${r}<${a}rPr lang="pt-BR"/>`);
+          if (!tem(d, "rPr") && !tem(d, "endParaRPr")) d += `<${a}endParaRPr lang="pt-BR" sz="1100"/>`;
+          for (const nome of ["rPr", "endParaRPr"]) {
+            d = alterar(d, nome, (x, k) => {
+              let abreR = x;
+              if (m.tamanho !== undefined) abreR = comAtributo(abreR, "sz", String(Math.round(m.tamanho * 100)));
+              if (m.negrito !== undefined) abreR = comAtributo(abreR, "b", m.negrito ? "1" : "0");
+              if (m.italico !== undefined) abreR = comAtributo(abreR, "i", m.italico ? "1" : "0");
+              if (m.corTexto === undefined) return [abreR, k];
+              const [contorno, resto] = depoisDe(k, "ln");
+              return [abreR, contorno + xmlCor(a, m.corTexto) + resto.replace(PREENCHIMENTO, "")];
+            }, true);
+          }
+        }
+        return [abre, d];
+      }, true);
+      return [ab, t];
+    });
+  }
+  return s;
+}
+
+/** A aparência de agora, para mostrar na caixa e comparar com o que foi escolhido. */
+export function aparenciaDe(f: Forma): Aparencia {
+  const p = f.paragrafos[0];
+  return {
+    geometria: f.geometria, fundo: f.fundo, linha: f.linha, espessura: f.espessura, setaInicio: f.setaInicio, setaFim: f.setaFim,
+    negrito: !!p?.negrito, italico: !!p?.italico, tamanho: p?.tamanho ?? 11, corTexto: p?.cor ?? (f.caixaDeTexto ? "#000000" : "#FFFFFF"),
+    alinhamento: p?.alinhamento ?? "center", ancoraTexto: f.ancoraTexto,
+  };
+}

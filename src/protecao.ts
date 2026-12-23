@@ -1,3 +1,4 @@
+import { girarSha512 } from "./sha512";
 import type { Aba, Planilha } from "./model";
 import { attr, primeiro } from "./xml";
 
@@ -83,6 +84,7 @@ async function hashModerno(algoritmo: string, sal: Uint8Array, senha: string, gi
   const nome = NOMES_HASH[algoritmo.toUpperCase()];
   if (!nome) throw new Error(`algoritmo ${algoritmo}`);
   let h = new Uint8Array(await crypto.subtle.digest(nome, juntar(sal, utf16le(senha)) as Uint8Array<ArrayBuffer>));
+  if (nome === "SHA-512") return girarSha512(h, giros, false);
   const contador = new Uint8Array(4);
   for (let i = 0; i < giros; i++) {
     new DataView(contador.buffer).setUint32(0, i, true);

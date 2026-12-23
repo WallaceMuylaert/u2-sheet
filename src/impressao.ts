@@ -7,6 +7,8 @@ import { chave } from "./model";
 import type { Efeito } from "./condicional";
 import { pilhaDeFonte } from "./fontes";
 import { ancoraDePosicao, posicaoAbsoluta } from "./grafico";
+import { lerFormas, retanguloDaForma } from "./formas";
+import { lerSparklines } from "./sparklines";
 
 /** Gráfico ou imagem já convertido em imagem, ancorado como na planilha (célula + deslocamento em px). */
 export interface ObjetoImpresso {
@@ -50,6 +52,19 @@ export function intervaloDeImpressao(aba: Aba, cfg: ConfigImpressao = {}): Inter
     const fim = ancoraDePosicao(aba, pos.x + o.largura, pos.y + o.altura);
     if (fim.l > l2) l2 = fim.l;
     if (fim.c > c2) c2 = fim.c;
+  }
+  for (const f of lerFormas(aba.preservado?.formas ?? [], [])) {
+    const r = retanguloDaForma(aba, f);
+    const fim = ancoraDePosicao(aba, r.x + r.w, r.y + r.h);
+    // a borda que encosta na divisa ainda é da célula anterior
+    l2 = Math.max(l2, fim.dy > 0.5 ? fim.l : fim.l - 1);
+    c2 = Math.max(c2, fim.dx > 0.5 ? fim.c : fim.c - 1);
+  }
+  for (const g of lerSparklines(aba.preservado?.sparklines ?? [], [])) {
+    for (const s of g.itens) {
+      l2 = Math.max(l2, s.l);
+      c2 = Math.max(c2, s.c);
+    }
   }
   return l2 < 0 ? null : { l1: 0, c1: 0, l2, c2 };
 }

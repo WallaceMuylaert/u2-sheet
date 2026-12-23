@@ -11,7 +11,7 @@ Sem instalar programa, sem servidor: o arquivo é lido e desenhado na própria p
 
 ## Sumário
 
-[Uso](#uso) · [Edição](#edição) · [Fórmulas](#fórmulas) · [Tabelas, validação, notas e links](#tabelas-validação-notas-e-links) · [Gráficos e imagens](#gráficos-e-imagens) · [Imprimir e PDF](#imprimir-e-pdf) · [Formatos](#formatos-que-abre) · [Arquivos grandes](#arquivos-grandes-e-desempenho) · [Celular e acessibilidade](#celular-e-acessibilidade) · [Faixa, tema e carregamento](#faixa-de-ferramentas-tema-e-tela-de-carregamento) · [API](#api) · [Desenvolvimento](#desenvolvimento) · [Limites](#o-que-ainda-não-tem)
+[Uso](#uso) · [Edição](#edição) · [Fórmulas](#fórmulas) · [Tabelas, validação, notas e links](#tabelas-validação-notas-e-links) · [Tabela dinâmica](#tabela-dinâmica) · [Gráficos e imagens](#gráficos-e-imagens) · [Imprimir e PDF](#imprimir-e-pdf) · [Formatos](#formatos-que-abre) · [Arquivos grandes](#arquivos-grandes-e-desempenho) · [Celular e acessibilidade](#celular-e-acessibilidade) · [Faixa, tema e carregamento](#faixa-de-ferramentas-tema-e-tela-de-carregamento) · [API](#api) · [Desenvolvimento](#desenvolvimento) · [Limites](#o-que-ainda-não-tem)
 
 ## Instalação
 
@@ -88,7 +88,9 @@ Digite `=` numa célula. Funciona com **nomes em português ou inglês** (`=SOMA
 - **Constantes de matriz:** `{1,2;3,4}` (na tela em português: `{1\2;3\4}`), por exemplo `=SOMA({1,2,3}*{10,20,30})`.
 - **Nomes definidos:** `=SOMA(Vendas)`, `=Total*Taxa`. Digite um nome novo na **caixa de nome** (ao lado da barra de fórmula) com um intervalo selecionado para dar nome a ele; digitar um nome existente leva até ele. Valem para a pasta toda ou só para uma aba, acompanham inserir/excluir linhas e colunas e renomear abas, e são lidos e gravados no `.xlsx`. O **gerenciador de nomes** (guia Dados → Nomes, ou Ctrl+F3) lista, cria, troca a referência e exclui; cada passo entra no histórico (`definirNome`, `excluirNome`, `gerenciarNomes` e `nomes` na API).
 - **Tabelas:** `Tabela1[Coluna]`, `Tabela1[[#This Row],[Coluna]]`, `[@Coluna]`, `[#All]`, `[#Headers]`, `[#Totals]`, `[[Col1]:[Col2]]`.
-- **211 funções:** matemática, texto, lógica, procura (`PROCV`, `PROCX`, `ÍNDICE`, `CORRESP`, `LOOKUP`…), data e hora (`DATADIF`, `DIATRABALHO`, `FIMMÊS`, `NÚMSEMANA`…), estatística (`MÉDIASES`, `MÁXIMOSES`, `DESVPAD`, `VAR`, `PERCENTIL`, `QUARTIL`, `CORREL`, `INCLINAÇÃO`, `PREVISÃO`…), matrizes (`CLASSIFICARPOR`, `PEGAR`, `EMPILHARV`, `MATRIZ.MULT`…), financeiras (`PGTO`, `VF`, `VP`, `NPER`, `VPL`, `TIR`, `TAXA`, `IPGTO`, `PPGTO`) e informação (`É.NÚM`, `ÉERRO`…). `DESLOC` e `INDIRETO` devolvem referências (servem em `SOMA`, `LIN`, `COLS`…); `INDIRETO` só aceita referências e nomes (nunca executa o texto) e não suporta o estilo L1C1.
+- **Matrizes dinâmicas:** qualquer fórmula digitada que dê mais de um valor se espalha pelas células vizinhas (`=A1:A9*2`, `=NÚM.CARACT(A1:A9)`, `=FILTRAR(...)`), com `#SPILL!` se algo atrapalha. O `.xlsx` sai com a marca que o Excel 365 usa. A fórmula comum de um arquivo antigo continua dando um valor só. **Ctrl+Shift+Enter** faz a matricial de tamanho fixo.
+- **`LET` e `LAMBDA`:** `=LET(x;A1*2;x+x^2)`, `=MAP(A1:A9;LAMBDA(x;x*2))`, `=BYROW(A1:C9;SOMA)`; também `REDUCE`, `SCAN`, `BYCOL` e `MAKEARRAY`. Um nome definido com `LAMBDA` vira função (`=Dobro(A1)`), inclusive recursiva; recursão sem fim dá `#NUM!`.
+- **223 funções:** matemática, texto, lógica, procura (`PROCV`, `PROCX`, `ÍNDICE`, `CORRESP`, `LOOKUP`…), data e hora (`DATADIF`, `DIATRABALHO`, `FIMMÊS`, `NÚMSEMANA`…), estatística (`MÉDIASES`, `MÁXIMOSES`, `DESVPAD`, `VAR`, `PERCENTIL`, `QUARTIL`, `CORREL`, `INCLINAÇÃO`, `PREVISÃO`…), matrizes (`CLASSIFICARPOR`, `PEGAR`, `EMPILHARV`, `MATRIZ.MULT`…), financeiras (`PGTO`, `VF`, `VP`, `NPER`, `VPL`, `TIR`, `TAXA`, `IPGTO`, `PPGTO`) e informação (`É.NÚM`, `ÉERRO`…). `DESLOC` e `INDIRETO` devolvem referências (servem em `SOMA`, `LIN`, `COLS`…); `INDIRETO` só aceita referências e nomes (nunca executa o texto) e não suporta o estilo L1C1.
 - **Erros** como no Excel (`#DIV/0!`, `#VALUE!`, `#REF!`, `#NAME?`, `#N/A`, `#NUM!`); referência circular vira erro em vez de travar.
 - **Recalcula só o que depende** do que mudou (inclusive ao desfazer). **Inserir ou excluir linhas e colunas reescreve as referências**, em todas as abas.
 - **Ao abrir**, o que o Excel já calculou não é tocado; só as fórmulas que vieram sem valor são calculadas. Fórmulas compartilhadas do Excel são expandidas.
@@ -102,9 +104,25 @@ Digite `=` numa célula. Funciona com **nomes em português ou inglês** (`=SOMA
 - **Links** (Ctrl+K): externos (`http`, `https`, `mailto`, `tel`) ou para um lugar da planilha. Ctrl+clique abre (no modo só leitura, o clique simples). `javascript:`, `file:` e `data:` são bloqueados.
 - **Abas ocultas** continuam no arquivo, ainda ocultas.
 
-## Gráficos e imagens
+## Tabela dinâmica
+
+**Inserir → Tabela dinâmica** resume os dados selecionados (ou a tabela onde está a célula) numa aba nova:
+
+- vários campos nas **linhas** e nas **colunas**; datas agrupadas por ano, trimestre, mês ou ano e mês;
+- vários **valores**: soma, contagem, média, máximo, mínimo ou valores distintos, também como % do total, da linha ou da coluna;
+- **filtros** por valor, subtotais e ordem pelo nome ou pelo maior ou menor valor.
+
+O mesmo botão, dentro da aba dela, edita os campos; **Dados → Atualizar** refaz com os dados de agora. A definição acompanha renomear a origem e inserir ou excluir linhas e colunas, e volta ao reabrir o `.xlsx` no U2.
+
+## Gráficos, imagens, formas e minigráficos
 
 Colunas, barras, linhas, áreas, pizza e dispersão aparecem no lugar certo, nos temas claro e escuro, e acompanham as edições. Na aba **Inserir** dá para criar um gráfico com os dados selecionados; clique para selecionar, arraste para mover, use as alças para redimensionar e Delete para apagar. Imagens (PNG, JPEG, GIF, WebP…) são exibidas e podem ser inseridas. Gráficos e imagens são gravados no `.xlsx`.
+
+**Formas e caixas de texto** (Inserir → Formas, Caixa de texto): 17 figuras e linhas com ou sem seta. Digite para escrever na forma selecionada; arraste para mover, use as alças (ou as pontas da linha, com Shift para alinhar) e as setas do teclado para ajustar. O botão direito, ou **Formatar forma**, muda a letra, o preenchimento e o contorno, duplica e põe na frente ou atrás. As que vieram do Excel também podem ser editadas, e o que o U2 não conhece nelas (sombra, efeitos) é mantido.
+
+**Minigráficos** (Inserir → Minigráfico): linha, colunas ou ganhos/perdas dentro da célula, um por linha ou por coluna dos dados, com cor para o ponto alto, o baixo, o primeiro, o último e os negativos, eixo e escala igual para todos.
+
+Os dois são gravados no `.xlsx`, saem na impressão e podem ser desfeitos.
 
 **Formatação condicional:** realce de células por regra (maior que, texto, duplicados, top N, acima da média…), escalas de cores, barras de dados e conjuntos de ícones, no estilo do Excel.
 
@@ -127,7 +145,7 @@ Um gráfico na divisa de duas páginas pode ser cortado pelo navegador.
 - **.csv / .tsv / .txt**: separador e codificação (UTF-8, UTF-16, Windows-1252) descobertos sozinhos; linha `sep=`; zero à esquerda e números longos (CPF, processo) ficam como texto.
 - **HTML com tabela** e **Planilha XML 2003** (o "xls" que muitos sistemas exportam).
 
-Salvar: CSV/TSV voltam como CSV/TSV (UTF-8 com BOM, para o Excel ler os acentos); os outros formatos são salvos como `.xlsx`. Ainda não abre `.xls` do Excel 95 e arquivos com senha (a mensagem diz o que fazer).
+Salvar: CSV/TSV voltam como CSV/TSV (UTF-8 com BOM, para o Excel ler os acentos); os demais formatos são salvos como `.xlsx`. Arquivos abertos como `.ods` voltam como `.ods`. `.xlsx` com senha abre (pede a senha); `.xls` do Excel 95 e `.xls` com senha ainda não.
 
 ## Arquivos grandes e desempenho
 
@@ -143,13 +161,15 @@ Se o arquivo passar de `maxCelulas`, só uma parte é carregada e aparece um avi
 
 ## Celular e acessibilidade
 
-- **Toque:** um toque seleciona; dois toques seguidos editam; arrastar rola; **segurar e arrastar** seleciona um intervalo; a **pinça** muda o zoom.
+- **Toque:** um toque seleciona; dois toques seguidos editam; arrastar rola; **segurar e arrastar** seleciona um intervalo; a **pinça** muda o zoom. As bolinhas nos cantos ajustam a seleção; tocar de novo na seleção abre a barra **Editar, Copiar, Colar, Limpar, Mais**; segurar uma aba, um cabeçalho de linha ou coluna, um gráfico, uma imagem ou uma forma abre o menu dele.
+- **Tela estreita:** abaixo de 640 px de largura do componente (não da página), ou com o celular deitado, a faixa vira uma linha com os comandos mais usados e um botão para os outros, os menus sobem de baixo, os diálogos ocupam a largura toda e, com o teclado aberto, a célula em edição continua à vista. `compacto: true | false | "auto"` força ou desliga. Para respeitar o recorte da câmera, use `viewport-fit=cover` na página: `<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">`.
+- Testado em celular simulado; falta conferir em aparelhos de verdade ([lista](docs/CELULAR.md)).
 - **Leitor de tela:** como a grade é um canvas, uma região invisível anuncia a célula ativa (endereço, valor, fórmula, nota, link, lista suspensa e intervalo selecionado). Testado pelo texto anunciado; falta testar com NVDA ou VoiceOver.
 - Tudo funciona pelo teclado.
 
 ## Faixa de ferramentas, tema e tela de carregamento
 
-Com `faixa: true` aparece uma faixa como a do Excel: **Início**, **Inserir** (gráficos, imagem, tabela, link, nota), **Dados** (classificar, filtro, validação, localizar), **Layout** (impressão, congelar, ocultar) e **Exibir** (zoom de 25% a 400%, grade, cabeçalhos, barra de fórmulas, tema).
+Com `faixa: true` aparece uma faixa como a do Excel: **Início**, **Inserir** (gráficos, imagem, formas, caixa de texto, minigráficos, tabela, link, nota), **Dados** (classificar, filtro, validação, localizar), **Layout** (impressão, congelar, ocultar) e **Exibir** (zoom de 25% a 400%, grade, cabeçalhos, barra de fórmulas, tema).
 
 ![Faixa de ferramentas, aba Exibir](docs/faixa-exibir.png)
 
@@ -179,7 +199,7 @@ Métodos mais usados do `VisualizadorPlanilha` (todos documentados nos tipos):
 - **Ver ou editar:** `definirEditavel(sim)`, `definirFaixa(sim)` e `editavel`; trocar não perde a seleção, a rolagem nem o Ctrl+Z.
 - **Células:** `definirCelula`, `colarTexto`, `editarCelula`, `selecao`, `desfazer`, `refazer`.
 - **Visual:** `definirZoom`, `definirTema`, `alternarGrade`, `alternarCabecalhos`, `alternarBarraDeFormula`, `alternarCongelar`, `ajustarColunas`, `ajustarLinhas`.
-- **Recursos:** `tabela`, `editarValidacao`, `editarComentario`, `editarLink`, `classificarPersonalizado`, `alternarFiltro`, `inserirGrafico`, `inserirImagem`, `formatarCondicional`, `configurarImpressao`, `ocultarAba`.
+- **Recursos:** `tabela`, `editarValidacao`, `editarComentario`, `editarLink`, `classificarPersonalizado`, `alternarFiltro`, `inserirGrafico`, `inserirImagem`, `inserirForma`, `formatarForma`, `inserirMinigrafico`, `editarMinigrafico`, `limparMinigraficos`, `formatarCondicional`, `configurarImpressao`, `ocultarAba`.
 
 Funções soltas (rodam sem tela): `lerArquivo`, `lerXlsx`, `escreverXlsx`, `lerEmSegundoPlano`, `recalcular`, `analisar`, `avaliar`, `htmlDeImpressao`, `localizar`.
 
@@ -188,24 +208,22 @@ Funções soltas (rodam sem tela): `lerArquivo`, `lerXlsx`, `escreverXlsx`, `ler
 ```bash
 npm install
 npm run dev        # playground local
-npm test           # 353 testes de lógica
+npm test           # testes de lógica
 npm run typecheck
 npm run build      # gera ./dist (o que vai para o npm)
 npm run build:demo # gera ./site (o que vai para o GitHub Pages)
-npm run e2e        # 311 verificações no navegador de verdade
+npm run e2e        # verificações no navegador de verdade
 ```
 
-O `e2e` precisa do `npm run dev` ligado e de `PLAYWRIGHT_CHROMIUM=/caminho/do/chrome`. O playground é publicado pelo GitHub Actions a cada push na `main` (`.github/workflows/pages.yml`; em **Settings → Pages → Source: GitHub Actions**).
+O `e2e` precisa do `npm run dev -- --port 5199` ligado e de `PLAYWRIGHT_CHROMIUM=/caminho/do/chrome`. Para ir mais rápido, rode fatias ao mesmo tempo: `PARTE=1/6 npm run e2e`, `PARTE=2/6 npm run e2e`…; `SECAO=tabela` roda só as seções com esse texto. O playground é publicado pelo GitHub Actions a cada push na `main` (`.github/workflows/pages.yml`; em **Settings → Pages → Source: GitHub Actions**).
 
 ## O que ainda não tem
 
-- `.xls` do Excel 95 e arquivos com senha; nos `.xls` e `.xlsb`, as matrizes literais (e nomes definidos cuja definição não é uma referência simples); no `.xls`, os gráficos, as imagens e os links; no `.xlsb`, a formatação condicional, a validação e as tabelas (o `.xlsx` lê tudo isso).
-- Matriz dinâmica só quando a fórmula **começa** com `CLASSIFICAR`, `FILTRAR`, `ÚNICO`, `SEQUÊNCIA` ou `TRANSPOR` (ex.: `=CLASSIFICAR(FILTRAR(...))` espalha; `=TRANSPOR(A1:C3)*2` não). Faltam `CLASSIFICARPOR`, `ESCOLHERCOLS` e afins; constantes de matriz só com números, textos, lógicos e erros.
-- Tabelas dinâmicas. Formas, caixas de texto e minigráficos (sparklines) não aparecem na tela, mas continuam no `.xlsx` ao salvar. O filtro por condição ("maior que…") que vem no arquivo funciona e é mantido, mas não dá para criar um pela tela.
-- A proteção de aba e de células é mantida no arquivo, mas não impede a edição no U2.
-- Editar séries, eixos e cores de um gráfico pela tela.
-- Estilos de célula com **nome** gravado no arquivo (os prontos "Bom", "Ruim", "Título" existem, mas aplicam só o formato) e as guias Fórmulas e Revisão.
-- Notas em conversa (comentários encadeados): o texto é lido, mas gravado como nota simples.
+- `.xls` do Excel 95, `.xls` com senha e gravar com senha (o `.xlsx` com senha abre). Nos `.xls` e `.xlsb`, as matrizes literais; no `.xls`, os gráficos; nos dois, a formatação condicional, a validação e as tabelas (o `.xlsx` lê tudo isso).
+- Nas fórmulas: parâmetros opcionais de `LAMBDA` (`[x]`, `ISOMITTED`), o operador `#` (`A1#`) e `@` digitados, `GROUPBY` e `PIVOTBY`.
+- Tabela dinâmica do Excel: a do U2 vai para o arquivo como células comuns, então no Excel ela não é uma tabela dinâmica; das que vêm do Excel ficam só os valores. Também faltam expandir e recolher grupos, campo calculado e segmentação de dados.
+- Formas: girar, agrupar, sombra e efeitos (os do arquivo são mantidos; grupos e SmartArt não aparecem na tela). Minigráficos não vão junto ao copiar ou preencher células. No `.ods`, formas e minigráficos não são gravados.
+- As guias Fórmulas e Revisão.
 - Em Linux sem a Calibri, é usada a Carlito (de mesma medida), se houver acesso ao Google Fonts.
 
 Alguns recursos **não são gravados** ao salvar: tabela dinâmica (ficam os valores), macros, segmentação de dados, vínculos com outros arquivos, controles e SmartArt, entre outros. Quando o arquivo aberto tem algum deles, o U2 avisa ao editar; nesse caso, guarde o original.

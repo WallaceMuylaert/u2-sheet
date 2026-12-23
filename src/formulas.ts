@@ -10,7 +10,7 @@ import { colunaParaIndice, indiceParaColuna } from "./xlsx";
 export class ErroF {
   constructor(readonly codigo: string) {}
 }
-export const E = { NA: new ErroF("#N/A"), VALUE: new ErroF("#VALUE!"), REF: new ErroF("#REF!"), DIV0: new ErroF("#DIV/0!"), NAME: new ErroF("#NAME?"), NUM: new ErroF("#NUM!"), SPILL: new ErroF("#SPILL!") };
+export const E = { NA: new ErroF("#N/A"), VALUE: new ErroF("#VALUE!"), REF: new ErroF("#REF!"), DIV0: new ErroF("#DIV/0!"), NAME: new ErroF("#NAME?"), NUM: new ErroF("#NUM!"), SPILL: new ErroF("#SPILL!"), CALC: new ErroF("#CALC!") };
 export type Escalar = number | string | boolean | null | ErroF;
 export type V = Escalar | Escalar[][];
 
@@ -22,7 +22,7 @@ const PT: Record<string, string> = {
   POTENCIA: "POWER", RAIZ: "SQRT", "SOMASE": "SUMIF", SOMASES: "SUMIFS", "CONT.SE": "COUNTIF", "CONT.SES": "COUNTIFS", MEDIASE: "AVERAGEIF", SOMARPRODUTO: "SUMPRODUCT",
   PROCV: "VLOOKUP", PROCH: "HLOOKUP", INDICE: "INDEX", CORRESP: "MATCH", ESCOLHER: "CHOOSE", PROCX: "XLOOKUP", ESQUERDA: "LEFT", DIREITA: "RIGHT", "EXT.TEXTO": "MID",
   "NUM.CARACT": "LEN", MAIUSCULA: "UPPER", MINUSCULA: "LOWER", "PRI.MAIUSCULA": "PROPER", ARRUMAR: "TRIM", CONCATENAR: "CONCATENATE", TEXTO: "TEXT", VALOR: "VALUE",
-  EXATO: "EXACT", "E.NUM": "ISNUMBER", "E.TEXTO": "ISTEXT", "ECEL.VAZIA": "ISBLANK", EERRO: "ISERROR", "E.NAO.DISP": "ISNA", "NAO.DISP": "NA", HOJE: "TODAY", AGORA: "NOW",
+  EXATO: "EXACT", "E.NUM": "ISNUMBER", ENUM: "ISNUMBER", "E.TEXTO": "ISTEXT", ETEXTO: "ISTEXT", "ECEL.VAZIA": "ISBLANK", EERRO: "ISERROR", "E.NAO.DISP": "ISNA", "NAO.DISP": "NA", HOJE: "TODAY", AGORA: "NOW",
   DATA: "DATE", ANO: "YEAR", MES: "MONTH", DIA: "DAY", "DIA.DA.SEMANA": "WEEKDAY", MED: "MEDIAN", MAIOR: "LARGE", MENOR: "SMALL", SUBSTITUIR: "SUBSTITUTE", LOCALIZAR: "SEARCH",
   PROCURAR: "FIND", MUDAR: "REPLACE", INT: "INT", MOD: "MOD", ABS: "ABS", PI: "PI", REPT: "REPT", UNIRTEXTO: "TEXTJOIN", TETO: "CEILING", ASSOALHO: "FLOOR", TRUNCAR: "TRUNC",
   CLASSIFICAR: "SORT", FILTRAR: "FILTER", "ÚNICO": "UNIQUE", UNICO: "UNIQUE", "SEQUÊNCIA": "SEQUENCE", SEQUENCIA: "SEQUENCE", TRANSPOR: "TRANSPOSE",
@@ -59,7 +59,7 @@ export function nomeEmIngles(nome: string): string {
 }
 
 /** Funções que o Excel só reconhece no arquivo com o prefixo "_xlfn." (sem ele, viram #NOME?). */
-const COM_PREFIXO = new Set(["STDEV.S", "STDEV.P", "VAR.S", "VAR.P", "IFS", "IFNA", "SWITCH", "XOR", "MAXIFS", "MINIFS", "CONCAT", "TEXTJOIN", "XLOOKUP", "DAYS", "ISOWEEKNUM", "NUMBERVALUE", "UNICHAR", "UNICODE", "TEXTBEFORE", "TEXTAFTER", "UNIQUE", "SEQUENCE", "SORTBY", "XMATCH", "TAKE", "DROP", "CHOOSECOLS", "CHOOSEROWS", "HSTACK", "VSTACK", "TOCOL", "TOROW", "TEXTSPLIT", "PERCENTILE.INC", "PERCENTILE.EXC", "QUARTILE.INC", "QUARTILE.EXC", "RANK.EQ", "RANK.AVG", "MODE.SNGL", "COVARIANCE.P", "COVARIANCE.S", "FORECAST.LINEAR"]);
+const COM_PREFIXO = new Set(["STDEV.S", "STDEV.P", "VAR.S", "VAR.P", "IFS", "IFNA", "SWITCH", "XOR", "MAXIFS", "MINIFS", "CONCAT", "TEXTJOIN", "XLOOKUP", "DAYS", "ISOWEEKNUM", "NUMBERVALUE", "UNICHAR", "UNICODE", "TEXTBEFORE", "TEXTAFTER", "UNIQUE", "SEQUENCE", "SORTBY", "XMATCH", "TAKE", "DROP", "CHOOSECOLS", "CHOOSEROWS", "HSTACK", "VSTACK", "TOCOL", "TOROW", "TEXTSPLIT", "PERCENTILE.INC", "PERCENTILE.EXC", "QUARTILE.INC", "QUARTILE.EXC", "RANK.EQ", "RANK.AVG", "MODE.SNGL", "COVARIANCE.P", "COVARIANCE.S", "FORECAST.LINEAR", "LET", "LAMBDA", "MAP", "REDUCE", "SCAN", "BYROW", "BYCOL", "MAKEARRAY", "EXPAND", "WRAPROWS", "WRAPCOLS", "RANDARRAY"]);
 /** SORT e FILTER levem também o "_xlws.": _xlfn._xlws.SORT. */
 const COM_XLWS = new Set(["SORT", "FILTER"]);
 
@@ -88,12 +88,23 @@ export type Nodo =
   | { t: "un"; op: "-" | "+"; x: Nodo }
   | { t: "pct"; x: Nodo }
   | { t: "bin"; op: string; a: Nodo; b: Nodo }
-  | { t: "fn"; nome: string; args: Nodo[] }
+  /**
+   * Chamada pelo nome. `orig`: como foi escrito, quando não é uma função conhecida (pode ser um nome definido com LAMBDA).
+   * `local`: é uma variável de LET ou um parâmetro de LAMBDA. `levanta`: guardado no primeiro cálculo, ver `podeLevantar`.
+   */
+  | { t: "fn"; nome: string; args: Nodo[]; orig?: string | undefined; local?: true; levanta?: boolean | undefined }
+  /** Chamada do resultado de outra expressão: LAMBDA(x,x+1)(5). */
+  | { t: "chamar"; f: Nodo; args: Nodo[] }
+  /** Valor já calculado (só existe durante o cálculo). */
+  | { t: "valor"; v: V }
   | { t: "matriz"; v: Array<Array<number | string | boolean | { erro: string }>> }
   /** Referência estruturada: Tabela1[Coluna], Tabela1[[#This Row],[Coluna]], [@Coluna]... `nome` null = a tabela onde a fórmula está. */
   | { t: "tabelaRef"; nome: string | null; esp: string[]; cols: [string, string] | null }
-  /** Nome definido (Planilha.nomes / Aba.nomes); resolvido ao avaliar. */
-  | { t: "nome"; nome: string }
+  /**
+   * Nome definido (Planilha.nomes / Aba.nomes); resolvido ao avaliar. `local`: variável de LET ou parâmetro de LAMBDA.
+   * `eta`: função passada pelo nome, sem LAMBDA (`BYROW(A1:B3,SUM)`), em inglês.
+   */
+  | { t: "nome"; nome: string; local?: true; eta?: string }
   | { t: "vazio" };
 
 export class ErroDeSintaxe extends Error {}
@@ -112,7 +123,11 @@ function ponto(txt: string): Ponto | null {
 
 class Leitor {
   i = 0;
-  constructor(readonly s: string, readonly modo: Modo) {}
+  /** Pode ter variáveis (LET, LAMBDA) ou função passada pelo nome: depois de ler, `marcarLocais` passa pela árvore. */
+  readonly comLocais: boolean;
+  constructor(readonly s: string, readonly modo: Modo) {
+    this.comLocais = /(?:LET|LAMBDA|MAP|REDUCE|SCAN|BYROW|BYCOL|MAKEARRAY)\s*\(/i.test(s);
+  }
   esp(): void {
     while (this.i < this.s.length && /\s/.test(this.s[this.i]!)) this.i++;
   }
@@ -336,6 +351,13 @@ export function resolverNome(n: Extract<Nodo, { t: "nome" }>, c: Contexto): Nodo
 /** Para as funções que olham a referência (LIN, COL, LINS, COLS): troca o nome pelo que ele aponta. */
 function semNome(n: Nodo | undefined, c: Contexto): Nodo | undefined {
   let x = n;
+  if (x?.t === "nome" && x.local) {
+    const v = acharLocal(x.nome, c);
+    if (!v?.no || !v.ctx) return x;
+    const alvo = semNome(v.no, v.ctx);
+    return alvo?.t === "ref" || alvo?.t === "range" ? alvo : x;
+  }
+  if (x?.t === "tabelaRef") return resolverTabelaRef(x, c);
   for (let i = 0; i < 16 && (x?.t === "nome" || (x?.t === "fn" && (x.nome === "OFFSET" || x.nome === "INDIRECT"))); i++) x = x.t === "nome" ? resolverNome(x, c) : referenciaDinamica(x, c);
   return x;
 }
@@ -450,7 +472,17 @@ function resolverTabelaRef(n: Extract<Nodo, { t: "tabelaRef" }>, c: Contexto): N
   return l1 === l2 && c1 === c2 ? { t: "ref", aba: nomeAba, p: a } : { t: "range", aba: nomeAba, a, b };
 }
 
+/** Um termo e, se ele devolver uma função, as chamadas em seguida: LAMBDA(x,x+1)(5). */
 function parsePrimario(l: Leitor): Nodo {
+  let n = parseTermo(l);
+  while ((n.t === "fn" || n.t === "chamar") && l.prox() === "(") {
+    l.i++;
+    n = { t: "chamar", f: n, args: parseArgs(l) };
+  }
+  return n;
+}
+
+function parseTermo(l: Leitor): Nodo {
   l.esp();
   const c = l.prox();
   if (c === "(") {
@@ -537,12 +569,14 @@ function parsePrimario(l: Leitor): Nodo {
     if (l.prox() === "[") return parseTabelaRef(l, id[0]);
     if (l.prox() === "(") {
       l.i++;
-      return { t: "fn", nome: nomeEmIngles(id[0]), args: parseArgs(l) };
+      const nome = nomeEmIngles(id[0]);
+      const args = parseArgs(l);
+      return { t: "fn", nome, args, orig: l.comLocais || !conhecida(nome) ? id[0] : undefined, levanta: undefined };
     }
     const n = nomeEmIngles(id[0]);
     if (n === "TRUE") return { t: "bool", v: true };
     if (n === "FALSE") return { t: "bool", v: false };
-    return { t: "nome", nome: id[0] };
+    return { t: "nome", nome: id[0].replace(PREFIXO_LOCAL, "") };
   }
   throw new ErroDeSintaxe(`Caractere inesperado "${c}" na posição ${l.i}`);
 }
@@ -553,7 +587,74 @@ export function analisar(texto: string, modo: Modo = MODO_ARQUIVO): Nodo {
   const n = parseExpr(l);
   l.esp();
   if (l.i < texto.length) throw new ErroDeSintaxe(`Sobrou "${texto.slice(l.i)}"`);
+  if (l.comLocais) marcarLocais(n, SEM_LOCAIS);
   return n;
+}
+
+/** O arquivo do Excel escreve `_xlpm.x` nas variáveis de LET/LAMBDA e `_xleta.SUM` na função passada pelo nome. */
+const PREFIXO_LOCAL = /^_xlpm\./i;
+const PREFIXO_ETA = /^_xleta\./i;
+const SEM_LOCAIS: ReadonlySet<string> = new Set();
+/** Recebem uma função como último argumento. */
+const RECEBE_FUNCAO = new Set(["MAP", "REDUCE", "SCAN", "BYROW", "BYCOL", "MAKEARRAY"]);
+const conhecida = (nome: string): boolean => Object.prototype.hasOwnProperty.call(FUNCOES, nome);
+
+/** Depois de ler: diz quais nomes são variáveis (LET, LAMBDA) e tira o `orig` das funções conhecidas. */
+function marcarLocais(n: Nodo, escopo: ReadonlySet<string>): void {
+  const declarar = (x: Nodo, em: Set<string>): void => {
+    if (x.t !== "nome") throw new ErroDeSintaxe("LET e LAMBDA esperam um nome de variável");
+    x.local = true;
+    em.add(x.nome.toLowerCase());
+  };
+  switch (n.t) {
+    case "nome":
+      if (escopo.has(n.nome.toLowerCase())) n.local = true;
+      return;
+    case "un": case "pct": return marcarLocais(n.x, escopo);
+    case "bin":
+      marcarLocais(n.a, escopo);
+      marcarLocais(n.b, escopo);
+      return;
+    case "chamar":
+      marcarLocais(n.f, escopo);
+      for (const a of n.args) marcarLocais(a, escopo);
+      return;
+    case "fn": {
+      const escrito = (n.orig ?? n.nome).replace(PREFIXO_LOCAL, "");
+      if (escopo.has(escrito.toLowerCase())) {
+        n.local = true;
+        n.orig = escrito;
+      } else if (conhecida(n.nome)) n.orig = undefined;
+      if (!n.local && n.nome === "LET") {
+        if (n.args.length < 3 || n.args.length % 2 === 0) throw new ErroDeSintaxe("LET espera pares de nome e valor e, no fim, o cálculo");
+        const dentro = new Set(escopo);
+        for (let i = 0; i + 1 < n.args.length; i += 2) {
+          marcarLocais(n.args[i + 1]!, dentro);
+          declarar(n.args[i]!, dentro);
+        }
+        marcarLocais(n.args[n.args.length - 1]!, dentro);
+        return;
+      }
+      if (!n.local && n.nome === "LAMBDA") {
+        if (!n.args.length) throw new ErroDeSintaxe("LAMBDA espera o cálculo");
+        const dentro = new Set(escopo);
+        for (const a of n.args.slice(0, -1)) declarar(a, dentro);
+        marcarLocais(n.args[n.args.length - 1]!, dentro);
+        return;
+      }
+      for (const a of n.args) marcarLocais(a, escopo);
+      const ultimo = n.args[n.args.length - 1];
+      if (!n.local && RECEBE_FUNCAO.has(n.nome) && ultimo?.t === "nome" && !ultimo.local) {
+        const nome = ultimo.nome.replace(PREFIXO_ETA, "");
+        if (conhecida(nomeEmIngles(nome))) {
+          ultimo.nome = nome;
+          ultimo.eta = nomeEmIngles(nome);
+        }
+      }
+      return;
+    }
+    default:
+  }
 }
 
 // ------------------------------------------------------------------ árvore -> texto
@@ -565,7 +666,8 @@ function refTexto(p: Ponto): string {
 }
 const abaTexto = (a: string | null): string => (a === null ? "" : /^[A-Za-z_][\w.]*$/.test(a) ? `${a}!` : `'${a.replace(/'/g, "''")}'!`);
 
-export function paraTexto(n: Nodo, modo: Modo = MODO_ARQUIVO, nomes: "en" | "pt" = "en", pai = -1): string {
+/** `nomes`: "en" é a forma do arquivo (com os prefixos _xlfn. e _xlpm.); "pt" e "tela" são o que a pessoa vê. */
+export function paraTexto(n: Nodo, modo: Modo = MODO_ARQUIVO, nomes: "en" | "pt" | "tela" = "en", pai = -1): string {
   const rec = (x: Nodo, p = -1): string => paraTexto(x, modo, nomes, p);
   switch (n.t) {
     case "num": return String(n.v).replace(".", modo.decimal);
@@ -574,7 +676,11 @@ export function paraTexto(n: Nodo, modo: Modo = MODO_ARQUIVO, nomes: "en" | "pt"
     case "err": return n.v;
     case "vazio": return "";
     case "tabelaRef": return textoTabelaRef(n, modo.sep);
-    case "nome": return n.nome;
+    case "nome":
+      if (n.eta) return nomes === "pt" ? (EN_PARA_PT[n.eta] ?? n.eta) : nomes === "en" ? `_xleta.${n.eta}` : n.eta;
+      return n.local && nomes === "en" ? `_xlpm.${n.nome}` : n.nome;
+    case "valor": throw new Error("valor de cálculo não tem texto");
+    case "chamar": return `${rec(n.f)}(${n.args.map((a) => rec(a)).join(modo.sep)})`;
     case "matriz": {
       const sepCol = modo.decimal === "," ? "\\" : ",";
       const el = (x: number | string | boolean | { erro: string }): string =>
@@ -589,7 +695,12 @@ export function paraTexto(n: Nodo, modo: Modo = MODO_ARQUIVO, nomes: "en" | "pt"
     }
     case "un": return `${n.op}${rec(n.x, 9)}`;
     case "pct": return `${rec(n.x, 9)}%`;
-    case "fn": return `${nomes === "pt" ? (EN_PARA_PT[n.nome] ?? n.nome) : COM_XLWS.has(n.nome) ? `_xlfn._xlws.${n.nome}` : COM_PREFIXO.has(n.nome) ? `_xlfn.${n.nome}` : n.nome}(${n.args.map((a) => rec(a)).join(modo.sep)})`;
+    case "fn": {
+      const nome = n.local
+        ? `${nomes === "en" ? "_xlpm." : ""}${n.orig}`
+        : (n.orig ?? (nomes === "pt" ? (EN_PARA_PT[n.nome] ?? n.nome) : nomes === "tela" ? n.nome : COM_XLWS.has(n.nome) ? `_xlfn._xlws.${n.nome}` : COM_PREFIXO.has(n.nome) ? `_xlfn.${n.nome}` : n.nome));
+      return `${nome}(${n.args.map((a) => rec(a)).join(modo.sep)})`;
+    }
     case "bin": {
       const p = prec(n.op);
       const s = `${rec(n.a, p)}${n.op}${rec(n.b, p + 1)}`;
@@ -601,7 +712,7 @@ export function paraTexto(n: Nodo, modo: Modo = MODO_ARQUIVO, nomes: "en" | "pt"
 /** Fórmula guardada no arquivo (inglês) -> o que se mostra ao editar (idioma da região). */
 export function formulaParaTela(formula: string, r: Regiao): string {
   try {
-    return paraTexto(analisar(formula), modoDaRegiao(r), r.decimal === "," ? "pt" : "en");
+    return paraTexto(analisar(formula), modoDaRegiao(r), r.decimal === "," ? "pt" : "tela");
   } catch {
     return formula;
   }
@@ -650,27 +761,26 @@ export function deslocarReferencias(formula: string, abaDaFormula: string, abaAl
         }
         return { ...x, a: { ...x.a, [eixo]: ni }, b: { ...x.b, [eixo]: nf } };
       }
-      case "un": return { ...x, x: visita(x.x) };
-      case "pct": return { ...x, x: visita(x.x) };
-      case "bin": return { ...x, a: visita(x.a), b: visita(x.b) };
-      case "fn": return { ...x, args: x.args.map(visita) };
-      default: return x;
+      default: return mapearFilhos(x, visita);
     }
   };
   return paraTexto(visita(ast));
 }
 
-/** Aplica `f` a cada referência da árvore. */
-function mapearRefs(n: Nodo, f: (x: Extract<Nodo, { t: "ref" | "range" }>) => Nodo): Nodo {
-  const v = (x: Nodo): Nodo => mapearRefs(x, f);
+/** Cópia do nó com `f` aplicada a cada filho direto. */
+function mapearFilhos(n: Nodo, f: (x: Nodo) => Nodo): Nodo {
   switch (n.t) {
-    case "ref": case "range": return f(n);
-    case "un": return { ...n, x: v(n.x) };
-    case "pct": return { ...n, x: v(n.x) };
-    case "bin": return { ...n, a: v(n.a), b: v(n.b) };
-    case "fn": return { ...n, args: n.args.map(v) };
+    case "un": case "pct": return { ...n, x: f(n.x) };
+    case "bin": return { ...n, a: f(n.a), b: f(n.b) };
+    case "fn": return { ...n, args: n.args.map(f) };
+    case "chamar": return { ...n, f: f(n.f), args: n.args.map(f) };
     default: return n;
   }
+}
+
+/** Aplica `f` a cada referência da árvore. */
+function mapearRefs(n: Nodo, f: (x: Extract<Nodo, { t: "ref" | "range" }>) => Nodo): Nodo {
+  return n.t === "ref" || n.t === "range" ? f(n) : mapearFilhos(n, (x) => mapearRefs(x, f));
 }
 
 /** Move as referências relativas (sem $), como o Excel ao copiar ou arrastar uma fórmula. */
@@ -726,16 +836,17 @@ export function renomearNomeNaFormula(formula: string, de: string, para: string)
   }
   let mudou = false;
   const v = (x: Nodo): Nodo => {
-    switch (x.t) {
-      case "nome":
-        if (x.nome.toLowerCase() !== de.toLowerCase()) return x;
-        mudou = true;
-        return { ...x, nome: para };
-      case "un": case "pct": return { ...x, x: v(x.x) };
-      case "bin": return { ...x, a: v(x.a), b: v(x.b) };
-      case "fn": return { ...x, args: x.args.map(v) };
-      default: return x;
+    if (x.t === "nome") {
+      if (x.local || x.nome.toLowerCase() !== de.toLowerCase()) return x;
+      mudou = true;
+      return { ...x, nome: para };
     }
+    // nome definido com LAMBDA, usado como função: =Dobro(A1)
+    if (x.t === "fn" && !x.local && x.orig?.toLowerCase() === de.toLowerCase()) {
+      mudou = true;
+      return mapearFilhos({ ...x, orig: para }, v);
+    }
+    return mapearFilhos(x, v);
   };
   const novo = v(n);
   return mudou ? paraTexto(novo) : formula;
@@ -754,6 +865,20 @@ export interface Contexto {
   /** Onde está a fórmula que se avalia (para "esta linha" nas referências de tabela). */
   l?: number | undefined;
   c?: number | undefined;
+  /** Variáveis de LET e parâmetros de LAMBDA visíveis aqui (a mais recente primeiro). */
+  locais?: Local | undefined;
+}
+
+/** Função criada por LAMBDA (ou passada pelo nome), com as variáveis de onde foi criada. */
+type Funcao = { params: string[]; corpo: Nodo; ctx: Contexto } | { nativa: string };
+interface Local {
+  nome: string;
+  v: V;
+  f?: Funcao | undefined;
+  /** De onde veio o valor: LINS, DESLOC… precisam da referência, não só do valor. */
+  no?: Nodo | undefined;
+  ctx?: Contexto | undefined;
+  pai: Local | undefined;
 }
 
 const ehErro = (x: unknown): x is ErroF => x instanceof ErroF;
@@ -899,7 +1024,17 @@ export function avaliar(n: Nodo, c: Contexto): V {
     case "bool": return n.v;
     case "vazio": return null;
     case "tabelaRef": return avaliar(resolverTabelaRef(n, c), c);
+    case "valor": return n.v;
+    case "chamar": {
+      const f = funcaoDe(n.f, c);
+      return f ? aplicarNodos(f, n.args, c) : E.VALUE;
+    }
     case "nome": {
+      if (n.local) {
+        const x = acharLocal(n.nome, c);
+        return !x ? E.NAME : x.f ? E.CALC : x.v;
+      }
+      if (n.eta) return E.CALC;
       profundidadeDeNomes++;
       try {
         return avaliar(resolverNome(n, c), c);
@@ -942,10 +1077,230 @@ export function avaliar(n: Nodo, c: Contexto): V {
     });
     case "bin": return operar(n.op, ev(n.a), ev(n.b), c.regiao);
     case "fn": {
-      const f = FUNCOES[n.nome];
-      if (!f) throw new NaoSuportada(n.nome);
-      return f(n.args, c);
+      const f = n.local ? undefined : FUNCOES[n.nome];
+      if (f) return (n.levanta ??= podeLevantar(n)) ? comLevantamento(n.nome, f, n.args, c) : f(n.args, c);
+      const propria = funcaoDe({ t: "nome", nome: n.orig ?? n.nome, ...(n.local ? { local: true as const } : {}) }, c);
+      if (propria) return aplicarNodos(propria, n.args, c);
+      if (n.local) return E.VALUE;
+      throw new NaoSuportada(n.nome);
     }
+  }
+}
+
+// ---- LET, LAMBDA e as funções que recebem função
+
+function acharLocal(nome: string, c: Contexto): Local | null {
+  const alvo = nome.toLowerCase();
+  for (let x = c.locais; x; x = x.pai) if (x.nome === alvo) return x;
+  return null;
+}
+
+const tamanho = (v: V): number => (ehMatriz(v) ? v.length * (v[0]?.length ?? 0) : 1);
+const valorNo = (v: V): Nodo => ({ t: "valor", v });
+
+/** Limites do que uma fórmula pode chamar: recursão sem fim (ou que se multiplica) vira #NUM! em vez de travar a página. */
+const MAX_PROFUNDIDADE = 400;
+const MAX_CHAMADAS = 1_000_000;
+let profundidadeDeChamadas = 0;
+let chamadas = 0;
+
+/** A função que o nó representa, ou null se ele é um valor comum. */
+function funcaoDe(n: Nodo, c: Contexto): Funcao | null {
+  if (n.t === "nome") {
+    if (n.local) return acharLocal(n.nome, c)?.f ?? null;
+    if (n.eta) return { nativa: n.eta };
+    const alvo = resolverNome(n, c);
+    // um nome não enxerga as variáveis de quem o chama
+    return alvo.t === "fn" && alvo.nome === "LAMBDA" ? funcaoDe(alvo, { ...c, locais: undefined }) : null;
+  }
+  if (n.t === "fn" && !n.local && n.nome === "LAMBDA") {
+    return { params: n.args.slice(0, -1).map((x) => (x.t === "nome" ? x.nome.toLowerCase() : "")), corpo: n.args[n.args.length - 1]!, ctx: c };
+  }
+  if (n.t === "fn" && !n.local && n.nome === "LET" && n.args[n.args.length - 1]?.t === "fn" && (n.args[n.args.length - 1] as { nome: string }).nome === "LAMBDA") {
+    return funcaoDe(n.args[n.args.length - 1]!, comVariaveis(n.args, c));
+  }
+  if (n.t === "chamar") {
+    // LAMBDA(x,LAMBDA(y,x+y))(1)(2): a primeira chamada devolve outra função
+    const f = funcaoDe(n.f, c);
+    if (!f || "nativa" in f || f.corpo.t !== "fn" || f.corpo.nome !== "LAMBDA" || f.params.length !== n.args.length) return null;
+    return funcaoDe(f.corpo, ligarParametros(f, n.args.map((a) => variavel("", a, c))));
+  }
+  return null;
+}
+
+const variavel = (nome: string, n: Nodo, c: Contexto): Local => {
+  const f = funcaoDe(n, c);
+  return f ? { nome, v: null, f, pai: undefined } : { nome, v: avaliar(n, c), no: n, ctx: c, pai: undefined };
+};
+
+function comVariaveis(args: Nodo[], c: Contexto): Contexto {
+  let ctx = c;
+  for (let i = 0; i + 1 < args.length; i += 2) {
+    const nome = args[i]!;
+    ctx = { ...ctx, locais: { ...variavel(nome.t === "nome" ? nome.nome.toLowerCase() : "", args[i + 1]!, ctx), pai: ctx.locais } };
+  }
+  return ctx;
+}
+
+function ligarParametros(f: Extract<Funcao, { corpo: Nodo }>, valores: Local[]): Contexto {
+  let locais = f.ctx.locais;
+  f.params.forEach((nome, i) => (locais = { ...valores[i]!, nome, pai: locais }));
+  return { ...f.ctx, locais };
+}
+
+function aplicar(f: Funcao, valores: Local[], c: Contexto): V {
+  if ("nativa" in f) return avaliar({ t: "fn", nome: f.nativa, args: valores.map((x) => valorNo(x.v)) }, c);
+  if (valores.length !== f.params.length) return E.VALUE;
+  if (profundidadeDeChamadas >= MAX_PROFUNDIDADE || ++chamadas > MAX_CHAMADAS) return E.NUM;
+  profundidadeDeChamadas++;
+  try {
+    return avaliar(f.corpo, ligarParametros(f, valores));
+  } finally {
+    profundidadeDeChamadas--;
+  }
+}
+const aplicarNodos = (f: Funcao, args: Nodo[], c: Contexto): V => aplicar(f, args.map((a) => variavel("", a, c)), c);
+const aplicarValores = (f: Funcao, vs: V[], c: Contexto): V => aplicar(f, vs.map((v) => ({ nome: "", v, pai: undefined })), c);
+/** O resultado de cada item precisa ser um valor só (matriz dentro de matriz é #CALC!, como no Excel). */
+const umValor = (v: V): Escalar => (tamanho(v) > 1 ? E.CALC : primeiro(v));
+
+// ---- funções de um valor só recebendo uma matriz: calculam item a item
+
+const TODOS = (): boolean => true;
+const em = (...is: number[]) => (i: number): boolean => is.includes(i);
+/** Quais argumentos de cada função são "um valor só". Se um deles vier como matriz, a função é repetida para cada item. */
+const UM_VALOR = new Map<string, (i: number) => boolean>([
+  ..."ABS SQRT EXP LN LOG10 LOG INT SIGN MOD POWER ROUND ROUNDUP ROUNDDOWN TRUNC CEILING FLOOR NOT COMBIN PERMUT SINH COSH TANH ASINH ACOSH ATANH RADIANS DEGREES SIN COS TAN ASIN ACOS ATAN ATAN2 MROUND EVEN ODD QUOTIENT FACT LEFT RIGHT MID LEN UPPER LOWER PROPER TRIM CONCATENATE SUBSTITUTE REPLACE FIND SEARCH REPT EXACT TEXT VALUE FIXED ISNUMBER ISTEXT ISBLANK ISERROR ISNA ISERR ISLOGICAL ISNONTEXT ISEVEN ISODD DATE YEAR MONTH DAY WEEKDAY EDATE EOMONTH DATEDIF DAYS HOUR MINUTE SECOND TIME DATEVALUE WEEKNUM ISOWEEKNUM CHAR UNICHAR CODE UNICODE CLEAN NUMBERVALUE TEXTBEFORE TEXTAFTER PMT FV PV NPER IPMT PPMT SLN SYD EFFECT NOMINAL RANDBETWEEN"
+    .split(" ").map((n): [string, (i: number) => boolean] => [n, TODOS]),
+  ..."MATCH XMATCH XLOOKUP RANK RANK.EQ RANK.AVG FORECAST FORECAST.LINEAR".split(" ").map((n): [string, (i: number) => boolean] => [n, em(0)]),
+  ..."COUNTIF SUMIF AVERAGEIF LARGE SMALL PERCENTILE PERCENTILE.INC PERCENTILE.EXC QUARTILE QUARTILE.INC QUARTILE.EXC".split(" ").map((n): [string, (i: number) => boolean] => [n, em(1)]),
+  ..."SUMIFS AVERAGEIFS MAXIFS MINIFS".split(" ").map((n): [string, (i: number) => boolean] => [n, (i) => i > 0 && i % 2 === 0]),
+  ["COUNTIFS", (i) => i % 2 === 1],
+  ["VLOOKUP", em(0, 2)],
+  ["HLOOKUP", em(0, 2)],
+  ["NETWORKDAYS", em(0, 1)],
+  ["WORKDAY", em(0, 1)],
+  ["INDEX", em(1, 2)],
+]);
+/** Escolhem entre os argumentos: só passam a item a item se a condição (estes argumentos) for uma matriz. */
+const CONDICIONAIS = new Map<string, (i: number, n: number) => boolean>([
+  ["IF", (i) => i === 0], ["IFERROR", (i) => i === 0], ["IFNA", (i) => i === 0], ["CHOOSE", (i) => i === 0],
+  ["IFS", (i) => i % 2 === 0],
+  ["SWITCH", (i, n) => i === 0 || (i % 2 === 1 && i + 1 < n)],
+]);
+const ehSimples = (n: Nodo): boolean => n.t === "num" || n.t === "str" || n.t === "bool" || n.t === "ref" || n.t === "vazio" || n.t === "err";
+
+/** Algum argumento de "um valor só" pode vir como matriz? (Depende só da forma da fórmula: decidido uma vez por nó.) */
+function podeLevantar(n: Extract<Nodo, { t: "fn" }>): boolean {
+  const escolhe = CONDICIONAIS.get(n.nome);
+  const um = escolhe ?? UM_VALOR.get(n.nome);
+  return !!um && n.args.some((a, i) => um(i, n.args.length) && podeDarMatriz(a));
+}
+
+function comLevantamento(nome: string, f: Fn, args: Nodo[], c: Contexto): V {
+  const escolhe = CONDICIONAIS.get(nome);
+  const um = escolhe ? (i: number): boolean => escolhe(i, args.length) : UM_VALOR.get(nome)!;
+  const prontos = args.map((a, i) => (um(i) && !ehSimples(a) ? valorNo(avaliar(a, c)) : a));
+  const grande = (n: Nodo): boolean => n.t === "valor" && tamanho(n.v) > 1;
+  if (!prontos.some((a, i) => um(i) && grande(a))) return f(prontos, c);
+  // numa escolha, os resultados também podem ser matrizes e andam junto com a condição
+  const cheios = escolhe ? prontos.map((a) => (ehSimples(a) || a.t === "valor" ? a : valorNo(avaliar(a, c)))) : prontos;
+  const anda = cheios.map((a, i) => (escolhe || um(i)) && grande(a));
+  let filas = 1;
+  let cols = 1;
+  cheios.forEach((a, i) => {
+    if (!anda[i]) return;
+    const m = (a as { v: Escalar[][] }).v;
+    filas = Math.max(filas, m.length);
+    cols = Math.max(cols, m[0]!.length);
+  });
+  if (filas * cols > MAX_ITENS) return E.NUM;
+  return Array.from({ length: filas }, (_, l) => Array.from({ length: cols }, (_, k) => primeiro(f(cheios.map((a, i) => {
+    if (!anda[i]) return a;
+    const m = (a as { v: Escalar[][] }).v;
+    const linha = m[m.length === 1 ? 0 : l];
+    return valorNo(linha ? (linha.length === 1 ? linha[0]! : k < linha.length ? linha[k]! : E.NA) : E.NA);
+  }), c))));
+}
+const MAX_ITENS = 1_000_000;
+
+/**
+ * A fórmula pode devolver mais de um valor? Só olha a forma dela; na dúvida, sim.
+ * `nomes`: o que dizer de um nome definido (não se sabe para onde aponta).
+ */
+export function podeDarMatriz(n: Nodo, nomes = true, locais: ReadonlyMap<string, boolean> = new Map()): boolean {
+  const v = (x: Nodo | undefined): boolean => !!x && podeDarMatriz(x, nomes, locais);
+  switch (n.t) {
+    case "range": case "matriz": return true;
+    case "valor": return tamanho(n.v) > 1;
+    case "tabelaRef": return !(n.esp.includes("#this row") && (!n.cols || n.cols[0] === n.cols[1]));
+    case "nome": return n.local ? (locais.get(n.nome.toLowerCase()) ?? true) : nomes;
+    case "un": case "pct": return v(n.x);
+    case "bin": return v(n.a) || v(n.b);
+    case "chamar": return true;
+    case "fn": {
+      if (n.local) return true;
+      if (n.orig) return nomes;
+      if (n.nome === "LET") {
+        const dentro = new Map(locais);
+        for (let i = 0; i + 1 < n.args.length; i += 2) {
+          const x = n.args[i]!;
+          if (x.t === "nome") dentro.set(x.nome.toLowerCase(), podeDarMatriz(n.args[i + 1]!, nomes, dentro));
+        }
+        return podeDarMatriz(n.args[n.args.length - 1]!, nomes, dentro);
+      }
+      if (n.nome === "INDEX") return n.args.slice(1).some((a) => v(a) || a.t === "vazio" || (a.t === "num" && a.v === 0)) || n.args.length < 2;
+      if (n.nome === "XLOOKUP") {
+        const ret = n.args[2];
+        return v(n.args[0]) || (ret?.t === "range" ? ret.a.c !== ret.b.c && ret.a.l !== ret.b.l : !!ret && ret.t !== "ref");
+      }
+      if (n.nome === "ROW" || n.nome === "COLUMN") return v(n.args[0]);
+      if (RAIZ_DERRAMA.has(n.nome) || n.nome === "OFFSET" || n.nome === "INDIRECT") return true;
+      if (CONDICIONAIS.has(n.nome)) return n.args.some(v);
+      const um = UM_VALOR.get(n.nome);
+      return !!um && n.args.some((a, i) => um(i) && v(a));
+    }
+    default: return false;
+  }
+}
+
+/** A fórmula digitada agora se espalha se der uma matriz (`Celula.dinamica`)? */
+export function formulaPodeEspalhar(formula: string): boolean {
+  try {
+    return podeDarMatriz(analisar(formula));
+  } catch {
+    return false;
+  }
+}
+
+/** Ao gravar uma dinâmica que hoje dá um valor só: precisa da marca do Excel 365 para continuar dinâmica? */
+export function precisaDeMarcaDinamica(formula: string): boolean {
+  try {
+    return podeDarMatriz(analisar(formula), false);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Fórmula comum de um arquivo antigo (sem a marca de dinâmica): onde se espera um valor, o intervalo vale pela célula
+ * da mesma linha ou coluna da fórmula, como o Excel sempre fez (`=A1:A9*2` em C5 usa A5).
+ */
+function intersetar(n: Nodo, l: number, c: number): Nodo {
+  const v = (x: Nodo): Nodo => intersetar(x, l, c);
+  switch (n.t) {
+    case "range": {
+      const [l1, l2, c1, c2] = [Math.min(n.a.l, n.b.l), Math.max(n.a.l, n.b.l), Math.min(n.a.c, n.b.c), Math.max(n.a.c, n.b.c)];
+      const li = l1 === l2 ? l1 : c1 === c2 && l >= l1 && l <= l2 ? l : -1;
+      const ci = c1 === c2 ? c1 : l1 === l2 && c >= c1 && c <= c2 ? c : -1;
+      return li < 0 || ci < 0 ? { t: "err", v: "#VALUE!" } : { t: "ref", aba: n.aba, p: { l: li, c: ci, absL: true, absC: true } };
+    }
+    case "un": case "pct": case "bin": return mapearFilhos(n, v);
+    case "fn": {
+      const um = CONDICIONAIS.has(n.nome) ? TODOS : n.local ? undefined : UM_VALOR.get(n.nome);
+      return um ? { ...n, args: n.args.map((a, i) => (um(i) ? v(a) : a)) } : n;
+    }
+    default: return n;
   }
 }
 
@@ -1252,6 +1607,38 @@ function cortar(m: Escalar[][], nl: V | undefined, nc: V | undefined, pegar: boo
   return m.slice(l1, l2).map((linha) => linha.slice(c1, c2));
 }
 
+/** REDUCE e SCAN: percorre a matriz levando o acumulado. Sem valor inicial, começa pelo primeiro item. `passos` recebe cada parcial. */
+function acumular(a: Nodo[], c: Contexto, passos: Escalar[] | null): V {
+  const f = a.length === 3 ? funcaoDe(a[2]!, c) : null;
+  if (!f) return E.VALUE;
+  const itens = achatar(avaliar(a[1]!, c));
+  const semInicio = a[0]!.t === "vazio";
+  let acc: V = semInicio ? (itens[0] ?? null) : avaliar(a[0]!, c);
+  if (semInicio) passos?.push(primeiro(acc));
+  for (const x of semInicio ? itens.slice(1) : itens) {
+    acc = aplicarValores(f, [acc, x], c);
+    if (passos) {
+      acc = umValor(acc);
+      passos.push(acc);
+    }
+  }
+  return acc;
+}
+
+/** WRAPROWS: uma linha (ou coluna) de valores em linhas de `n`. */
+function quebrar(x: V | undefined, n: V | undefined, resto: V | undefined): V {
+  if (ehErro(x)) return x;
+  const m = matriz(x ?? null);
+  const k = paraNumero(n ?? null);
+  if (ehErro(k)) return k;
+  if (m.length > 1 && m[0]!.length > 1) return E.VALUE;
+  const w = Math.trunc(k);
+  if (w < 1) return E.NUM;
+  const itens = m.flat();
+  const vazio = resto === undefined ? E.NA : primeiro(resto);
+  return Array.from({ length: Math.ceil(itens.length / w) }, (_, l) => Array.from({ length: w }, (_, j) => (l * w + j < itens.length ? itens[l * w + j]! : vazio)));
+}
+
 const FUNCOES: Record<string, Fn> = {
   SUM: comNum((n) => n.reduce((s, x) => s + x, 0)),
   AVERAGE: comNum((n) => (n.length ? n.reduce((s, x) => s + x, 0) / n.length : E.DIV0)),
@@ -1481,8 +1868,9 @@ const FUNCOES: Record<string, Fn> = {
     const i = procurar(primeiro(alvo ?? null), b, 0);
     if (i < 0) return nao !== undefined ? nao : E.NA;
     const r = matriz(ret ?? null);
-    const vertical = matriz(busca ?? null).length > 1;
-    return vertical ? (r[i]?.[0] ?? null) : (r[0]?.[i] ?? null);
+    // o retorno pode ter várias colunas (ou linhas): vem a linha (ou coluna) inteira
+    if (matriz(busca ?? null).length > 1) return (r[i]?.length ?? 0) > 1 ? [r[i]!] : (r[i]?.[0] ?? null);
+    return r.length > 1 ? r.map((linha) => [linha[i] ?? null]) : (r[0]?.[i] ?? null);
   }),
   MATCH: forte(([alvo, lista, tipo]) => {
     const t = tipo === undefined ? 1 : paraNumero(tipo);
@@ -1591,7 +1979,80 @@ const FUNCOES: Record<string, Fn> = {
     const r = arred(x, Math.trunc(d), "r");
     return formatarValor(r, `${sem ? "0" : "#,##0"}${casas ? "." + "0".repeat(casas) : ""}`, c.regiao);
   }),
+  // ---- LET, LAMBDA e as que recebem uma função
+  LET: (a, c) => avaliar(a[a.length - 1]!, comVariaveis(a, c)),
+  /** Uma função sozinha na célula, sem ser chamada: #CALC!, como no Excel. */
+  LAMBDA: () => E.CALC,
+  MAP: (a, c) => {
+    const f = a.length > 1 ? funcaoDe(a[a.length - 1]!, c) : null;
+    if (!f) return E.VALUE;
+    const ms = a.slice(0, -1).map((x) => matriz(avaliar(x, c)));
+    const filas = Math.max(...ms.map((m) => m.length));
+    const cols = Math.max(...ms.map((m) => m[0]?.length ?? 0));
+    return Array.from({ length: filas }, (_, l) => Array.from({ length: cols }, (_, k) => {
+      const itens = ms.map((m) => (m.length === 1 && m[0]!.length === 1 ? m[0]![0]! : l < m.length && k < m[l]!.length ? m[l]![k]! : E.NA));
+      return umValor(aplicarValores(f, itens, c));
+    }));
+  },
+  REDUCE: (a, c) => acumular(a, c, null),
+  SCAN: (a, c) => {
+    const passos: Escalar[] = [];
+    const r = acumular(a, c, passos);
+    if (!passos.length) return r;
+    const m = matriz(avaliar(a[1]!, c));
+    const w = m[0]!.length;
+    return m.map((_, l) => passos.slice(l * w, (l + 1) * w));
+  },
+  BYROW: (a, c) => {
+    const f = a.length === 2 ? funcaoDe(a[1]!, c) : null;
+    return f ? matriz(avaliar(a[0]!, c)).map((linha) => [umValor(aplicarValores(f, [[linha]], c))]) : E.VALUE;
+  },
+  BYCOL: (a, c) => {
+    const f = a.length === 2 ? funcaoDe(a[1]!, c) : null;
+    if (!f) return E.VALUE;
+    const m = matriz(avaliar(a[0]!, c));
+    return [(m[0] ?? []).map((_, k) => umValor(aplicarValores(f, [m.map((linha) => [linha[k] ?? null])], c)))];
+  },
+  MAKEARRAY: (a, c) => {
+    const f = a.length === 3 ? funcaoDe(a[2]!, c) : null;
+    if (!f) return E.VALUE;
+    const filas = paraNumero(avaliar(a[0]!, c));
+    const cols = paraNumero(avaliar(a[1]!, c));
+    if (ehErro(filas)) return filas;
+    if (ehErro(cols)) return cols;
+    const [nl, nc] = [Math.trunc(filas), Math.trunc(cols)];
+    if (nl < 1 || nc < 1) return E.VALUE;
+    if (nl * nc > MAX_ITENS) return E.NUM;
+    return Array.from({ length: nl }, (_, l) => Array.from({ length: nc }, (_, k) => umValor(aplicarValores(f, [l + 1, k + 1], c))));
+  },
   // ---- matrizes
+  EXPAND: forte(([x, nl, nc, resto]) => {
+    if (ehErro(x)) return x;
+    const m = matriz(x ?? null);
+    const larg = m[0]?.length ?? 0;
+    const L = nl === undefined || nl === null ? m.length : paraNumero(nl);
+    const C = nc === undefined || nc === null ? larg : paraNumero(nc);
+    if (ehErro(L)) return L;
+    if (ehErro(C)) return C;
+    if (Math.trunc(L) < m.length || Math.trunc(C) < larg) return E.VALUE;
+    if (L * C > MAX_ITENS) return E.NUM;
+    const vazio = resto === undefined ? E.NA : primeiro(resto);
+    return Array.from({ length: Math.trunc(L) }, (_, l) => Array.from({ length: Math.trunc(C) }, (_, k) => (l < m.length && k < larg ? m[l]![k]! : vazio)));
+  }),
+  WRAPROWS: forte(([x, n, resto]) => quebrar(x, n, resto)),
+  WRAPCOLS: forte(([x, n, resto]) => {
+    const m = quebrar(x, n, resto);
+    return ehMatriz(m) ? m[0]!.map((_, k) => m.map((linha) => linha[k]!)) : m;
+  }),
+  RANDARRAY: forte(([nl, nc, min, max, inteiro]) => {
+    const n = [nl ?? 1, nc ?? 1, min ?? 0, max ?? 1].map(paraNumero);
+    for (const x of n) if (ehErro(x)) return x;
+    const [L, C, a, b] = n as [number, number, number, number];
+    const so = inteiro !== undefined && paraBool(inteiro) === true;
+    if (Math.trunc(L) < 1 || Math.trunc(C) < 1 || a > b || (so && !(Number.isInteger(a) && Number.isInteger(b)))) return E.VALUE;
+    if (L * C > MAX_ITENS) return E.NUM;
+    return Array.from({ length: Math.trunc(L) }, () => Array.from({ length: Math.trunc(C) }, () => (so ? a + Math.floor(Math.random() * (b - a + 1)) : a + Math.random() * (b - a))));
+  }),
   MMULT: forte(([a, b]) => {
     if (ehErro(a)) return a;
     if (ehErro(b)) return b;
@@ -2124,20 +2585,40 @@ const FUNCOES: Record<string, Fn> = {
   OFFSET: (a, c) => avaliar(referenciaDinamica({ t: "fn", nome: "OFFSET", args: a }, c), c),
   INDIRECT: (a, c) => avaliar(referenciaDinamica({ t: "fn", nome: "INDIRECT", args: a }, c), c),
   ROW: (a, c) => {
+    if (!a.length) return c.l === undefined ? E.VALUE : c.l + 1;
     const n = semNome(a[0], c);
-    return n?.t === "ref" ? n.p.l + 1 : n?.t === "range" ? Math.min(n.a.l, n.b.l) + 1 : E.VALUE;
+    if (n?.t === "ref") return n.p.l + 1;
+    if (n?.t !== "range") return E.VALUE;
+    const l1 = Math.min(n.a.l, n.b.l);
+    const l2 = Math.max(n.a.l, n.b.l);
+    if (l1 === l2) return l1 + 1;
+    // coluna inteira: só até onde a planilha tem linhas
+    const fim = l2 === LIM_L ? Math.max(l1, (c.p.abas[abaIndice(c, n.aba)]?.linhas ?? 1) - 1) : l2;
+    return Array.from({ length: fim - l1 + 1 }, (_, i) => [l1 + i + 1]);
   },
   COLUMN: (a, c) => {
+    if (!a.length) return c.c === undefined ? E.VALUE : c.c + 1;
     const n = semNome(a[0], c);
-    return n?.t === "ref" ? n.p.c + 1 : n?.t === "range" ? Math.min(n.a.c, n.b.c) + 1 : E.VALUE;
+    if (n?.t === "ref") return n.p.c + 1;
+    if (n?.t !== "range") return E.VALUE;
+    const c1 = Math.min(n.a.c, n.b.c);
+    const c2 = Math.max(n.a.c, n.b.c);
+    if (c1 === c2) return c1 + 1;
+    return [Array.from({ length: c2 - c1 + 1 }, (_, i) => c1 + i + 1)];
   },
   ROWS: (a, c) => {
     const n = semNome(a[0], c);
-    return n?.t === "ref" ? 1 : n?.t === "range" ? Math.abs(n.b.l - n.a.l) + 1 : E.VALUE;
+    if (n?.t === "ref") return 1;
+    if (n?.t === "range") return Math.abs(n.b.l - n.a.l) + 1;
+    const v = n ? avaliar(n, c) : E.VALUE;
+    return ehErro(v) ? v : matriz(v).length;
   },
   COLUMNS: (a, c) => {
     const n = semNome(a[0], c);
-    return n?.t === "ref" ? 1 : n?.t === "range" ? Math.abs(n.b.c - n.a.c) + 1 : E.VALUE;
+    if (n?.t === "ref") return 1;
+    if (n?.t === "range") return Math.abs(n.b.c - n.a.c) + 1;
+    const v = n ? avaliar(n, c) : E.VALUE;
+    return ehErro(v) ? v : (matriz(v)[0]?.length ?? 1);
   },
   LOOKUP: forte(([alvo, vetor, resultado]) => {
     const x = primeiro(alvo ?? null);
@@ -2211,6 +2692,9 @@ const FUNCOES: Record<string, Fn> = {
     newton((r) => (r === 0 ? pv! + pmt! * n! + fv : pv! * (1 + r) ** n! + (pmt! * (1 + r * tipo) * ((1 + r) ** n! - 1)) / r + fv), palpite))),
 };
 
+/** Nomes (em inglês) de todas as funções que o U2 calcula. */
+export const NOMES_DAS_FUNCOES: readonly string[] = Object.keys(FUNCOES);
+
 // ------------------------------------------------------------------ recálculo da planilha
 
 export interface OpcoesRecalculo {
@@ -2243,9 +2727,11 @@ function arvoreDe(formula: string): Nodo {
 }
 
 /** Funções cujo resultado, se for uma matriz, se espalha pelas células vizinhas (derrame). */
-const RAIZ_DERRAMA = new Set(["SORT", "FILTER", "UNIQUE", "SEQUENCE", "TRANSPOSE", "SORTBY", "TAKE", "DROP", "CHOOSECOLS", "CHOOSEROWS", "HSTACK", "VSTACK", "TOCOL", "TOROW", "TEXTSPLIT", "MMULT"]);
+const RAIZ_DERRAMA = new Set(["SORT", "FILTER", "UNIQUE", "SEQUENCE", "TRANSPOSE", "SORTBY", "TAKE", "DROP", "CHOOSECOLS", "CHOOSEROWS", "HSTACK", "VSTACK", "TOCOL", "TOROW", "TEXTSPLIT", "MMULT", "MAP", "SCAN", "BYROW", "BYCOL", "MAKEARRAY", "REDUCE", "EXPAND", "WRAPROWS", "WRAPCOLS", "RANDARRAY"]);
+/** Fórmulas que dependem de onde estão: tabela (`[@Coluna]`), LIN() e COL() sem argumento (também pela função passada pelo nome). */
+const precisaDoLugar = (formula: string): boolean => formula.includes("[") || /\b(?:ROW|COLUMN)\(\)/.test(formula);
 /** Teste barato antes de analisar a fórmula: só quem cita uma dessas funções pode derramar. */
-const PODE_DERRAMAR = /(?:SORT|FILTER|UNIQUE|SEQUENCE|TRANSPOSE|SORTBY|TAKE|DROP|CHOOSECOLS|CHOOSEROWS|HSTACK|VSTACK|TOCOL|TOROW|TEXTSPLIT|MMULT)\(/;
+const PODE_DERRAMAR = /(?:SORT|FILTER|UNIQUE|SEQUENCE|TRANSPOSE|SORTBY|TAKE|DROP|CHOOSECOLS|CHOOSEROWS|HSTACK|VSTACK|TOCOL|TOROW|TEXTSPLIT|MMULT|MAP|SCAN|BYROW|BYCOL|MAKEARRAY|REDUCE|EXPAND|WRAPROWS|WRAPCOLS|RANDARRAY)\(/;
 const raizDerrama = (formula: string): boolean => {
   try {
     const n = arvoreDe(formula);
@@ -2322,6 +2808,7 @@ function limparDerrame(aba: Aba, l0: number, c0: number, cel: Celula): void {
 
 /** Espalha a matriz a partir da origem. Devolve o valor da origem (ou #SPILL! se algo ocupa o caminho). */
 function derramar(p: Planilha, aba: Aba, l0: number, c0: number, cel: Celula, m: Escalar[][], regiao: Regiao): Escalar {
+  if (!m.length || !m[0]?.length) return E.CALC;
   limparDerrame(aba, l0, c0, cel);
   const filas = m.length;
   const cols = m[0]?.length ?? 0;
@@ -2331,7 +2818,10 @@ function derramar(p: Planilha, aba: Aba, l0: number, c0: number, cel: Celula, m:
     for (let c = c0; c < c0 + cols; c++) {
       if (l === l0 && c === c0) continue;
       const x = aba.celulas.get(chave(l, c));
-      if (x && (x.formula !== undefined || x.valor !== null)) return E.SPILL;
+      if (x && (x.formula !== undefined || x.valor !== null)) {
+        PLANILHAS_COM_DERRAME.add(p); // liberar o caminho precisa recalcular esta célula, que não depende dele
+        return E.SPILL;
+      }
     }
   }
   for (let l = 0; l < filas; l++) {
@@ -2389,11 +2879,36 @@ export function recalcular(p: Planilha, o: OpcoesRecalculo = {}): number {
   const sujas = afetadas ? new Set(afetadas.map((e) => e.cel)) : null;
   const feito = new Map<Celula, Escalar>();
   const emCurso = new Set<Celula>();
+  /** Células sem fórmula (vazias ou preenchidas por um derrame) que alguma fórmula leu: se um derrame as mudar, é preciso outra passada. */
+  const lidas = new Set<string>();
+  let anotar = false;
+  let relerDerrames = false;
+  /** Faz a mudança num derrame e vê se ela mexeu em algo que já tinha sido lido. */
+  const comDerrame = (ai: number, l: number, c: number, cel: Celula, f: () => Escalar): Escalar => {
+    const aba = p.abas[ai]!;
+    const retrato = (d: { filas: number; cols: number } | undefined, para: Map<string, unknown>): void => {
+      for (let i = 0; d && i < d.filas; i++) {
+        for (let j = 0; j < d.cols; j++) {
+          const k = chave(l + i, c + j);
+          if ((i || j) && lidas.has(`${ai}|${k}`)) para.set(k, aba.celulas.get(k)?.valor ?? null);
+        }
+      }
+    };
+    const antes = new Map<string, unknown>();
+    if (lidas.size) retrato(cel.derrame, antes);
+    const v = f();
+    if (!lidas.size || relerDerrames) return v;
+    const depois = new Map<string, unknown>();
+    retrato(cel.derrame, depois);
+    for (const k of new Set([...antes.keys(), ...depois.keys()])) if ((antes.get(k) ?? null) !== (depois.get(k) ?? null)) relerDerrames = true;
+    return v;
+  };
   const ctx: Contexto = {
     p, aba: 0, regiao, agora: o.agora ?? new Date(),
     valorDe(ai, l, c) {
       const aba = p.abas[ai];
       const cel = aba?.celulas.get(chave(l, c));
+      if (anotar && cel?.formula === undefined && (!cel || cel.deOrigem || cel.valor === null)) lidas.add(`${ai}|${chave(l, c)}`);
       if (!aba || !cel) return null;
       if (cel.formula === undefined || (o.somenteSemValor && cel.valor !== null) || (sujas && !sujas.has(cel))) return valorDaCelula(cel);
       if (feito.has(cel)) return feito.get(cel)!;
@@ -2401,15 +2916,19 @@ export function recalcular(p: Planilha, o: OpcoesRecalculo = {}): number {
       emCurso.add(cel);
       let v: Escalar;
       try {
-        const r = avaliar(arvoreDe(cel.formula), ai === ctx.aba && !cel.formula.includes("[") ? ctx : { ...ctx, aba: ai, l, c });
-        if (cel.matriz && aba) v = preencherMatriz(p, aba, l, c, cel, r, regiao);
-        else if (ehMatriz(r) && aba && (cel.derrame || raizDerrama(cel.formula))) v = derramar(p, aba, l, c, cel, r, regiao);
+        const local = ai === ctx.aba && !precisaDoLugar(cel.formula) ? ctx : { ...ctx, aba: ai, l, c };
+        if (profundidadeDeChamadas === 0) chamadas = 0;
+        const r = avaliar(arvoreDe(cel.formula), local);
+        const espalha = !cel.matriz && (ehMatriz(r) || cel.derrame) && (cel.dinamica || cel.derrame || raizDerrama(cel.formula));
+        if (cel.matriz) v = comDerrame(ai, l, c, cel, () => preencherMatriz(p, aba, l, c, cel, r, regiao));
+        else if (ehMatriz(r) && espalha) v = comDerrame(ai, l, c, cel, () => derramar(p, aba, l, c, cel, r, regiao));
         else {
-          if (cel.derrame && aba && raizDerrama(cel.formula)) limparDerrame(aba, l, c, cel);
-          v = primeiro(r);
+          if (cel.derrame && espalha) comDerrame(ai, l, c, cel, () => (limparDerrame(aba, l, c, cel), null));
+          v = tamanho(r) > 1 ? primeiro(avaliar(intersetar(arvoreDe(cel.formula), l, c), local)) : primeiro(r);
         }
       } catch (e) {
-        v = e instanceof NaoSuportada ? valorDaCelula(cel) : E.NAME;
+        // RangeError: contas aninhadas demais para a pilha do navegador
+        v = e instanceof NaoSuportada ? valorDaCelula(cel) : e instanceof RangeError ? E.NUM : E.NAME;
       }
       emCurso.delete(cel);
       feito.set(cel, v);
@@ -2449,14 +2968,21 @@ export function recalcular(p: Planilha, o: OpcoesRecalculo = {}): number {
       for (const [k, cel] of aba.celulas) {
         if (cel.formula === undefined) continue;
         if (o.somenteSemValor && cel.valor !== null) continue;
-        (cel.derrame !== undefined || cel.matriz !== undefined || (PODE_DERRAMAR.test(cel.formula) && raizDerrama(cel.formula)) ? primeiras : depois).push([ai, k, cel]);
+        (cel.dinamica || cel.derrame !== undefined || cel.matriz !== undefined || (PODE_DERRAMAR.test(cel.formula) && raizDerrama(cel.formula)) ? primeiras : depois).push([ai, k, cel]);
       }
     });
-    for (const lista of [primeiras, depois]) {
-      for (const [ai, k, cel] of lista) {
-        const virgula = k.indexOf(",");
-        atualizar(ai, +k.slice(0, virgula), +k.slice(virgula + 1), cel);
+    anotar = primeiras.length > 0;
+    // um derrame pode mudar o que outra fórmula já leu (um que usa o resultado do outro): repete até assentar
+    for (let passada = 0; passada < 6; passada++) {
+      relerDerrames = false;
+      for (const lista of [primeiras, depois]) {
+        for (const [ai, k, cel] of lista) {
+          const virgula = k.indexOf(",");
+          atualizar(ai, +k.slice(0, virgula), +k.slice(virgula + 1), cel);
+        }
       }
+      if (!relerDerrames) break;
+      feito.clear();
     }
   }
   // o primeiro derrame da pasta: as vizinhas já calculadas podem ter lido antes de ele chegar

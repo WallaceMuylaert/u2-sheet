@@ -2,11 +2,11 @@
 <html lang="pt-BR">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <link rel="icon" href="data:," />
     <title>U2 Sheet — visualizador de .xlsx no navegador</title>
     <style>
-      html, body { margin: 0; height: 100%; font: 14px system-ui, sans-serif; }
+      html, body { margin: 0; height: 100%; height: 100dvh; font: 14px system-ui, sans-serif; }
       body { display: flex; flex-direction: column; }
       #grade { flex: 1; min-height: 0; position: relative; }
       #grade.arrastando::after { content: "Solte a planilha aqui (.xlsx, .xls, .ods, .csv…)"; position: absolute; inset: 0; display: grid; place-items: center; background: rgba(16,124,65,.15); font-size: 20px; color: #107c41; border: 3px dashed #107c41; }

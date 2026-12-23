@@ -4,7 +4,8 @@ import { chave, type NomeDefinido, type Aba, type Borda, type Celula, type Estil
 import { formatarValor, PT_BR, type Regiao } from "./numfmt";
 import { serialDeData } from "./datas";
 import { indiceParaColuna } from "./xlsx";
-import { deslocarReferencias, formulaDeTela, copiarFormula } from "./formulas";
+import { deslocarDinamica } from "./dinamica";
+import { deslocarReferencias, formulaDeTela, copiarFormula, formulaPodeEspalhar } from "./formulas";
 
 export { serialDeData };
 
@@ -174,6 +175,7 @@ export function mudancaTexto(planilha: Planilha, aba: Aba, l: number, c: number,
     // Guarda no formato do arquivo (inglês); o valor é calculado por `recalcular`. Fórmula mal escrita fica como #NAME?.
     const guardada = formulaDeTela(it.formula, regiao);
     cel.formula = guardada ?? it.formula;
+    if (guardada !== null && formulaPodeEspalhar(guardada)) cel.dinamica = true;
     if (guardada === null) {
       cel.texto = "#NAME?";
       cel.erro = true;
@@ -201,7 +203,14 @@ export function mudancaEstilo(planilha: Planilha, aba: Aba, l: number, c: number
   const estilo = estiloDerivado(planilha, antes?.estilo ?? 0, ajuste);
   const depois: Celula = { valor: antes?.valor ?? null, texto: "", estilo };
   if (antes?.erro) depois.erro = true;
-  if (antes?.formula !== undefined) depois.formula = antes.formula;
+  if (antes?.formula !== undefined) {
+    depois.formula = antes.formula;
+    // mudar a aparência não muda o tipo da fórmula (matricial, dinâmica) nem o tamanho que ela ocupa
+    if (antes.dinamica) depois.dinamica = true;
+    if (antes.matriz) depois.matriz = antes.matriz;
+    if (antes.derrame) depois.derrame = antes.derrame;
+  }
+  if (antes?.deOrigem) depois.deOrigem = antes.deOrigem;
   // mexer na fonte vale para o texto todo; fundo, bordas e alinhamento não tocam nas partes formatadas
   if (antes?.rico && !(["negrito", "italico", "sublinhado", "tachado", "fonte", "tamanho", "cor"] as const).some((k) => ajuste[k] !== undefined)) depois.rico = antes.rico;
   depois.texto = antes?.erro ? antes.texto : formatarValor(depois.valor, planilha.estilos[estilo]?.formato ?? "General", regiao);
@@ -417,9 +426,9 @@ export function mudancasMatriz(planilha: Planilha, aba: Aba, i: Intervalo, texto
   const filas = i.l2 - i.l1 + 1;
   const cols = i.c2 - i.c1 + 1;
   origem.depois = { ...origem.depois };
-  if (filas * cols > 1) origem.depois.matriz = { filas, cols };
-  else delete origem.depois.matriz;
+  origem.depois.matriz = { filas, cols };
   delete origem.depois.derrame;
+  delete origem.depois.dinamica;
   const m: Mudanca[] = [origem];
   for (let l = i.l1; l <= i.l2; l++) {
     for (let c = i.c1; c <= i.c2; c++) {
@@ -618,11 +627,16 @@ function comandoEstrutura(aba: Aba, rotulo: string, operar: () => void, planilha
   type FotoDeOutra = [Aba, Map<string, Celula>, Preservado | undefined];
   const outras = (): FotoDeOutra[] => (planilha ? planilha.abas.filter((a) => a !== aba).map((a): FotoDeOutra => [a, new Map(a.celulas), a.preservado]) : []);
   // listas de nomes são trocadas por inteiro (nunca mexidas no lugar), então guardar a referência basta
-  const nomesAgora = (): Array<[{ nomes?: NomeDefinido[] | undefined }, NomeDefinido[] | undefined]> => (planilha ? [planilha, ...planilha.abas].map((d) => [d, d.nomes] as [{ nomes?: NomeDefinido[] | undefined }, NomeDefinido[] | undefined]) : []);
+  // (as definições de tabela dinâmica também: apontam para células de outra aba)
+  type Dono = { nomes?: NomeDefinido[] | undefined; dinamica?: Aba["dinamica"] };
+  const nomesAgora = (): Array<[Dono, NomeDefinido[] | undefined, Aba["dinamica"]]> => (planilha ? [planilha as Dono, ...planilha.abas].map((d) => [d, d.nomes, d.dinamica]) : []);
   let nomesAntes: ReturnType<typeof nomesAgora> = [];
   let nomesDepois: ReturnType<typeof nomesAgora> = [];
   const voltaNomes = (l: ReturnType<typeof nomesAgora>): void => {
-    for (const [d, n] of l) d.nomes = n;
+    for (const [d, n, din] of l) {
+      d.nomes = n;
+      if (d.dinamica || din) d.dinamica = din;
+    }
   };
   let outrasAntes: FotoDeOutra[] = [];
   let outrasDepois: FotoDeOutra[] = [];
@@ -668,6 +682,7 @@ function ajustarFormulas(planilha: Planilha | undefined, aba: Aba, eixo: "l" | "
     }
   }
   for (const a of planilha.abas) if (a.preservado) a.preservado = deslocarFormulasPreservadas(a.preservado, a.nome, aba.nome, eixo, em, n, modo);
+  for (const a of planilha.abas) if (a.dinamica && a.dinamica.origem.toLowerCase() === aba.nome.toLowerCase()) a.dinamica = deslocarDinamica(a.dinamica, eixo, em, n, modo);
   // nomes definidos também apontam para células
   const ajustar = (dono: { nomes?: NomeDefinido[] | undefined }, abaDoNome: string): void => {
     if (dono.nomes) dono.nomes = dono.nomes.map((x) => ({ ...x, ref: deslocarReferencias(x.ref, abaDoNome, aba.nome, eixo, em, n, modo) }));
@@ -890,7 +905,8 @@ export function copiarCelulas(aba: Aba, i: Intervalo): CopiaInterna {
       const x = aba.celulas.get(chave(l, c));
       if (x) {
         const { derrame: _d, deOrigem: _o, matriz: _m, ...resto } = x; // o derrame é da origem, não de quem copia
-        linha.push(resto);
+        // a matricial de uma célula só vai junto; a de várias não se copia em parte
+        linha.push(_m && _m.filas * _m.cols === 1 ? { ...resto, matriz: _m } : resto);
       } else linha.push(undefined);
     }
     celulas.push(linha);
@@ -923,7 +939,13 @@ export function mudancasColar(planilha: Planilha, aba: Aba, copia: CopiaInterna,
         if (!destino && estilo === 0) continue;
         const cel: Celula = { valor: destino?.valor ?? null, texto: "", estilo };
         if (destino?.erro) cel.erro = true;
-        if (destino?.formula !== undefined) cel.formula = destino.formula;
+        if (destino?.formula !== undefined) {
+          cel.formula = destino.formula;
+          if (destino.dinamica) cel.dinamica = true;
+          if (destino.matriz) cel.matriz = destino.matriz;
+          if (destino.derrame) cel.derrame = destino.derrame;
+        }
+        if (destino?.deOrigem) cel.deOrigem = destino.deOrigem;
         if (destino?.rico) cel.rico = destino.rico;
         cel.texto = destino?.erro ? destino.texto : formatarValor(cel.valor, fmtDe(estilo), regiao);
         m.push(mudanca(aba, l, c, cel));
@@ -947,7 +969,11 @@ export function mudancasColar(planilha: Planilha, aba: Aba, copia: CopiaInterna,
       }
       const cel: Celula = { valor: origem.valor, texto: origem.texto, estilo };
       if (origem.erro) cel.erro = true;
-      if (modo === "formulas" && origem.formula !== undefined) cel.formula = copiarFormula(origem.formula, l - (copia.l1 + dl), c - (copia.c1 + dc));
+      if (modo === "formulas" && origem.formula !== undefined) {
+        cel.formula = copiarFormula(origem.formula, l - (copia.l1 + dl), c - (copia.c1 + dc));
+        if (origem.dinamica) cel.dinamica = true;
+        if (origem.matriz) cel.matriz = origem.matriz;
+      }
       if (!origem.erro) cel.texto = formatarValor(origem.valor, fmtDe(estilo), regiao);
       m.push(mudanca(aba, l, c, cel));
     }

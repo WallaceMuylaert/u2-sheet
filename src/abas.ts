@@ -87,6 +87,11 @@ function trocarReferencias(p: Planilha, de: string, para: string | null): () => 
       g.xmlOriginal = undefined;
       desfazer.push(() => void (g.xmlOriginal = xml));
     }
+    if (aba.dinamica && para !== null && aba.dinamica.origem.toLowerCase() === de.toLowerCase()) {
+      const antes = aba.dinamica;
+      aba.dinamica = { ...antes, origem: para };
+      desfazer.push(() => void (aba.dinamica = antes));
+    }
     if (aba.preservado) {
       const antes = aba.preservado;
       aba.preservado = renomearNoPreservado(antes, de, para);

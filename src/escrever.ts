@@ -9,10 +9,12 @@ function recolhidaAbaixo(aba: Aba, eixo: Eixo, k: number): boolean {
   return !!g && recolhido(aba, eixo, g);
 }
 import { indiceParaColuna } from "./xlsx";
-import type { Aba, Borda, Estilo, Planilha } from "./model";
+import type { Aba, Borda, Celula, Estilo, Planilha } from "./model";
+import { precisaDeMarcaDinamica } from "./formulas";
 import { FORMATOS_EMBUTIDOS } from "./numfmt";
 import { xmlCondicionais } from "./condicionalXlsx";
 import { xmlColunasDoFiltro } from "./filtro";
+import { definicaoParaTexto, URI_DINAMICA } from "./dinamica";
 import { xmlExtensoes, xmlQuebras } from "./preservar";
 import { xmlValidacoes } from "./validacao";
 import { xmlTabela } from "./tabela";
@@ -134,10 +136,13 @@ function xmlAba(aba: Aba, compartilhadas: Map<string, number>, lista: string[], 
     const ht = aba.alturasLinhas.get(l);
     const cels = porLinha.get(l)!.sort((a, b) => a[0] - b[0]).map(([c, cel]) => {
       const ref = `${indiceParaColuna(c)}${l + 1}`;
-      const s = cel.estilo ? ` s="${cel.estilo}"` : "";
+      const dinamica = ehDinamica(cel);
+      const s = `${cel.estilo ? ` s="${cel.estilo}"` : ""}${dinamica ? ' cm="1"' : ""}`;
       const f = cel.formula !== undefined
-        ? cel.derrame
-          ? `<f t="array" ref="${ref}:${indiceParaColuna(c + cel.derrame.cols - 1)}${l + cel.derrame.filas}">${escaparXml(cel.formula)}</f>`
+        ? (dinamica || cel.matriz) && (cel.derrame ?? cel.matriz ?? UMA).filas * (cel.derrame ?? cel.matriz ?? UMA).cols === 1
+          ? `<f t="array" ref="${ref}">${escaparXml(cel.formula)}</f>`
+          : (cel.derrame ?? cel.matriz)
+          ? `<f t="array" ref="${ref}:${indiceParaColuna(c + (cel.derrame ?? cel.matriz)!.cols - 1)}${l + (cel.derrame ?? cel.matriz)!.filas}">${escaparXml(cel.formula)}</f>`
           : `<f>${escaparXml(cel.formula)}</f>`
         : "";
       const v = cel.valor;
@@ -178,8 +183,11 @@ function xmlAba(aba: Aba, compartilhadas: Map<string, number>, lista: string[], 
   const mesclas = aba.mesclagens.map((m) => `<mergeCell ref="${indiceParaColuna(m.c1)}${m.l1 + 1}:${indiceParaColuna(m.c2)}${m.l2 + 1}"/>`);
 
   const ajuste = ajusteDePagina(aba);
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet ${NS} ${NS_R}>${guardado?.corAba || ajuste ? `<sheetPr>${guardado?.corAba ?? ""}${ajuste ? '<pageSetUpPr fitToPage="1"/>' : ""}</sheetPr>` : ""}<sheetViews><sheetView workbookViewId="0"${aba.mostrarGrade ? "" : ' showGridLines="0"'}${guardado?.vista ?? ""}>${painel}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="${aba.alturaPadrao * 0.75}" defaultColWidth="${larguraEmCaracteres(aba.larguraPadrao)}"${nivelMaximo(aba, "linhas") ? ` outlineLevelRow="${nivelMaximo(aba, "linhas")}"` : ""}${nivelMaximo(aba, "colunas") ? ` outlineLevelCol="${nivelMaximo(aba, "colunas")}"` : ""}/>${cols.length ? `<cols>${cols.join("")}</cols>` : ""}<sheetData>${linhas.join("")}</sheetData>${guardado?.protecao ?? ""}${xmlFiltro(aba)}${mesclas.length ? `<mergeCells count="${mesclas.length}">${mesclas.join("")}</mergeCells>` : ""}${condicionais}${xmlValidacoes(aba.validacoes ?? [], (m) => `${indiceParaColuna(m.c1)}${m.l1 + 1}:${indiceParaColuna(m.c2)}${m.l2 + 1}`)}${links}${xmlPagina(aba)}${temDesenho ? '<drawing r:id="rId1"/>' : ""}${vml ? `<legacyDrawing r:id="${vml}"/>` : ""}${tabelas.length ? `<tableParts count="${tabelas.length}">${tabelas.map((id) => `<tablePart r:id="${id}"/>`).join("")}</tableParts>` : ""}${xmlExtensoes(guardado)}</worksheet>`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet ${NS} ${NS_R}>${guardado?.corAba || ajuste ? `<sheetPr>${guardado?.corAba ?? ""}${ajuste ? '<pageSetUpPr fitToPage="1"/>' : ""}</sheetPr>` : ""}<sheetViews><sheetView workbookViewId="0"${aba.mostrarGrade ? "" : ' showGridLines="0"'}${guardado?.vista ?? ""}>${painel}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="${aba.alturaPadrao * 0.75}" defaultColWidth="${larguraEmCaracteres(aba.larguraPadrao)}"${nivelMaximo(aba, "linhas") ? ` outlineLevelRow="${nivelMaximo(aba, "linhas")}"` : ""}${nivelMaximo(aba, "colunas") ? ` outlineLevelCol="${nivelMaximo(aba, "colunas")}"` : ""}/>${cols.length ? `<cols>${cols.join("")}</cols>` : ""}<sheetData>${linhas.join("")}</sheetData>${guardado?.protecao ?? ""}${xmlFiltro(aba)}${mesclas.length ? `<mergeCells count="${mesclas.length}">${mesclas.join("")}</mergeCells>` : ""}${condicionais}${xmlValidacoes(aba.validacoes ?? [], (m) => `${indiceParaColuna(m.c1)}${m.l1 + 1}:${indiceParaColuna(m.c2)}${m.l2 + 1}`)}${links}${xmlPagina(aba)}${temDesenho ? '<drawing r:id="rId1"/>' : ""}${vml ? `<legacyDrawing r:id="${vml}"/>` : ""}${tabelas.length ? `<tableParts count="${tabelas.length}">${tabelas.map((id) => `<tablePart r:id="${id}"/>`).join("")}</tableParts>` : ""}${xmlExtensoes(guardado, xmlDinamica(aba))}</worksheet>`;
 }
+
+/** A definição da tabela dinâmica do U2, numa extensão que os outros programas ignoram. */
+const xmlDinamica = (aba: Aba): string[] => (aba.dinamica ? [`<ext uri="${URI_DINAMICA}" xmlns:u2="urn:u2-sheet:dinamica"><u2:dinamica def="${escaparXml(definicaoParaTexto(aba.dinamica))}"/></ext>`] : []);
 
 function xmlFiltro(aba: Aba): string {
   const f = aba.filtro;
@@ -188,6 +196,15 @@ function xmlFiltro(aba: Aba): string {
   const i = f.intervalo;
   return `<autoFilter ref="${indiceParaColuna(i.c1)}${i.l1 + 1}:${indiceParaColuna(i.c2)}${i.l2 + 1}">${xmlColunasDoFiltro(f, i.c1)}</autoFilter>`;
 }
+
+const UMA = { filas: 1, cols: 1 };
+
+/** Fórmula que o Excel 365 deve abrir como dinâmica (se espalha), não como Ctrl+Shift+Enter. */
+const ehDinamica = (cel: Celula): boolean =>
+  cel.formula !== undefined && !cel.matriz && (cel.derrame !== undefined || (!!cel.dinamica && (cel.valor === "#SPILL!" || precisaDeMarcaDinamica(cel.formula))));
+
+/** O que o `cm="1"` das células dinâmicas quer dizer: "matriz dinâmica" (XLDAPR), como o Excel 365 grava. */
+const XML_METADADOS = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><metadata ${NS} xmlns:xda="http://schemas.microsoft.com/office/spreadsheetml/2017/dynamicarray"><metadataTypes count="1"><metadataType name="XLDAPR" minSupportedVersion="120000" copy="1" pasteAll="1" pasteValues="1" merge="1" splitFirst="1" rowColShift="1" clearFormats="1" clearComments="1" assign="1" coerce="1" cellMeta="1"/></metadataTypes><futureMetadata name="XLDAPR" count="1"><bk><extLst><ext uri="{bdbb8cdc-fa1e-496e-a857-3c3f30c029c3}"><xda:dynamicArrayProperties fDynamic="1" fCollapsed="0"/></ext></extLst></bk></futureMetadata><cellMetadata count="1"><bk><rc t="1" v="0"/></bk></cellMetadata></metadata>`;
 
 /** Gera os bytes de um .xlsx. */
 export function escreverXlsx(p: Planilha): Uint8Array {
@@ -286,8 +303,13 @@ export function escreverXlsx(p: Planilha): Uint8Array {
     arquivos["xl/persons/person.xml"] = strToU8(xmlPessoas(pessoas));
     extras.push('<Override PartName="/xl/persons/person.xml" ContentType="application/vnd.ms-excel.person+xml"/>');
   }
+  const comDinamicas = abas.some((a) => [...a.celulas.values()].some(ehDinamica));
+  if (comDinamicas) {
+    arquivos["xl/metadata.xml"] = strToU8(XML_METADADOS);
+    extras.push('<Override PartName="/xl/metadata.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheetMetadata+xml"/>');
+  }
   arquivos["xl/workbook.xml"] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook ${NS} ${NS_R}>${p.protecao ?? ""}<bookViews><workbookView/></bookViews><sheets>${abas.map((a, i) => `<sheet name="${escaparXml(a.nome.slice(0, 31))}" sheetId="${i + 1}"${a.oculta ? ` state="${a.oculta}"` : ""} r:id="rId${i + 1}"/>`).join("")}</sheets>${xmlNomesDefinidos(p, abas)}</workbook>`);
-  arquivos["xl/_rels/workbook.xml.rels"] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${abas.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}<Relationship Id="rId${abas.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId${abas.length + 2}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/>${p.temaXml ? `<Relationship Id="rId${abas.length + 3}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/theme1.xml"/>` : ""}${pessoas.size ? `<Relationship Id="rId${abas.length + 4}" Type="http://schemas.microsoft.com/office/2017/10/relationships/person" Target="persons/person.xml"/>` : ""}</Relationships>`);
+  arquivos["xl/_rels/workbook.xml.rels"] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${abas.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}<Relationship Id="rId${abas.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId${abas.length + 2}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/>${p.temaXml ? `<Relationship Id="rId${abas.length + 3}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/theme1.xml"/>` : ""}${pessoas.size ? `<Relationship Id="rId${abas.length + 4}" Type="http://schemas.microsoft.com/office/2017/10/relationships/person" Target="persons/person.xml"/>` : ""}${comDinamicas ? `<Relationship Id="rId${abas.length + 5}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sheetMetadata" Target="metadata.xml"/>` : ""}</Relationships>`);
   arquivos["_rels/.rels"] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`);
   arquivos["[Content_Types].xml"] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${[...midias].join("")}<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${abas.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>${extras.join("")}</Types>`);
   return zipSync(arquivos);

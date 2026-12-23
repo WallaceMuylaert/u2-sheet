@@ -13,7 +13,8 @@ import { FORMATOS_EMBUTIDOS, PT_BR, formatarValor, type Regiao } from "./numfmt"
 import { attr, decodificar, els, primeiro, textoT, type El } from "./xml";
 import { copiarFormula, ehMatrizDinamica } from "./formulas";
 import { lerColunasDoFiltro } from "./filtro";
-import { guardarPreservado, lerPreservado } from "./preservar";
+import { definicaoDeTexto } from "./dinamica";
+import { extensoesDaAba, guardarPreservado, lerPreservado } from "./preservar";
 
 export interface OpcoesLeitura {
   regiao?: Regiao;
@@ -271,6 +272,9 @@ function lerAba(nome: string, xmlCompleto: string, { compartilhadas, estilos, re
   }
 
   const preservado = lerPreservado(xml, avisar);
+  // tabela dinâmica do U2: a definição vai junto, para continuar podendo atualizar
+  const textoDinamica = attr(primeiro(extensoesDaAba(xml), "dinamica"), "def");
+  const dinamica = textoDinamica ? definicaoDeTexto(textoDinamica) : null;
   const ehData = base1904 ? estilos.map((e) => /[dmy]/i.test(e.formato.replace(/"[^"]*"|\[[^\]]*\]/g, ""))) : [];
   let vazias = 0;
   let total = 0;
@@ -329,6 +333,10 @@ function lerAba(nome: string, xmlCompleto: string, { compartilhadas, estilos, re
     const cel: Celula = { valor, texto: "", estilo };
     if (erro) cel.erro = true;
     if (f) cel.formula = f;
+    // o Excel 365 marca a fórmula dinâmica com metadados da célula (cm)
+    if (f && ef && attr(ef, "t") === "array" && valorAttr(attrs, "cm") !== null) cel.dinamica = true;
+    // Ctrl+Shift+Enter numa célula só
+    if (f && ef && attr(ef, "t") === "array" && !derrameLido && !cel.dinamica && !ehMatrizDinamica(f)) cel.matriz = { filas: 1, cols: 1 };
     if (derrameLido) {
       cel.derrame = derrameLido;
       // t="array" de uma fórmula que não derrama sozinha: é Ctrl+Shift+Enter, de tamanho fixo
@@ -362,12 +370,14 @@ function lerAba(nome: string, xmlCompleto: string, { compartilhadas, estilos, re
       seqCol = col + 1;
       if (!lerCelula(l, col, c.attrs, c.miolo)) {
         guardarPreservado(aba, preservado);
+        if (dinamica) aba.dinamica = dinamica;
         return aba;
       }
     }
   }
 
   guardarPreservado(aba, preservado);
+  if (dinamica) aba.dinamica = dinamica;
   for (const m of els(xml, "mergeCell")) {
     const ref = attr(m, "ref");
     if (!ref) continue;

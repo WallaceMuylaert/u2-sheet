@@ -1,5 +1,7 @@
 // Teste de regressão no navegador de verdade (canvas, teclado, mouse, área de transferência).
 // Uso: npm run dev (outra janela)  e  PLAYWRIGHT_CHROMIUM=/caminho/chrome npm run e2e
+// PARTE=2/6 roda só uma fatia das seções (cada uma abre a própria página): dá para rodar as fatias ao mesmo tempo.
+// SECAO=texto roda só as seções com esse texto no título.
 import { chromium } from "playwright-core";
 import { readFileSync } from "node:fs";
 
@@ -48,8 +50,39 @@ async function clicar(p, l, c, opcoes = {}) {
   await p.mouse.click(x, y, opcoes);
 }
 
-console.log("Edição básica");
-{
+/** Página de celular (toque, tela estreita). `dedo` manda os eventos de toque um a um. */
+async function abrirCelular(width, height) {
+  const ctx = await b.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true });
+  const p = await ctx.newPage();
+  p.setDefaultTimeout(8000);
+  p.erros = [];
+  p.on("pageerror", (e) => p.erros.push(e.message));
+  await p.goto(`${URL_BASE}?teste=1`);
+  await p.waitForFunction(() => window.__v?.planilha, null, { timeout: 15000 });
+  await p.waitForTimeout(300);
+  const cdp = await ctx.newCDPSession(p);
+  const dedo = (type, pontos) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: pontos.map(([x, y], id) => ({ x, y, id })) });
+  return { ctx, p, dedo };
+}
+/** Um toque na célula, longe do anterior o bastante para não virar toque duplo. */
+async function tocar(p, l, c) {
+  const { x, y } = await centro(p, l, c);
+  await p.waitForTimeout(380);
+  await p.touchscreen.tap(x, y);
+  await p.waitForTimeout(60);
+}
+
+const [parte, partes] = (process.env.PARTE ?? "1/1").split("/").map(Number);
+if (!(parte >= 1 && parte <= partes)) throw new Error(`PARTE inválida: ${process.env.PARTE} (use 1/6, 2/6…)`);
+let numero = 0;
+async function secao(titulo, f) {
+  if (numero++ % partes !== parte - 1) return;
+  if (process.env.SECAO && !titulo.toLowerCase().includes(process.env.SECAO.toLowerCase())) return;
+  console.log(titulo);
+  await f();
+}
+
+await secao("Edição básica", async () => {
   const p = await abrir();
   await clicar(p, 20, 0); // A21, vazia e visível
   await p.keyboard.type("123,5");
@@ -85,10 +118,9 @@ console.log("Edição básica");
   ok((await celula(p, 21, 0))?.formula === "1+1", "fórmula digitada é guardada");
   ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
   await p.close();
-}
+});
 
-console.log("Seleção, formatação e área de transferência");
-{
+await secao("Seleção, formatação e área de transferência", async () => {
   const p = await abrir();
   await clicar(p, 22, 0);
   await p.keyboard.press("Shift+ArrowRight");
@@ -132,10 +164,9 @@ console.log("Seleção, formatação e área de transferência");
   ok((await celula(p, 5, 1))?.valor === "Região" || (await celula(p, 5, 1))?.valor != null, "e Ctrl+Z traz tudo de volta");
   ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
   await p.close();
-}
+});
 
-console.log("Faixa, estrutura e salvar");
-{
+await secao("Faixa, estrutura e salvar", async () => {
   const p = await abrir();
   await clicar(p, 6, 1);
   const antes = await celula(p, 6, 1);
@@ -160,10 +191,9 @@ console.log("Faixa, estrutura e salvar");
   ok(download.suggestedFilename() === "planilha.xlsx", "botão Salvar baixa planilha.xlsx");
   ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
   await p.close();
-}
+});
 
-console.log("Barra de fórmulas e faixa (estilo Excel)");
-{
+await secao("Barra de fórmulas e faixa (estilo Excel)", async () => {
   const p = await abrir();
   await clicar(p, 6, 2);
   const inputs = () => p.evaluate(() => [...document.querySelectorAll("input[type=text]")].map((i) => i.value));
@@ -221,10 +251,9 @@ console.log("Barra de fórmulas e faixa (estilo Excel)");
   ok((await celula(p, 18, 8))?.estilo.fonte === "Arial", "pincel copia a formatação");
   ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
   await p.close();
-}
+});
 
-console.log("Abas da faixa");
-{
+await secao("Abas da faixa", async () => {
   const p = await abrir();
   const abas = await p.evaluate(() => [...document.querySelectorAll("button")].map((b) => b.textContent).filter((t) => ["Início", "Dados", "Layout", "Exibir"].includes(t)));
   ok(abas.join() === "Início,Dados,Layout,Exibir", `abas: ${abas.join()}`);
@@ -248,10 +277,9 @@ console.log("Abas da faixa");
   await p.keyboard.press("Control+d");
   ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
   await p.close();
-}
+});
 
-console.log("Fórmulas");
-{
+await secao("Fórmulas", async () => {
   const p = await abrir();
   await clicar(p, 40, 9); // longe dos dados
   const alvo = async () => p.evaluate(() => window.__v.selecao.ativa);
@@ -283,10 +311,9 @@ console.log("Fórmulas");
   await p.keyboard.press("Escape");
   ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
   await p.close();
-}
+});
 
-console.log("Só leitura continua só leitura");
-{
+await secao("Só leitura continua só leitura", async () => {
   const p = await abrir("&editar=0");
   await clicar(p, 20, 0);
   await p.keyboard.type("nao");
@@ -304,10 +331,9 @@ console.log("Só leitura continua só leitura");
   ok(copiado.includes("\t"), "copiar funciona também só para ver");
   ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
   await p.close();
-}
+});
 
-console.log("O que já existia continua funcionando");
-{
+await secao("O que já existia continua funcionando", async () => {
   const p = await abrir();
   const w0 = await p.evaluate(() => window.__v.planilha.abas[0].largurasColunas.get(2) ?? window.__v.planilha.abas[0].larguraPadrao);
   const { x, y } = await centro(p, 0, 2);
@@ -333,10 +359,9 @@ console.log("O que já existia continua funcionando");
   ok(Math.abs((await p.evaluate(() => window.__v.zoom)) - 1) > 0.01, "zoom muda");
   ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
   await p.close();
-}
+});
 
-console.log("Gráficos");
-{
+await secao("Gráficos", async () => {
   const { readFileSync } = await import("node:fs");
   const bytes = [...readFileSync(new URL("../fixtures/graficos.xlsx", import.meta.url))];
   const p = await abrir();
@@ -414,8 +439,8 @@ console.log("Gráficos");
   await q.close();
   ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
   await p.close();
-}
-{
+});
+await secao("Gráficos (continuação)", async () => {
   // modo só leitura: mostra o gráfico, mas não deixa selecionar nem mexer
   const { readFileSync } = await import("node:fs");
   const bytes = [...readFileSync(new URL("../fixtures/graficos.xlsx", import.meta.url))];
@@ -435,10 +460,9 @@ console.log("Gráficos");
   ok(await p.evaluate(() => window.__v.graficoSelecionado === null), "somente leitura: o gráfico não é selecionável");
   ok(p.erros.length === 0, `somente leitura sem erros ${p.erros.join(" | ")}`);
   await p.close();
-}
+});
 
-console.log("Imagens e formatação condicional");
-{
+await secao("Imagens e formatação condicional", async () => {
   const { readFileSync } = await import("node:fs");
   const bytes = [...readFileSync(new URL("../fixtures/condicional.xlsx", import.meta.url))];
   const p = await abrir();
@@ -519,10 +543,9 @@ console.log("Imagens e formatação condicional");
   await p.screenshot({ path: process.env.SHOT ?? "/dev/null", type: "png" });
   ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
   await p.close();
-}
+});
 
-console.log("Fontes");
-{
+await secao("Fontes", async () => {
   const pedidas = [];
   const p = await b.newPage({ viewport: { width: 1200, height: 820 } });
   const erros = [];
@@ -554,10 +577,9 @@ console.log("Fontes");
   ok(!pedidas.includes("Minha Fonte"), "nome de fonte local não é enviado à internet");
   ok(erros.length === 0, `sem erros ${erros.join(" | ")}`);
   await p.close();
-}
+});
 
-console.log("Abas, localizar, filtro e alça");
-{
+await secao("Abas, localizar, filtro e alça", async () => {
   const p = await abrir();
   const nomes = () => p.evaluate(() => window.__v.planilha.abas.map((a) => a.nome));
   const antes = await nomes();
@@ -627,8 +649,8 @@ console.log("Abas, localizar, filtro e alça");
   ok((await p.getByRole("button", { name: "Testes", exact: true }).count()) === 1, "e o botão dela reaparece");
   ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
   await p.close();
-}
-{
+});
+await secao("Abas, localizar, filtro e alça (continuação)", async () => {
   const p = await abrir("&editar=0");
   ok((await p.getByRole("button", { name: "Nova aba" }).count()) === 0, "somente leitura: sem botão de nova aba");
   const cv = await p.evaluate(() => document.querySelector("canvas").getBoundingClientRect().toJSON());
@@ -637,10 +659,9 @@ console.log("Abas, localizar, filtro e alça");
   ok((await p.getByRole("search").count()) === 1 && (await p.getByLabel("Substituir por").count()) === 0, "somente leitura: localizar sim, substituir não");
   ok(p.erros.length === 0, "sem erros");
   await p.close();
-}
+});
 
-console.log("Validação de dados");
-{
+await secao("Validação de dados", async () => {
   const p = await abrir();
   await clicar(p, 22, 1); // B23
   await p.getByRole("button", { name: "Dados", exact: true }).click();
@@ -686,10 +707,9 @@ console.log("Validação de dados");
   ok(await p.evaluate(() => window.__v.planilha.abas[0].validacoes?.at(-1)?.formula1 === "$B$21:$B$22"), "lista a partir de um intervalo (=$B$21:$B$22)");
   ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
   await p.close();
-}
+});
 
-console.log("Tabela");
-{
+await secao("Tabela", async () => {
   const p = await abrir();
   const tab = () => p.evaluate(() => window.__v.planilha.abas[0].tabelas?.[0] ?? null);
   await clicar(p, 20, 9); // J21: livre na planilha de exemplo
@@ -720,10 +740,9 @@ console.log("Tabela");
   ok((await tab())?.nome === "Tabela1", "Ctrl+Z traz a tabela de volta");
   ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
   await p.close();
-}
+});
 
-console.log("Notas e links");
-{
+await secao("Notas e links", async () => {
   const p = await abrir();
   await clicar(p, 24, 9); // J25
   await p.keyboard.press("Shift+F2");
@@ -752,10 +771,9 @@ console.log("Notas e links");
   ok(await p.evaluate(() => !window.__v.planilha.abas[0].links && !window.__v.planilha.abas[0].comentarios), "Ctrl+Z desfaz link e nota");
   ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
   await p.close();
-}
+});
 
-console.log("Ocultar e reexibir aba");
-{
+await secao("Ocultar e reexibir aba", async () => {
   const p = await abrir();
   await p.getByRole("button", { name: "Nova aba" }).click();
   const nomes = () => p.evaluate(() => window.__v.planilha.abas.map((a) => a.nome + (a.oculta ? "*" : "")));
@@ -771,10 +789,9 @@ console.log("Ocultar e reexibir aba");
   ok(await p.evaluate(() => window.__v.planilha.abas[window.__v.planilha.abas.length - 1] === window.__v.planilha.abas.find((a) => a.nome === document.querySelector("[data-aba][style*='600']")?.textContent)), "e mostra a aba reexibida");
   ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
   await p.close();
-}
+});
 
-console.log("Classificação personalizada");
-{
+await secao("Classificação personalizada", async () => {
   const p = await abrir();
   await clicar(p, 1, 9); // J2
   for (const [a, b] of [["Setor", "Nome"], ["PS", "Bia"], ["PG", "Caio"], ["PS", "Ana"], ["PG", "Ana"]]) {
@@ -799,10 +816,9 @@ console.log("Classificação personalizada");
   ok(k.join(",") === "PGAna,PGCaio,PSAna,PSBia", `classifica por setor e depois por nome (${k})`);
   ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
   await p.close();
-}
+});
 
-console.log("Imprimir / PDF");
-{
+await secao("Imprimir / PDF", async () => {
   const p = await abrir();
   // troca o print() do quadro de impressão por um registro (o diálogo real não abre no navegador de teste)
   await p.evaluate(() => {
@@ -853,10 +869,9 @@ console.log("Imprimir / PDF");
   ok(/<img [^>]*src="data:image\/png;base64,/.test(html2), "o gráfico sai na impressão como imagem");
   ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
   await p.close();
-}
+});
 
-console.log("Toque (celular e tablet)");
-{
+await secao("Toque (celular e tablet)", async () => {
   const ctx = await b.newContext({ viewport: { width: 900, height: 820 }, hasTouch: true });
   const p = await ctx.newPage();
   const erros = [];
@@ -911,10 +926,9 @@ console.log("Toque (celular e tablet)");
   ok(z1 > z0 * 1.3, `abrir os dedos aumenta o zoom (${z0} -> ${z1})`);
   ok(erros.length === 0, `sem erros no console ${erros.join(" | ")}`);
   await ctx.close();
-}
+});
 
-console.log("Recuo e orientação do texto");
-{
+await secao("Recuo e orientação do texto", async () => {
   const p = await abrir();
   await p.evaluate(() => window.__v.definirCelula(21, 9, "texto"));
   await clicar(p, 21, 9);
@@ -936,10 +950,9 @@ console.log("Recuo e orientação do texto");
   ok(larg[0] <= larg[1], `a página não ganha rolagem lateral (${larg})`);
   ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
   await p.close();
-}
+});
 
-console.log("Leitor de tela");
-{
+await secao("Leitor de tela", async () => {
   const p = await abrir();
   await p.evaluate(() => { window.__v.definirCelula(21, 9, "42"); window.__v.definirCelula(21, 10, "=J22*2"); });
   await clicar(p, 21, 10);
@@ -954,10 +967,9 @@ console.log("Leitor de tela");
   ok((await p.locator("canvas").first().getAttribute("aria-hidden")) === "true", "o canvas fica fora da árvore de acessibilidade");
   ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
   await p.close();
-}
+});
 
-console.log("Abrir .xlsb");
-{
+await secao("Abrir .xlsb", async () => {
   const p = await abrir();
   const { readFileSync } = await import("node:fs");
   const b64 = readFileSync(new URL("./../fixtures/sheetjs.xlsb", import.meta.url)).toString("base64");
@@ -967,10 +979,9 @@ console.log("Abrir .xlsb");
   ok(await p.evaluate(() => window.__v.planilha.abas[0].mesclagens.length === 1), "xlsb: mesclagem");
   ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
   await p.close();
-}
+});
 
-console.log("Fórmulas do .xlsb e do .xls");
-for (const ext of ["xlsb", "xls"]) {
+for (const ext of ["xlsb", "xls"]) await secao(`Fórmulas do .${ext}`, async () => {
   const p = await abrir();
   const { readFileSync } = await import("node:fs");
   const b64 = readFileSync(new URL(`./../fixtures/formulas.${ext}`, import.meta.url)).toString("base64");
@@ -981,10 +992,9 @@ for (const ext of ["xlsb", "xls"]) {
   ok((await celula(p, 0, 2))?.valor === 24, `${ext}: editar A1 recalcula C1 (${(await celula(p, 0, 2))?.valor})`);
   ok(p.erros.length === 0, `${ext}: sem erros no console ${p.erros.join(" | ")}`);
   await p.close();
-}
+});
 
-console.log("Imagem e link do .xlsb");
-{
+await secao("Imagem e link do .xlsb", async () => {
   const p = await abrir();
   const { readFileSync } = await import("node:fs");
   const b64 = readFileSync(new URL("./../fixtures/midia.xlsb", import.meta.url)).toString("base64");
@@ -999,10 +1009,9 @@ console.log("Imagem e link do .xlsb");
   ok(r.url === "https://exemplo.com/x" && r.dica === "Abrir", "xlsb: link externo com dica");
   ok(p.erros.length === 0, `xlsb mídia: sem erros no console ${p.erros.join(" | ")}`);
   await p.close();
-}
+});
 
-console.log("Copiar e colar com fórmula e formato; menu de botão direito");
-{
+await secao("Copiar e colar com fórmula e formato; menu de botão direito", async () => {
   const p = await abrir();
   await p.evaluate(() => { window.__v.definirCelula(20, 0, "5"); window.__v.definirCelula(20, 1, "=A21*2"); });
   await clicar(p, 20, 1);
@@ -1032,10 +1041,9 @@ console.log("Copiar e colar com fórmula e formato; menu de botão direito");
   ok((await celula(p, 24, 1))?.valor === 9, "desfazer volta o conteúdo");
   ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
   await p.close();
-}
+});
 
-console.log("Mover aba (arrastar e menu)");
-{
+await secao("Mover aba (arrastar e menu)", async () => {
   const p = await abrir();
   const ordem = () => p.evaluate(() => window.__v.planilha.abas.map((a) => a.nome).join("|"));
   const antes = await ordem();
@@ -1052,10 +1060,9 @@ console.log("Mover aba (arrastar e menu)");
   ok((await ordem()) === trocada, "menu: mover para a direita");
   ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
   await p.close();
-}
+});
 
-console.log("Duplicar aba");
-{
+await secao("Duplicar aba", async () => {
   const p = await abrir();
   const nomes = () => p.evaluate(() => window.__v.planilha.abas.map((a) => a.nome));
   const antes = await nomes();
@@ -1070,10 +1077,9 @@ console.log("Duplicar aba");
   ok((await nomes()).length === antes.length, "desfazer remove a cópia");
   ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
   await p.close();
-}
+});
 
-console.log("Nomes definidos (caixa de nome)");
-{
+await secao("Nomes definidos (caixa de nome)", async () => {
   const p = await abrir();
   await p.evaluate(() => { for (let i = 0; i < 3; i++) window.__v.definirCelula(20 + i, 0, String(10 * (i + 1))); });
   await p.evaluate(() => window.__v.definirCelula(20, 1, "=SOMA(Vendas)"));
@@ -1100,10 +1106,9 @@ console.log("Nomes definidos (caixa de nome)");
   await p.evaluate(() => window.__v.desfazer());
   ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
   await p.close();
-}
+});
 
-console.log("Gerenciador de nomes");
-{
+await secao("Gerenciador de nomes", async () => {
   const p = await abrir();
   await p.evaluate(() => { for (let i = 0; i < 3; i++) window.__v.definirCelula(20 + i, 0, String(10 * (i + 1))); });
   await clicar(p, 20, 0);
@@ -1148,10 +1153,9 @@ console.log("Gerenciador de nomes");
   ok(await p.evaluate(() => window.__v.nomes.length === 0 && !window.__v.planilha.abas[0].celulas.has("20,3")), "desfazer volta passo a passo");
   ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
   await p.close();
-}
+});
 
-console.log("Matrizes dinâmicas");
-{
+await secao("Matrizes dinâmicas", async () => {
   const p = await abrir();
   await p.evaluate(() => { [30, 10, 20].forEach((n, i) => window.__v.definirCelula(30 + i, 14, String(n))); window.__v.definirCelula(30, 16, "=CLASSIFICAR(O31:O33)"); });
   ok((await celula(p, 30, 16))?.valor === 10 && (await celula(p, 32, 16))?.valor === 30, "CLASSIFICAR espalha o resultado nas células de baixo");
@@ -1159,13 +1163,19 @@ console.log("Matrizes dinâmicas");
   ok((await celula(p, 30, 17))?.valor === 60, "outra fórmula soma as células derramadas");
   await p.evaluate(() => window.__v.definirCelula(31, 16, "x"));
   ok((await celula(p, 30, 16))?.texto === "#SPILL!", "uma célula no caminho dá #SPILL!");
-  await p.keyboard.press("Control+z");
+  await p.evaluate(() => window.__v.desfazer());
+  ok((await celula(p, 30, 16))?.valor === 10 && (await celula(p, 32, 16))?.valor === 30, "liberar o caminho espalha de novo");
+  await p.evaluate(() => window.__v.definirCelula(30, 18, "=LET(d;O31:O33;MAP(d;LAMBDA(x;x*2)))"));
+  ok((await celula(p, 30, 18))?.valor === 60 && (await celula(p, 32, 18))?.valor === 40, "LET, MAP e LAMBDA digitados na tela se espalham");
+  await p.evaluate(() => window.__v.definirCelula(30, 19, "=O31:O33/10"));
+  ok((await celula(p, 31, 19))?.valor === 1, "uma conta comum com intervalo também se espalha");
+  const relido = await p.evaluate(() => { const c = window.__lib.lerXlsx(window.__v.exportar()).abas[0].celulas; return [c.get("30,18"), c.get("30,19")].map((x) => ({ d: x.dinamica, m: x.matriz, f: x.formula })); });
+  ok(relido.every((x) => x.d && !x.m) && relido[0].f.includes("_xlpm.x"), `salvar mantém as fórmulas dinâmicas (${JSON.stringify(relido)})`);
   ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
   await p.close();
-}
+});
 
-console.log("Estilos de célula");
-{
+await secao("Estilos de célula", async () => {
   const p = await abrir();
   await p.evaluate(() => window.__v.definirCelula(22, 4, "ok"));
   await clicar(p, 22, 4);
@@ -1178,10 +1188,9 @@ console.log("Estilos de célula");
   ok(((await celula(p, 22, 4))?.estilo?.fundo ?? null) === null, "Ctrl+Z desfaz o estilo");
   ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
   await p.close();
-}
+});
 
-console.log("Margens e papel");
-{
+await secao("Margens e papel", async () => {
   const p = await abrir();
   await clicar(p, 22, 4);
   await p.getByRole("button", { name: "Layout", exact: true }).first().click();
@@ -1207,10 +1216,9 @@ console.log("Margens e papel");
   ok(!(await dlg2.isVisible()), "Esc fecha");
   ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
   await p.close();
-}
+});
 
-console.log("Agrupar linhas e colunas");
-{
+await secao("Agrupar linhas e colunas", async () => {
   const p = await abrir();
   await clicar(p, 20, 0);
   await p.keyboard.down("Shift");
@@ -1239,10 +1247,9 @@ console.log("Agrupar linhas e colunas");
   ok(JSON.stringify(await niveis()) === "[1,1,1,0]", "desfazer devolve o grupo");
   ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
   await p.close();
-}
+});
 
-console.log("Cabeçalho e rodapé de impressão");
-{
+await secao("Cabeçalho e rodapé de impressão", async () => {
   const p = await abrir();
   await p.evaluate(() => {
     window.__impressoes = [];
@@ -1326,10 +1333,9 @@ console.log("Cabeçalho e rodapé de impressão");
   }
   ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
   await p.close();
-}
+});
 
-console.log("Abrir arquivo grande (em segundo plano)");
-{
+await secao("Abrir arquivo grande (em segundo plano)", async () => {
   const p = await abrir();
   await p.evaluate(() => { window.__workers = 0; const O = window.Worker; window.Worker = class extends O { constructor(...a) { window.__workers++; super(...a); } }; });
   const r = await p.evaluate(async () => {
@@ -1345,10 +1351,9 @@ console.log("Abrir arquivo grande (em segundo plano)");
   ok(r.maior < 400, `a página não travou na leitura (maior pausa ${Math.round(r.maior)} ms)`);
   ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
   await p.close();
-}
+});
 
-console.log("Abrir CSV");
-{
+await secao("Abrir CSV", async () => {
   const p = await abrir();
   const csv = "Nome;Valor (R$);Data\nMaria Souza;12500,00;2026-12-01\nJoão;11800,50;2026-11-15\n";
   await p.locator("#grade").evaluate((el, csv) => {
@@ -1364,10 +1369,9 @@ console.log("Abrir CSV");
   ok(download.suggestedFilename() === "planilha_teste.csv", "salvar um CSV grava CSV");
   ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
   await p.close();
-}
+});
 
-console.log("Alternar entre ver e editar");
-{
+await secao("Alternar entre ver e editar", async () => {
   const p = await abrir();
   await clicar(p, 20, 0);
   await p.keyboard.type("antes");
@@ -1402,10 +1406,9 @@ console.log("Alternar entre ver e editar");
   await p.evaluate(() => window.__v.definirEditavel(true));
   ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
   await p.close();
-}
+});
 
-console.log("Largura, altura e painéis entram no Ctrl+Z");
-{
+await secao("Largura, altura e painéis entram no Ctrl+Z", async () => {
   const p = await abrir();
   const larg = (c) => p.evaluate((c) => window.__v.planilha.abas[0].largurasColunas.get(c) ?? null, c);
   const divisa = async (c) => { const a = await centro(p, 0, c); const w = (await larg(c)) ?? (await p.evaluate(() => window.__v.planilha.abas[0].larguraPadrao)); const r = await p.evaluate(() => document.querySelector("canvas").getBoundingClientRect().top); return { x: a.x + w / 2, y: r + 10 }; };
@@ -1433,10 +1436,9 @@ console.log("Largura, altura e painéis entram no Ctrl+Z");
   await q.evaluate(() => window.__v.ajustarColunas());
   ok(!(await q.evaluate(() => window.__v.podeDesfazer)), "só vendo, ajustar colunas não conta como alteração");
   await q.close();
-}
+});
 
-console.log("Arquivo com recursos que o U2 não edita");
-{
+await secao("Arquivo com recursos que o U2 não edita", async () => {
   const { readFileSync } = await import("node:fs");
   const bytes = [...readFileSync(new URL("../fixtures/preservar.xlsx", import.meta.url))];
   const comum = await abrir();
@@ -1497,10 +1499,9 @@ console.log("Arquivo com recursos que o U2 não edita");
   await p.evaluate(() => window.__v.desfazer());
   ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
   await p.close();
-}
+});
 
-console.log("Dados: texto para colunas, remover duplicados, auditoria, filtro por condição");
-{
+await secao("Dados: texto para colunas, remover duplicados, auditoria, filtro por condição", async () => {
   const p = await abrir();
   await clicar(p, 20, 0);
   for (const t of ["Ana;1", "Bia;2", "Ana;1", "Caio;3"]) {
@@ -1656,7 +1657,8 @@ console.log("Dados: texto para colunas, remover duplicados, auditoria, filtro po
   await p.locator("input[type=password]").fill("errada");
   await p.keyboard.press("Enter");
   const errada = p.getByRole("alertdialog", { name: "Desproteger planilha" });
-  ok((await errada.count()) === 1, "senha errada não desprotege");
+  await errada.waitFor({ timeout: 15000 }).catch(() => {}); // conferir a senha leva um instante, e a página não trava
+  ok((await errada.count()) === 1 && (await p.evaluate(() => window.__v.protegida)), "senha errada não desprotege");
   await errada.getByRole("button", { name: "OK" }).click();
   await p.evaluate(() => { void window.__v.alternarProtecao(); });
   await p.locator("input[type=password]").fill("abc");
@@ -1665,10 +1667,9 @@ console.log("Dados: texto para colunas, remover duplicados, auditoria, filtro po
   ok(true, "senha certa desprotege");
   ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
   await p.close();
-}
+});
 
-console.log("Arquivo com senha para abrir");
-{
+await secao("Arquivo com senha para abrir", async () => {
   const p = await abrir();
   const bytes = [...readFileSync(new URL("../fixtures/senha.xlsx", import.meta.url))];
   await p.evaluate((b) => { void window.__v.abrir(new Uint8Array(b), "senha.xlsx"); }, bytes);
@@ -1683,10 +1684,9 @@ console.log("Arquivo com senha para abrir");
   ok(true, "senha certa abre o arquivo");
   ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
   await p.close();
-}
+});
 
-console.log("Tabela dinâmica");
-{
+await secao("Tabela dinâmica", async () => {
   const p = await abrir();
   await p.evaluate(async () => {
     const csv = "Setor;Valor\nPS;10\nPG;5\nPS;7";
@@ -1702,9 +1702,423 @@ console.log("Tabela dinâmica");
   ok(JSON.stringify(await resumo()) === '["PG",5,22]', "cria a aba com a soma por setor e o total");
   await p.evaluate(() => { window.__v.planilha.abas[0].celulas.get("2,1").valor = 100; window.__v.atualizarDinamica(); });
   ok((await resumo())?.[2] === 117, "Atualizar refaz com os dados novos");
+  // editar: mais um valor, em % do total, e um filtro
+  await p.evaluate(() => { void window.__v.tabelaDinamica(); });
+  ok((await dlg.getByLabel("Valores 1: resumir por").inputValue()) === "soma", "numa aba dinâmica, abre com os campos de agora");
+  await dlg.getByRole("button", { name: "Adicionar valor" }).click();
+  await dlg.getByLabel("Valores 2: campo").selectOption({ label: "Valor" });
+  await dlg.getByLabel("Valores 2: mostrar como").selectOption({ label: "% do total" });
+  await dlg.getByRole("button", { name: "OK" }).click();
+  const linha = (l) => p.evaluate((l) => { const a = window.__v.planilha.abas.find((x) => x.dinamica); return [0, 1, 2].map((c) => a.celulas.get(`${l},${c}`)?.texto ?? null); }, l);
+  ok(JSON.stringify(await linha(1)) === '["PG","100","85,5%"]', `dois valores, um como % do total (${JSON.stringify(await linha(1))})`);
+  await p.evaluate(() => { void window.__v.tabelaDinamica(); });
+  await dlg.getByRole("button", { name: "Adicionar filtro" }).click();
+  await dlg.getByRole("group", { name: "Filtros 1: valores" }).getByLabel("PG").uncheck();
+  await dlg.getByRole("button", { name: "OK" }).click();
+  ok((await linha(1))[0] === "PS" && (await linha(2))[0] === "Total geral" && (await linha(4))[0] === "Filtro: Setor = PS", "filtro tira o PG e aparece embaixo");
+  await p.evaluate(() => window.__v.desfazer());
+  ok((await linha(1))[0] === "PG", "desfazer volta os campos e o resultado");
+  await p.evaluate(() => { void window.__v.tabelaDinamica(); });
+  ok((await dlg.getByRole("group", { name: "Filtros 1: valores" }).count()) === 0, "desfazer volta também a definição");
+  await dlg.getByRole("button", { name: "Tirar Valores 2" }).click();
+  await dlg.getByRole("button", { name: "Tirar Valores 1" }).click();
+  await dlg.getByRole("button", { name: "OK" }).click();
+  ok((await dlg.getByRole("alert").textContent()).includes("pelo menos um valor"), "sem valores, avisa e não fecha");
+  await p.keyboard.press("Escape");
+  ok((await dlg.count()) === 0, "Esc fecha");
+  const relida = await p.evaluate(() => window.__lib.lerXlsx(window.__v.exportar("xlsx")).abas.find((a) => a.dinamica)?.dinamica);
+  ok(relida?.valores.length === 2, "a definição volta ao reabrir o arquivo");
   ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
   await p.close();
-}
+});
+
+await secao("Formas e caixas de texto", async () => {
+  const p = await abrir();
+  const formas = () => p.evaluate(() => window.__v.planilha.abas[0].preservado?.formas?.length ?? 0);
+  const sel = () => p.evaluate(() => window.__v.formaSelecionada);
+  /** Ponto da planilha (px, sem cabeçalhos) na tela. */
+  const tela = (x, y) => p.evaluate(([x, y]) => { const r = document.querySelector("canvas").getBoundingClientRect(); return [r.left + 46 + x, r.top + 24 + y]; }, [x, y]);
+  const caixaDe = (l, c) => p.evaluate(([l, c]) => { const a = window.__v.planilha.abas[0]; let x = 0; let y = 0; for (let i = 0; i < c; i++) x += a.largurasColunas.get(i) ?? a.larguraPadrao; for (let i = 0; i < l; i++) y += a.alturasLinhas.get(i) ?? a.alturaPadrao; return [x, y]; }, [l, c]);
+  const inicio = await formas();
+  await clicar(p, 12, 1);
+  await p.getByRole("button", { name: "Inserir", exact: true }).first().click();
+  await p.getByRole("button", { name: "Formas" }).click();
+  await p.getByRole("button", { name: "Elipse", exact: true }).click();
+  ok((await formas()) === inicio + 1 && (await sel())?.geometria === "ellipse", "Inserir → Formas põe a elipse e a seleciona");
+  await p.keyboard.type("Meta");
+  ok((await p.getByLabel("Texto da forma").inputValue()) === "Meta", "digitar com a forma selecionada escreve nela");
+  await p.keyboard.press("Escape");
+  ok((await sel())?.paragrafos[0].texto === "Meta", "Esc termina e grava o texto");
+  const [x, y] = await caixaDe(12, 1);
+  await p.mouse.move(...(await tela(x + 75, y + 45)));
+  await p.mouse.down();
+  await p.mouse.move(...(await tela(x + 175, y + 85)), { steps: 4 });
+  await p.mouse.up();
+  const [nx, ny] = await p.evaluate(() => { const f = window.__v.formaSelecionada; const a = window.__v.planilha.abas[0]; let x = f.de.dx; let y = f.de.dy; for (let i = 0; i < f.de.c; i++) x += a.largurasColunas.get(i) ?? a.larguraPadrao; for (let i = 0; i < f.de.l; i++) y += a.alturasLinhas.get(i) ?? a.alturaPadrao; return [x, y]; });
+  ok(Math.abs(nx - x - 100) < 2 && Math.abs(ny - y - 40) < 2, `arrastar move a forma (${Math.round(nx - x)}, ${Math.round(ny - y)})`);
+  // redimensionar pelo canto
+  await p.mouse.move(...(await tela(nx + 150, ny + 90)));
+  await p.mouse.down();
+  await p.mouse.move(...(await tela(nx + 190, ny + 120)), { steps: 4 });
+  await p.mouse.up();
+  await p.mouse.dblclick(...(await tela(nx + 95, ny + 60)));
+  const caixa = await p.getByLabel("Texto da forma").boundingBox();
+  ok(caixa && Math.abs(caixa.width - 190) < 3 && Math.abs(caixa.height - 120) < 3, `o canto redimensiona; dois cliques abrem o texto (${caixa?.width}x${caixa?.height})`);
+  await p.keyboard.press("Escape");
+  // menu e caixa de formatar
+  await p.mouse.click(...(await tela(nx + 95, ny + 60)), { button: "right" });
+  await p.getByRole("menuitem", { name: "Formatar forma…" }).click();
+  const dlg = p.getByRole("dialog", { name: "Formatar forma" });
+  await dlg.getByLabel("Cor do preenchimento").fill("#ff8800");
+  await dlg.getByLabel("Contorno", { exact: true }).uncheck();
+  await dlg.getByLabel("Negrito").check();
+  await dlg.getByLabel("Tamanho").fill("18");
+  await dlg.getByRole("button", { name: "OK" }).click();
+  let f = await sel();
+  ok(f.fundo === "#FF8800" && f.linha === null && f.paragrafos[0].negrito && f.paragrafos[0].tamanho === 18 && f.paragrafos[0].texto === "Meta", "Formatar forma muda cor, contorno e letra");
+  await p.keyboard.press("Control+z");
+  ok((await sel())?.linha !== null && (await sel())?.fundo !== "#FF8800", "Ctrl+Z desfaz, com a forma ainda selecionada");
+  await p.keyboard.press("Control+y");
+  await p.keyboard.press("Control+d");
+  ok((await formas()) === inicio + 2, "Ctrl+D duplica");
+  await p.keyboard.press("Delete");
+  ok((await formas()) === inicio + 1 && (await sel()) === null, "Delete apaga a forma selecionada");
+  // caixa de texto: já abre para escrever, sem perder o foco para a grade
+  await clicar(p, 20, 0);
+  await p.getByRole("button", { name: "Caixa de texto" }).click();
+  await p.keyboard.type("linha 1");
+  await p.keyboard.press("Enter");
+  await p.keyboard.type("linha 2");
+  await clicar(p, 20, 6);
+  const ultima = await p.evaluate(() => window.__v.planilha.abas[0].preservado.formas.at(-1));
+  ok(ultima.includes('txBox="1"') && ultima.includes("linha 1") && ultima.includes("linha 2"), "Caixa de texto abre para escrever; clicar fora grava");
+  ok((await celula(p, 20, 0)) === null || !(await celula(p, 20, 0)).texto, "o texto não vai para a célula");
+  // linha: arrastar a ponta
+  await clicar(p, 24, 3);
+  await p.getByRole("button", { name: "Formas" }).click();
+  await p.getByRole("button", { name: "Linha com seta", exact: true }).click();
+  const [lx, ly] = await caixaDe(24, 3);
+  await p.mouse.move(...(await tela(lx + 150, ly + 60)));
+  await p.mouse.down();
+  await p.mouse.move(...(await tela(lx + 160, ly - 40)), { steps: 4 });
+  await p.mouse.up();
+  f = await sel();
+  ok(f?.conector && f.virarV && f.setaFim, "a ponta da linha arrasta para cima da outra e vira");
+  if (process.env.FOTO) await p.screenshot({ path: `${process.env.FOTO}/formas.png` });
+  // forma vazada: por dentro o clique é da célula; na borda, da forma
+  await clicar(p, 3, 8);
+  await p.evaluate(() => window.__v.inserirForma("rect"));
+  await p.keyboard.press("F2");
+  await p.keyboard.press("Escape");
+  await p.getByRole("button", { name: "Formatar forma" }).click();
+  ok(await p.evaluate(() => !!document.activeElement.closest("[role=dialog]")), "a caixa aberta pela faixa fica com o teclado");
+  await dlg.getByLabel("Preenchimento", { exact: true }).uncheck();
+  await dlg.getByRole("button", { name: "OK" }).click();
+  const [vx, vy] = await caixaDe(3, 8);
+  await p.mouse.click(...(await tela(vx + 75, vy + 45)));
+  ok((await sel()) === null && (await ativa(p)).l === 5, "clicar dentro de uma forma sem preenchimento seleciona a célula");
+  await p.mouse.click(...(await tela(vx + 75, vy + 1)));
+  ok((await sel())?.fundo === null, "clicar na borda seleciona a forma");
+  const relidas = await p.evaluate(() => window.__lib.lerXlsx(window.__v.exportar("xlsx")).abas[0].preservado.formas.length);
+  ok(relidas === (await formas()), "o arquivo salvo tem as formas");
+  // protegida: não deixa
+  await p.evaluate(() => { const a = window.__v.planilha.abas[0]; a.preservado = { ...a.preservado, protecao: '<sheetProtection sheet="1" objects="1"/>' }; window.__v.inserirForma("rect"); });
+  ok((await p.getByRole("alertdialog", { name: "Planilha protegida" }).count()) === 1 && (await formas()) === relidas, "aba protegida não aceita forma nova");
+  ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
+  await p.close();
+});
+
+await secao("Minigráficos", async () => {
+  const p = await abrir();
+  await p.evaluate(async () => {
+    const csv = "Nome;Jan;Fev;Mar;Abr\nAna;1;-2;3;8\nBia;4;5;60;7\nCaio;9;8;-7;6";
+    const r = await window.__lib.lerArquivo(new TextEncoder().encode(csv), "d.csv");
+    window.__v.definirPlanilha(r.planilha ?? r);
+  });
+  const xml = () => p.evaluate(() => window.__v.planilha.abas[0].preservado?.sparklines ?? []);
+  await clicar(p, 1, 5);
+  await p.keyboard.press("Shift+ArrowDown");
+  await p.keyboard.press("Shift+ArrowDown");
+  await p.getByRole("button", { name: "Inserir", exact: true }).first().click();
+  const escolher = async (item) => {
+    await p.getByRole("button", { name: "Minigráfico", exact: true }).click();
+    await p.getByRole("button", { name: item, exact: true }).last().click();
+  };
+  await escolher("Colunas");
+  const dlg = p.getByRole("dialog", { name: "Criar minigráfico" });
+  ok((await dlg.getByLabel("Dados").inputValue()) === "B2:E4" && (await dlg.getByLabel("Onde colocar").inputValue()) === "F2:F4", "a caixa já vem com os números à esquerda e o destino");
+  await dlg.getByLabel("Onde colocar").fill("F2:F9");
+  await dlg.getByRole("button", { name: "OK" }).click();
+  ok((await dlg.getByRole("alert").textContent()).includes("8 células"), "destino que não casa com os dados é explicado");
+  await dlg.getByLabel("Onde colocar").fill("F2:F4");
+  await dlg.getByLabel("Pontos negativos", { exact: true }).check();
+  await dlg.getByRole("button", { name: "OK" }).click();
+  ok((await xml()).length === 1 && (await xml())[0].match(/<x14:sparkline>/g).length === 3, "cria um minigráfico por linha");
+  const pintado = async (l, c, r, g, b) => {
+    await p.waitForTimeout(100);
+    const { x, y } = await centro(p, l, c);
+    return p.evaluate(([x, y, r, g, b]) => {
+      const cv = document.querySelector("canvas");
+      const q = cv.getBoundingClientRect();
+      const k = cv.width / q.width;
+      const d = cv.getContext("2d").getImageData((x - q.left - 25) * k, (y - q.top - 8) * k, 50 * k, 16 * k).data;
+      for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - r) + Math.abs(d[i + 1] - g) + Math.abs(d[i + 2] - b) < 30) return true;
+      return false;
+    }, [x, y, r, g, b]);
+  };
+  ok((await pintado(1, 5, 0x37, 0x60, 0x92)) && (await pintado(1, 5, 0xd0, 0, 0)), "aparece na célula, com o negativo em vermelho");
+  await clicar(p, 2, 5);
+  await escolher("Editar minigráfico…");
+  const ed = p.getByRole("dialog", { name: "Editar minigráfico" });
+  await ed.getByLabel("Tipo").selectOption({ label: "Linha" });
+  await ed.getByLabel("Cor da série").fill("#00aa00");
+  await ed.getByRole("button", { name: "OK" }).click();
+  ok((await pintado(1, 5, 0, 0xaa, 0)) && !(await xml())[0].includes('type="column"'), "editar muda o grupo inteiro");
+  if (process.env.FOTO) await p.screenshot({ path: `${process.env.FOTO}/minis.png` });
+  await escolher("Limpar minigráficos da seleção");
+  ok((await xml())[0].match(/<x14:sparkline>/g).length === 2, "limpar tira só o da seleção");
+  await p.keyboard.press("Control+z");
+  ok((await xml())[0].match(/<x14:sparkline>/g).length === 3, "Ctrl+Z traz de volta");
+  await p.evaluate(() => {
+    window.__impressoes = [];
+    new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n instanceof HTMLIFrameElement && n.title === "Impressão") n.contentWindow.print = () => window.__impressoes.push(n.contentDocument.documentElement.outerHTML); }).observe(document.body, { childList: true, subtree: true });
+    window.__v.inserirForma("star5");
+    window.__v.imprimir();
+  });
+  await p.waitForFunction(() => window.__impressoes.length > 0, null, { timeout: 10000 });
+  ok((await p.evaluate(() => window.__impressoes[0].match(/<img /g)?.length)) === 4, "os três minigráficos e a forma saem na impressão");
+  const relidos = await p.evaluate(() => window.__lib.lerXlsx(window.__v.exportar("xlsx")).abas[0].preservado.sparklines.length);
+  ok(relidos === 1, "o arquivo salvo tem os minigráficos");
+  ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
+  await p.close();
+});
+
+await secao("Selecionar colunas e linhas inteiras pelo cabeçalho", async () => {
+  const p = await abrir();
+  const t = await p.locator("canvas").first().boundingBox();
+  const x = (await centro(p, 6, 1)).x;
+  const y = (await centro(p, 6, 1)).y;
+  const estado = () => p.evaluate(() => { const s = document.querySelector("[role=application]"); const r = window.__v.selecao.intervalo; return [s.scrollTop, s.scrollLeft, r.l1, r.c1, r.l2, r.c2].join(); });
+  const arrastar = async (de, ate) => { await p.mouse.move(...de); await p.mouse.down(); await p.mouse.move(...ate, { steps: 4 }); await p.mouse.up(); };
+  await p.mouse.click(x, t.y + 12);
+  ok((await estado()) === "0,0,0,1,99999,1", `clicar na coluna seleciona só ela, sem rolar (${await estado()})`);
+  await arrastar([x, t.y + 12], [x + 2, t.y + 13]);
+  ok((await estado()) === "0,0,0,1,99999,1", "a mão tremer no clique não perde a coluna");
+  await arrastar([x, t.y + 12], [x + 260, t.y + 12]);
+  ok((await estado()) === "0,0,0,1,99999,3", `arrastar pega várias colunas (${await estado()})`);
+  await p.mouse.click(t.x + 20, y);
+  ok(/^0,0,6,0,6,\d+$/.test(await estado()), `clicar na linha não rola (${await estado()})`);
+  await arrastar([t.x + 20, y], [t.x + 20, y + 40]);
+  ok(/^0,0,6,0,8,\d{3,}$/.test(await estado()), `arrastar pega várias linhas (${await estado()})`);
+  await p.mouse.click(t.x + 20, t.y + 12);
+  ok((await estado()).startsWith("0,0,0,0,"), `o canto seleciona tudo, sem rolar (${await estado()})`);
+  ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
+  await p.close();
+});
+
+await secao("Mescla que rola não cobre a parte congelada", async () => {
+  const p = await abrir();
+  const { x, y } = await centro(p, 4, 1);
+  const faixaDaLinha = () => p.screenshot({ clip: { x: x - 55, y: y - 6, width: 20, height: 12 } }); // sem texto: a fonte da web pode chegar no meio
+  const antes = await faixaDaLinha();
+  await p.evaluate(() => { document.querySelector("[role=application]").scrollTop = 200; }); // a mescla das linhas 14 e 15 passa por baixo da 5
+  await p.waitForTimeout(200);
+  ok(antes.equals(await faixaDaLinha()), "o cabeçalho congelado continua igual ao rolar");
+  await p.close();
+});
+
+await secao("Celular: layout compacto", async () => {
+  for (const [largura, altura] of [[360, 640], [390, 664], [768, 1024]]) {
+    const { ctx, p } = await abrirCelular(largura, altura);
+    const m = await p.evaluate(() => {
+      const raiz = document.querySelector("#grade");
+      const g = document.querySelector("[role=application]").getBoundingClientRect();
+      return { compacto: window.__v.compacto, sobra: document.documentElement.scrollWidth - innerWidth, grade: g.height / innerHeight, pequenos: [...raiz.querySelectorAll("button")].filter((b) => b.offsetParent && (b.offsetWidth < 44 || b.offsetHeight < 44)).length };
+    });
+    if (largura === 768) {
+      ok(!m.compacto && m.sobra <= 0, "768 px: tablet fica com a faixa completa, sem sobrar para o lado");
+      await ctx.close();
+      continue;
+    }
+    ok(m.compacto && m.sobra <= 0 && m.grade > 0.7, `${largura} px: compacto, sem sobrar para o lado, grade com ${Math.round(m.grade * 100)}% da tela`);
+    ok(m.pequenos === 0, `${largura} px: todo botão visível tem 44 px ou mais (${m.pequenos} menores)`);
+    await p.getByRole("button", { name: "Mais comandos" }).tap();
+    const guias = p.getByRole("region", { name: "Comandos" });
+    const ruins = [];
+    for (const g of ["Início", "Inserir", "Dados", "Layout", "Exibir"]) {
+      await guias.getByRole("button", { name: g, exact: true }).first().tap();
+      const x = await p.evaluate(() => { const c = document.querySelector("[data-u2-cartao]"); return [c.scrollWidth - c.clientWidth, [...c.querySelectorAll("button")].filter((b) => b.offsetWidth < 44 || b.offsetHeight < 44).length]; });
+      if (x[0] > 0 || x[1]) ruins.push(`${g} ${x}`);
+    }
+    ok(!ruins.length, `${largura} px: as cinco guias cabem no painel ${ruins.join("; ")}`);
+    await p.getByRole("button", { name: "Mais comandos" }).tap();
+    // todas as caixas: nada cortado para o lado, botões à vista, letra que não faz o iPhone ampliar
+    await p.evaluate(() => { window.__v.definirZoom(1); });
+    await tocar(p, 5, 1);
+    const caixas = { "Validação": "editarValidacao", "Classificação": "classificarPersonalizado", "Nomes": "gerenciarNomes", "Dinâmica": "tabelaDinamica", "Cabeçalho": "editarCabecalhoRodape", "Margens": "editarMargensEPapel", "Duplicados": "removerDuplicados", "Colunas": "textoParaColunas", "Link": "editarLink", "Nota": "editarComentario", "Minigráfico": "inserirMinigrafico", "Proteger": "alternarProtecao", "Forma": "forma", "Gráfico": "grafico" };
+    const defeitos = [];
+    for (const [nome, metodo] of Object.entries(caixas)) {
+      const existe = await p.evaluate((x) => {
+        const v = window.__v;
+        if (x === "forma") { v.inserirForma("rect"); void v.formatarForma(); }
+        else if (x === "grafico") { v.inserirGrafico("coluna"); void v.editarGrafico(); }
+        else if (typeof v[x] !== "function") return false;
+        else void v[x]("line");
+        return true;
+      }, metodo);
+      if (!existe) { defeitos.push(`${nome}: sem método`); continue; }
+      await p.waitForTimeout(60);
+      const d = await p.evaluate(() => {
+        const c = document.querySelector("[role=dialog], [role=alertdialog]");
+        if (!c) return "não abriu";
+        const r = c.getBoundingClientRect();
+        const bs = [...c.querySelectorAll("button")].at(-1).getBoundingClientRect();
+        const fora = [...c.querySelectorAll("input, select, button, textarea")].filter((e) => e.offsetParent && (e.getBoundingClientRect().right > innerWidth || e.getBoundingClientRect().left < 0)).length;
+        const miudos = [...c.querySelectorAll("input:not([type=checkbox]):not([type=color]):not([type=radio]), select, textarea")].filter((e) => parseFloat(getComputedStyle(e).fontSize) < 16).length;
+        return [r.right > innerWidth + 1 && "larga", c.scrollWidth > c.clientWidth + 1 && "rola para o lado", bs.bottom > innerHeight + 1 && "botões fora", fora && `${fora} campos cortados`, [...c.querySelectorAll("input:not([type=checkbox]):not([type=radio]), select")].some((e) => e.offsetParent && e.offsetWidth < 40) && "campo espremido", miudos && `${miudos} com letra miúda`].filter(Boolean).join(", ");
+      });
+      if (d) defeitos.push(`${nome}: ${d}`);
+      if (process.env.FOTO) await p.screenshot({ path: `${process.env.FOTO}/dlg-${largura}-${metodo}.png` });
+      await p.keyboard.press("Escape");
+      await p.waitForTimeout(30);
+      await p.evaluate(() => { document.querySelector("[role=alertdialog] button, [role=dialog] button")?.click(); });
+    }
+    ok(!defeitos.length, `${largura} px: as ${Object.keys(caixas).length} caixas cabem na tela ${defeitos.join("; ")}`);
+    ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
+    await ctx.close();
+  }
+});
+
+await secao("Celular: tocar, ajustar e escrever", async () => {
+  const { ctx, p, dedo } = await abrirCelular(390, 664);
+  const barra = p.getByRole("toolbar", { name: "Ações da seleção" });
+  const intervalo = () => p.evaluate(() => { const r = window.__v.selecao?.intervalo; return r ? [r.l1, r.c1, r.l2, r.c2].join() : null; });
+  const canto = async (l, c, dx, dy) => { const { x, y } = await centro(p, l, c); const t = await p.evaluate(([l, c]) => { const a = window.__v.planilha.abas[0]; return [a.largurasColunas.get(c) ?? a.larguraPadrao, a.alturasLinhas.get(l) ?? a.alturaPadrao]; }, [l, c]); return [x + (dx * t[0]) / 2, y + (dy * t[1]) / 2]; };
+  await tocar(p, 6, 1);
+  ok((await barra.count()) === 0 && (await intervalo()) === "6,1,6,1", "um toque só seleciona");
+  await tocar(p, 6, 1);
+  ok((await barra.count()) === 1, "tocar de novo abre a barra de ações");
+  const cabe = await barra.evaluate((b) => b.scrollWidth <= b.clientWidth && b.getBoundingClientRect().right <= innerWidth);
+  ok(cabe, "a barra cabe inteira em 390 px");
+  await barra.getByRole("button", { name: "Copiar" }).tap();
+  ok((await barra.count()) === 0, "a ação fecha a barra");
+  // alça da seleção
+  const arrastar = async (de, ate) => {
+    await dedo("touchStart", [de]);
+    for (let i = 1; i <= 5; i++) await dedo("touchMove", [[de[0] + ((ate[0] - de[0]) * i) / 5, de[1] + ((ate[1] - de[1]) * i) / 5]]);
+    await dedo("touchEnd", []);
+    await p.waitForTimeout(80);
+  };
+  await arrastar(await canto(6, 1, 1, 1), await canto(8, 2, 0.5, 1));
+  ok((await intervalo()) === "6,1,8,2", `a alça de baixo estica a seleção (${await intervalo()})`);
+  await arrastar(await canto(6, 1, -1, -1), await canto(7, 1, -0.6, -0.6));
+  ok((await intervalo()) === "7,1,8,2", `a alça de cima encolhe (${await intervalo()})`);
+  ok((await p.evaluate(() => document.querySelector("[role=application]").scrollTop)) === 0, "ajustar a seleção não rola a planilha");
+  await p.waitForTimeout(400);
+  await tocar(p, 7, 2);
+  await tocar(p, 7, 2);
+  ok((await intervalo()) === "7,1,8,2" || (await intervalo()) === "7,2,7,2", "tocar dentro do intervalo não quebra a seleção");
+  // rolar com o dedo
+  await tocar(p, 20, 1);
+  await arrastar([200, 500], [200, 250]);
+  await p.waitForTimeout(700); // até o embalo da rolagem acabar
+  ok((await p.evaluate(() => document.querySelector("[role=application]").scrollTop)) > 100 && (await intervalo()) === "20,1,20,1", "arrastar fora das alças rola");
+  await p.evaluate(() => document.querySelector("[role=application]").scrollTo(0, 0));
+  await p.waitForTimeout(100);
+  // preencher
+  await p.evaluate(() => window.__v.definirCelula(16, 1, "7"));
+  await tocar(p, 16, 1);
+  await tocar(p, 16, 1);
+  await barra.getByRole("button", { name: "Mais" }).tap();
+  await p.getByRole("menuitem", { name: "Preencher arrastando" }).tap();
+  await arrastar(await canto(16, 1, 1, 1), await canto(18, 1, 0.6, 0));
+  ok((await celula(p, 18, 1))?.valor === 7, "Preencher arrastando repete o valor");
+  // teclado virtual (simulado): a célula em edição sobe para ficar à vista
+  const { x, y } = await centro(p, 22, 1);
+  await p.touchscreen.tap(x, y);
+  await p.waitForTimeout(60);
+  await p.touchscreen.tap(x, y);
+  await p.waitForTimeout(100);
+  const editor = () => p.evaluate(() => { const e = document.querySelector("input[data-editor]"); const r = e.getBoundingClientRect(); return { aberto: getComputedStyle(e).display === "block" && document.activeElement === e, base: r.bottom, letra: parseFloat(getComputedStyle(e).fontSize) }; });
+  ok((await editor()).aberto && (await editor()).letra >= 16, "dois toques abrem o editor, com letra de 16 px");
+  await p.evaluate(() => {
+    Object.defineProperty(window.visualViewport, "height", { configurable: true, get: () => 340 });
+    window.visualViewport.dispatchEvent(new Event("resize"));
+  });
+  await p.waitForTimeout(150);
+  const e = await editor();
+  ok(e.aberto && e.base <= 340, `com o teclado aberto, a célula em edição fica à vista (${Math.round(e.base)} de 340)`);
+  if (process.env.FOTO) await p.screenshot({ path: `${process.env.FOTO}/teclado.png` });
+  await p.keyboard.type("oi");
+  await p.keyboard.press("Enter");
+  ok((await celula(p, 22, 1))?.texto.endsWith("oi"), "o texto é gravado");
+  await p.evaluate(() => { delete window.visualViewport.height; window.visualViewport.dispatchEvent(new Event("resize")); });
+  await p.waitForTimeout(100);
+  ok(await p.evaluate(() => document.querySelector("[data-u2-abas]").offsetHeight >= 44), "sem o teclado, faixa e abas voltam");
+  // abas: segurar abre o menu
+  const aba = await p.locator("[data-aba='1']").boundingBox();
+  await dedo("touchStart", [[aba.x + 20, aba.y + 20]]);
+  await p.waitForTimeout(600);
+  await dedo("touchEnd", []);
+  await p.waitForTimeout(100);
+  ok((await p.getByRole("menuitem", { name: "Duplicar" }).count()) === 1, "segurar a aba abre o menu dela");
+  await p.keyboard.press("Escape");
+  await p.evaluate(() => document.querySelector("[role=menu]")?.remove());
+  // cabeçalho: segurar abre o menu da linha ou da coluna
+  await p.evaluate(() => { document.querySelector("[role=application]").scrollTo(0, 0); });
+  const segurar = async (x, y) => { await dedo("touchStart", [[x, y]]); await p.waitForTimeout(600); await dedo("touchEnd", []); await p.waitForTimeout(400); };
+  const tela = await p.locator("canvas").first().boundingBox();
+  for (const [nome, x, y, item] of [["coluna", (await centro(p, 6, 1)).x, tela.y + 12, "Excluir coluna"], ["linha", tela.x + 20, (await centro(p, 6, 1)).y, "Excluir linha"]]) {
+    await segurar(x, y);
+    ok((await p.getByRole("menuitem", { name: item }).count()) === 1, `segurar o cabeçalho da ${nome} abre o menu`);
+    await p.evaluate(() => document.querySelector("[role=menu]")?.remove());
+  }
+  await p.keyboard.press("Escape");
+  await p.evaluate(() => document.querySelector("[role=menu]")?.remove());
+  // objeto: rolar por cima dele não o move; tocar seleciona; arrastar move
+  await p.evaluate(() => { document.querySelector("[role=application]").scrollTo(0, 0); });
+  await tocar(p, 13, 0);
+  await p.evaluate(() => { window.__v.inserirForma("rect"); });
+  await tocar(p, 2, 0);
+  const forma = () => p.evaluate(() => window.__v.planilha.abas[0].preservado.formas.at(-1).match(/<xdr:from>.*?<\/xdr:from>/)[0]);
+  const antes = await forma();
+  const f = await centro(p, 15, 1);
+  await arrastar([f.x, f.y], [f.x, f.y - 80]);
+  ok((await forma()) === antes, "arrastar por cima de uma forma não selecionada não a move");
+  await p.waitForTimeout(700);
+  await p.evaluate(() => { document.querySelector("[role=application]").scrollTo(0, 0); });
+  await p.waitForTimeout(400);
+  await p.touchscreen.tap(f.x, f.y);
+  await p.waitForTimeout(500);
+  ok((await p.evaluate(() => !!window.__v.formaSelecionada)) && (await barra.getByRole("button", { name: "Excluir" }).count()) === 1, "tocar na forma seleciona e mostra as ações");
+  await tocar(p, 2, 0);
+  const formasAntes = await p.evaluate(() => window.__v.planilha.abas[0].preservado.formas.length);
+  await segurar(f.x, f.y);
+  ok((await p.getByRole("menuitem", { name: "Excluir" }).count()) === 1 && (await p.evaluate(() => window.__v.planilha.abas[0].preservado.formas.length)) === formasAntes, "segurar a forma abre o menu dela, e soltar não escolhe nada");
+  await p.evaluate(() => document.querySelector("[role=menu]")?.remove());
+  await tocar(p, 2, 0);
+  await tocar(p, 15, 1);
+  await arrastar([f.x, f.y], [f.x + 30, f.y - 60]);
+  ok((await forma()) !== antes, "com ela selecionada, arrastar move");
+  await p.waitForTimeout(500);
+  await p.touchscreen.tap(f.x + 30, f.y - 60);
+  await p.waitForTimeout(500);
+  await barra.getByRole("button", { name: "Editar" }).tap();
+  ok((await p.getByLabel("Texto da forma").count()) === 1, "Editar escreve na forma");
+  await p.keyboard.press("Escape");
+  // filtro: área de toque maior e painel embaixo
+  await tocar(p, 6, 1);
+  await p.evaluate(() => window.__v.alternarFiltro());
+  await p.waitForTimeout(100);
+  const seta = await canto(4, 1, 1, 0);
+  await p.touchscreen.tap(seta[0] - 22, seta[1]);
+  await p.waitForTimeout(150);
+  const filtro = p.getByRole("dialog", { name: "Filtro da coluna" });
+  ok((await filtro.count()) === 1 && (await filtro.evaluate((d) => { const r = d.getBoundingClientRect(); return r.left === 0 && r.width === innerWidth && Math.abs(r.bottom - innerHeight) < 2; })), "tocar perto da seta do filtro abre o painel embaixo");
+  if (process.env.FOTO) await p.screenshot({ path: `${process.env.FOTO}/filtro.png` });
+  ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
+  await ctx.close();
+});
 
 await b.close();
 console.log(`\n${total - falhas}/${total} verificações ok`);

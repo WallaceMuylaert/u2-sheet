@@ -15,8 +15,8 @@ type Modo = "inserir" | "excluir";
 const X = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const ligado = (v: string | null): boolean => v === "1" || v === "true";
 
-const NS_X14 = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main";
-const NS_XM = "http://schemas.microsoft.com/office/excel/2006/main";
+export const NS_X14 = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main";
+export const NS_XM = "http://schemas.microsoft.com/office/excel/2006/main";
 const URI_SPARKLINES = "{05C60535-1F16-4fd2-B633-F4F36F0B64E0}";
 const URI_CONDICIONAIS = "{78C0D931-6437-407d-A8EE-F0AAD7539E65}";
 
@@ -93,7 +93,7 @@ export function lerPreservado(xml: string, avisar: (o: string) => void): Preserv
 }
 
 /** O `<extLst>` da própria aba (o último elemento), não o de dentro de uma regra condicional. */
-function extensoesDaAba(xml: string): string {
+export function extensoesDaAba(xml: string): string {
   const m = /<\/((?:\w+:)?)extLst>\s*<\/(?:\w+:)?worksheet>\s*$/.exec(xml);
   if (!m) return "";
   const i = xml.lastIndexOf(`<${m[1]}extLst`);
@@ -152,7 +152,7 @@ const FORMULA_XM = /(<(?:\w+:)?f>)([^<]*)(<\/(?:\w+:)?f>)/g;
 const SQREF_XM = /(<(?:\w+:)?sqref>)([^<]*)(<\/(?:\w+:)?sqref>)/g;
 
 /** Tira do grupo os sparklines sem célula ou sem dados; null se não sobrou nenhum. */
-function limparSparklines(xml: string): string | null {
+export function limparSparklines(xml: string): string | null {
   const r = xml.replace(/<(?:\w+:)?sparkline>[\s\S]*?<\/(?:\w+:)?sparkline>/g, (s) => (/#REF!/.test(s) || /<(?:\w+:)?sqref>\s*</.test(s) ? "" : s));
   return /<(?:\w+:)?sparkline>/.test(r) ? r : null;
 }
@@ -211,7 +211,7 @@ export function deslocarPosicoes(p: Preservado, eixo: Eixo, em: number, n: numbe
   return r;
 }
 
-const naoVazia = (l: Array<string | null>): string[] | undefined => {
+export const naoVazia = (l: Array<string | null>): string[] | undefined => {
   const r = l.filter((x): x is string => x !== null);
   return r.length ? r : undefined;
 };
@@ -249,8 +249,8 @@ export const renomearNoPreservado = (p: Preservado, de: string, para: string | n
 
 // ------------------------------------------------------------------ gravação
 
-export function xmlExtensoes(p: Preservado | undefined): string {
-  const partes: string[] = [];
+export function xmlExtensoes(p: Preservado | undefined, outras: string[] = []): string {
+  const partes = [...outras];
   if (p?.condicionais14) partes.push(`<ext uri="${URI_CONDICIONAIS}" xmlns:x14="${NS_X14}"><x14:conditionalFormattings>${p.condicionais14.join("")}</x14:conditionalFormattings></ext>`);
   if (p?.sparklines) partes.push(`<ext uri="${URI_SPARKLINES}" xmlns:x14="${NS_X14}"><x14:sparklineGroups xmlns:xm="${NS_XM}">${p.sparklines.join("")}</x14:sparklineGroups></ext>`);
   return partes.length ? `<extLst>${partes.join("")}</extLst>` : "";

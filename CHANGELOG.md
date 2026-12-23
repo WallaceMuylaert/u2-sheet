@@ -2,6 +2,40 @@
 
 Segue [Versionamento Semântico](https://semver.org/lang/pt-BR/). Enquanto a versão começa com `0.`, a API pode mudar entre versões.
 
+## [0.3.0] - 2026-12-23
+
+### Novo
+
+- **`LET` e `LAMBDA`**, com `MAP`, `REDUCE`, `SCAN`, `BYROW`, `BYCOL` e `MAKEARRAY`; nome definido com `LAMBDA` usado como função, inclusive recursiva.
+- **Qualquer fórmula digitada se espalha** se der uma matriz (`=A1:A9*2`), não só as que começam por certas funções. A fórmula comum de um arquivo antigo dá o valor da própria linha ou coluna, como no Excel.
+- **Matriz dentro de funções de um valor:** `=SOMARPRODUTO(NÚM.CARACT(A1:A9))`, `=SOMA(MAIOR(A1:A9;{1\2\3}))`, `=SOMA(SE(A1:A9>1;B1:B9))`. Antes só a primeira célula contava.
+- `EXPAND`, `WRAPROWS`, `WRAPCOLS` e `RANDARRAY`; `PROCX` devolve a linha inteira; `LIN()` e `COL()` sem argumento; `LIN` de um intervalo; `LINS` e `COLS` de uma matriz calculada.
+- **Matrizes dinâmicas no `.xlsx`** saem com os metadados do Excel 365 (antes saíam como Ctrl+Shift+Enter).
+- **Formas e caixas de texto:** criar (17 figuras e linhas com seta), escrever, mover, redimensionar, formatar, duplicar, ordenar e apagar, inclusive as que vieram do Excel, sem perder sombra e efeitos. Saem na impressão.
+- **Minigráficos:** criar, editar e limpar (linha, colunas, ganhos/perdas; ponto alto, baixo, primeiro, último e negativos; eixo; mesma escala). Saem na impressão.
+- **Celular:** em tela estreita, faixa de uma linha com painel "Mais comandos", menus que sobem de baixo, diálogos na largura toda, botões de 44 px e campos sem o zoom do iOS; alças para ajustar a seleção, barra de ações, menu ao segurar o dedo (aba, cabeçalho de linha ou coluna, gráfico, imagem e forma), e a célula em edição fica acima do teclado. Opção `compacto` (`"auto"`, `true` ou `false`).
+- Botão direito num gráfico ou imagem abre o menu dele.
+- **Tabela dinâmica completa:** vários campos nas linhas e nas colunas, vários valores, % do total, da linha ou da coluna, valores distintos, datas por ano, trimestre ou mês, filtros, subtotais e ordem pelo valor. Dá para editar depois de criada, e a definição volta ao reabrir o `.xlsx` no U2.
+- **Senha bem mais rápida:** proteger uma planilha, conferir a senha e abrir arquivos criptografados com SHA-512 (cerca de 12 vezes no teste de proteção).
+
+### Corrigido
+
+- Clicar no cabeçalho de uma coluna ou linha rolava a tela até o fim da planilha; arrastar pelos cabeçalhos perdia as colunas inteiras; e uma célula mesclada fazia a seleção pegar as colunas vizinhas.
+- Célula mesclada que rolava para baixo das linhas ou colunas congeladas pintava por cima delas.
+- Forma do Excel sem contorno aparecia também sem preenchimento; as linhas apareciam sem a ponta de seta; quebra de linha dentro do parágrafo sumia.
+- Minigráfico do arquivo: ponto alto, baixo, primeiro e último, eixo, limites fixos e célula vazia (zero, buraco ou ligada) agora são respeitados.
+- Caixa aberta pela faixa perdia o teclado para a grade.
+- Renomear a aba de origem, ou inserir linhas e colunas nela, fazia a tabela dinâmica parar de atualizar ou ler o lugar errado.
+- A contagem da tabela dinâmica incluía células vazias.
+- O pacote listava a si mesmo como dependência (`u2-sheet` dentro de `u2-sheet`), e instalava uma cópia à toa.
+- `ÉNÚM` e `ÉTEXTO`, como a tela mostra, não eram aceitos de volta: editar a célula estragava a fórmula.
+- `#SPILL!` não sumia ao liberar o caminho.
+- Um resultado espalhado que lê outro assenta na mesma edição.
+- Mudar o formato de uma matriz ou de células espalhadas perdia o tipo da fórmula.
+- Fórmula matricial de uma célula só (`{=MÁXIMO(SE(...))}`) virava fórmula comum ao salvar.
+- Em inglês, a barra mostrava o prefixo do arquivo (`_xlfn.XLOOKUP`).
+- Função que o U2 não conhece perdia o prefixo `_xlfn.` quando a fórmula era reescrita.
+
 ## [0.2.0] - 2026-12-22
 
 ### Novo

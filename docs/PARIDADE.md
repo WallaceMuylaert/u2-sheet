@@ -10,13 +10,12 @@ Legenda do U2: ✅ feito · 🟡 parcial · ❌ falta. Caixinha: `[x]` quando o 
 ## O que o ArtCraft cita e não está na lista abaixo
 
 - **Preenchimento relâmpago** (Flash Fill) e **subtotais**.
-- **LET, LAMBDA, MAP, REDUCE, SCAN, BYROW, BYCOL, MAKEARRAY** e mais de 500 funções (o U2 tem 211).
+- Mais de 500 funções (o U2 tem 223, já com LET, LAMBDA, MAP, REDUCE, SCAN, BYROW, BYCOL e MAKEARRAY).
 - **Entrada de fórmula clicando nas células**, com as referências coloridas.
 - **Imagem dentro da célula**, que acompanha os dados.
 - **MCP, CLI e canal de controle** para agentes de IA rodarem qualquer comando da faixa.
 - **Idioma da interface** (espanhol) com nomes de função, vírgula decimal e `;` como separador.
 - **Teclas de acesso da faixa** (Alt ou F10, como `H A C`) e atalhos de colar especial.
-- **Criar e editar formas, caixas de texto e sparklines** pela tela (o U2 mostra e mantém as do arquivo) e **tabela dinâmica completa** (o U2 tem uma versão simples).
 
 ## Como usar
 
@@ -83,13 +82,13 @@ Legenda do U2: ✅ feito · 🟡 parcial · ❌ falta. Caixinha: `[x]` quando o 
 
 | Recurso | ArtCraft | U2 | Nota | OK |
 | --- | --- | --- | --- | --- |
-| Funções em português e inglês | parcial (inglês e espanhol; não cita português) | ✅ | 155 funções | [x] |
+| Funções em português e inglês | parcial (inglês e espanhol; não cita português) | ✅ | 223 funções | [x] |
 | Recalcular só o que depende | sim | ✅ | | [x] |
 | Referências entre abas | não citado | ✅ | | [x] |
 | Referências de tabela (`Tabela1[Col]`, `[@Col]`) | sim | ✅ | | [x] |
 | Constantes de matriz `{1,2;3,4}` | não citado | ✅ | só números, textos, lógicos e erros | [x] |
 | Nomes definidos | não citado | ✅ | caixa de nome, gerenciador (Ctrl+F3), escopo de aba, gravar no `.xlsx`; lê também nos `.xls`/`.xlsb` (só com arquivos montados por nós); renomear pelo gerenciador (atualiza as fórmulas) | [ ] |
-| Matriz dinâmica (`FILTRAR`, `CLASSIFICAR`, `ÚNICO`, `SEQUÊNCIA`, `TRANSPOR`) | sim (e LET, LAMBDA, MAP, REDUCE…) | 🟡 | espalha nas células vizinhas, `#SPILL!` se algo atrapalha; só quando a fórmula começa com a função; gravada como fórmula de matriz | [ ] |
+| Matriz dinâmica (`FILTRAR`, `CLASSIFICAR`, `ÚNICO`, `SEQUÊNCIA`, `TRANSPOR`) | sim (e LET, LAMBDA, MAP, REDUCE…) | ✅ | qualquer fórmula digitada se espalha, `#SPILL!` se algo atrapalha; LET, LAMBDA, MAP, REDUCE, SCAN, BYROW, BYCOL, MAKEARRAY; gravada com os metadados do Excel 365 (**falta conferir abrindo no Excel**); sem `A1#` nem `@` digitados | [x] |
 | Fórmulas matriciais (Ctrl+Shift+Enter) | não citado | ✅ | tamanho fixo, `{=...}` na barra, #N/D no que sobra, valor único repetido; não deixa mudar só parte; lidas e gravadas no `.xlsx` (`t="array"`) sem confundir com as dinâmicas | [x] |
 | Referência circular sem travar | não citado | ✅ | vira erro | [x] |
 | Auditoria (precedentes e dependentes) | não citado | ✅ | Dados → Precedentes / Dependentes / Remover setas; clicar de novo vai um nível além; outra aba aparece como seta tracejada; nomes e tabelas não entram | [x] |
@@ -103,7 +102,7 @@ Legenda do U2: ✅ feito · 🟡 parcial · ❌ falta. Caixinha: `[x]` quando o 
 | Classificar (A–Z, Z–A, personalizada até 3 critérios) | sim | ✅ | notas e links acompanham | [x] |
 | Tabelas (estilos, totais, filtro) | sim | ✅ | gravadas como tabela de verdade | [x] |
 | Validação de dados (lista, número, data, fórmula) | sim | ✅ | | [x] |
-| Tabela dinâmica | sim | 🟡 | Inserir → Tabela dinâmica: um campo nas linhas, um opcional nas colunas e um valor (soma, contagem, média, máx., mín.), com totais, numa aba nova; Dados → Atualizar refaz; gravada como células comuns (sem o cache de tabela dinâmica do Excel); as do arquivo continuam só com os valores; sem filtros, vários valores ou agrupamento por data | [ ] |
+| Tabela dinâmica | sim | 🟡 | vários campos nas linhas e colunas, vários valores, %, distintos, datas por ano/trimestre/mês, filtros, subtotais, ordem; edita e atualiza; a definição volta ao reabrir no U2. No Excel são células comuns (sem o cache de tabela dinâmica); das que vêm do Excel ficam só os valores; sem expandir/recolher nem campo calculado | [ ] |
 | Remover duplicados | não citado | ✅ | Dados → Remover duplicados: escolhe as colunas, com ou sem cabeçalho; maiúsculas não contam; só mexe dentro da seleção; nota e link vão junto | [x] |
 | Texto para colunas | não citado | ✅ | Dados → Texto para colunas: tabulação, `;`, `,`, espaço ou outro; aspas protegem o separador; as partes viram número/data; avisa antes de sobrescrever | [x] |
 | Agrupar linhas e colunas (estrutura de tópicos) | sim (tópicos e subtotais) | ✅ | guia Dados → Agrupar/Desagrupar/Nível; quadradinho + e − no resumo; até 7 níveis; lido e gravado no `.xlsx`; o resumo fica sempre depois do grupo; `.xls`, `.xlsb` e `.ods` ainda não leem os níveis | [x] |
@@ -117,8 +116,8 @@ Legenda do U2: ✅ feito · 🟡 parcial · ❌ falta. Caixinha: `[x]` quando o 
 | Editar séries, eixos e cores do gráfico | parcial (painel de formato; profundidade é prioridade futura) | ✅ | dois cliques no gráfico (ou Inserir → Editar gráfico): título, tipo, legenda, empilhado, mínimo/máximo do eixo, séries (nome, valores, cor, coluna/linha na combinação, incluir e tirar); desfazível; gravado no `.xlsx` | [x] |
 | Combinação, radar, bolhas, cascata | não citado (cita 17 tipos, sem a lista) | ✅ | guia Inserir; combinação (colunas + linha), radar e bolhas lidos e gravados no `.xlsx`; a cascata vai para o arquivo como colunas (o formato clássico não tem cascata) e volta como cascata no U2 | [x] |
 | Imagens (inserir, mover, redimensionar) | sim (e imagem dentro da célula) | ✅ | | [x] |
-| Formas e caixas de texto | sim | 🟡 | aparecem na tela (retângulo, elipse, losango, triângulo, setas, linhas, texto com cor e alinhamento) e são mantidas no arquivo; grupos e imagens dentro de formas não aparecem; não se cria, move nem edita pela tela; não saem na impressão | [ ] |
-| Sparklines | sim | 🟡 | aparecem na tela (linha, colunas, ganhos/perdas, cor de negativos, marcadores) e são mantidos no arquivo; não se cria nem edita pela tela, nem saem na impressão | [ ] |
+| Formas e caixas de texto | sim | ✅ | 17 figuras, linhas com seta e caixa de texto: criar, escrever, mover, redimensionar, formatar, duplicar, ordenar, apagar, imprimir; o que o U2 não conhece na forma é mantido. Faltam girar e agrupar; grupos do arquivo são mantidos, mas não aparecem | [ ] |
+| Sparklines | sim | ✅ | linha, colunas, ganhos/perdas; pontos destacados, eixo, mesma escala; criar, editar, limpar e imprimir. Não acompanham copiar ou preencher células | [ ] |
 | Notas (comentários simples) | sim (comentários) | ✅ | | [x] |
 | Comentários em conversa (threads) | não citado | ✅ | lidos e gravados no formato do Excel 365 (`threadedComments` e pessoas, com a versão antiga junto); balão mostra autor, data e respostas; Inserir → Comentário começa ou responde; resolvido é mantido | [x] |
 | Links externos e internos | sim | ✅ | `javascript:`, `file:`, `data:` bloqueados | [x] |
@@ -140,7 +139,8 @@ Legenda do U2: ✅ feito · 🟡 parcial · ❌ falta. Caixinha: `[x]` quando o 
 | Faixa de ferramentas (Início, Inserir, Dados, Layout, Exibir) | sim | ✅ | | [x] |
 | Barra de fórmula, zoom, grade, cabeçalhos | sim | ✅ | | [x] |
 | Tela de carregamento personalizável | não citado | ✅ | | [x] |
-| Toque: rolar, selecionar, pinça de zoom | não citado | 🟡 | testado só com toque simulado, não em aparelho | [ ] |
+| Tela estreita: faixa compacta, menus e diálogos adaptados | não citado | 🟡 | testado só em celular simulado; ver [CELULAR.md](CELULAR.md) | [ ] |
+| Toque: rolar, selecionar, ajustar a seleção, barra de ações, pinça de zoom | não citado | 🟡 | testado só com toque simulado, não em aparelho | [ ] |
 | Leitor de tela | não citado | 🟡 | anuncia a célula ativa; falta testar com NVDA ou VoiceOver | [ ] |
 | Teclado completo | parcial (teclas de acesso da faixa, só Início) | ✅ | | [x] |
 | Menu de contexto (botão direito) nas células | não citado | ✅ | copiar, colar, colar especial, estrutura, limpar, nota, link | [x] |
@@ -158,5 +158,6 @@ Legenda do U2: ✅ feito · 🟡 parcial · ❌ falta. Caixinha: `[x]` quando o 
 ## Pendências de validação (vale para qualquer linha acima)
 
 - Abrir arquivos **reais do Excel** (`.xlsb` e `.xls` com fórmulas, imagens e links): hoje só temos arquivos montados por nós e um gerado pelo SheetJS.
-- Testar em aparelho de toque de verdade e com leitor de tela.
+- Abrir no Excel 365 um arquivo com matriz dinâmica e LAMBDA gravado pelo U2.
+- Testar em aparelho de toque de verdade (lista em [CELULAR.md](CELULAR.md)) e com leitor de tela.
 - Confirmar que `u2-sheet` está livre no npmjs.com antes do `npm publish`.

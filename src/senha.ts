@@ -1,3 +1,4 @@
+import { girarSha512 } from "./sha512";
 import { lerFluxoOle, ehOle } from "./xls";
 import { attr, primeiro } from "./xml";
 
@@ -109,7 +110,8 @@ async function agile(info: Uint8Array, pacote: Uint8Array, senha: string): Promi
   const salEk = deBase64(attr(ek, "saltValue") ?? "");
   // H0 = H(sal + senha); Hn = H(n + Hn-1)
   let h = await hash(nomeHash, salEk, utf16le(senha));
-  for (let i = 0; i < giros; i++) h = await hash(nomeHash, u32le(i), h);
+  if (nomeHash === "SHA-512") h = await girarSha512(h, giros, true);
+  else for (let i = 0; i < giros; i++) h = await hash(nomeHash, u32le(i), h);
   const chaveDe = async (bloco: Uint8Array): Promise<Uint8Array> => ajustar(await hash(nomeHash, h, bloco), bitsChave);
   const iv = ajustar(salEk, blocoEk);
   // confere a senha antes de decifrar o pacote inteiro

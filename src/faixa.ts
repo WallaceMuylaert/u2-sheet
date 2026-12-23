@@ -1,3 +1,4 @@
+import { FORMAS, LINHAS } from "./formasEditar";
 import { ESTILOS_PRONTOS } from "./estilosPadrao";
 import { ESTILOS_DE_TABELA } from "./tabela";
 import { v } from "./tema";
@@ -73,6 +74,11 @@ export interface AcoesEdicao {
   /** Abre o editor do gráfico selecionado (título, tipo, séries, cores, eixo). */
   editarGrafico(): void;
   imagem(): void;
+  /** Inserir → Formas: um de `FORMAS`, de `LINHAS` ou "caixa" (caixa de texto). */
+  forma(tipo: string): void;
+  /** Texto, cores e contorno da forma selecionada. */
+  formatarForma(): void;
+  minigrafico(acao: "line" | "column" | "stacked" | "editar" | "limpar"): void;
   condicional(tipo: TipoRapido): void;
   tabela(acao: AcaoTabela): void;
   comentario(): void;
@@ -162,6 +168,10 @@ export interface EstadoFaixa {
 
 export interface Faixa {
   el: HTMLElement;
+  /** Painel com todos os comandos, embaixo da planilha (só no modo compacto). */
+  folha: HTMLElement;
+  /** Tela estreita: uma linha com os comandos mais usados, e o resto na `folha`. */
+  compactar(sim: boolean): void;
   atualizar(estado: EstadoFaixa): void;
 }
 
@@ -194,6 +204,11 @@ const ICONES: Record<string, string> = {
   gDispersao: "M3 3v18h18 M8 15h.01 M12 10h.01 M16 13h.01 M18 7h.01 M7 8h.01",
   gRadar: "M12 3l8 6-3 10H7L4 9z M12 8l4 3-1.5 5h-5L8 11z",
   gBolhas: "M3 3v18h18 M8 14a2 2 0 1 0 0.01 0 M15 9a4 4 0 1 0 0.01 0 M17 17a1.5 1.5 0 1 0 0.01 0",
+  formas: "M3 3h10v10H3z M15 9a6 6 0 1 1-6 6",
+  caixaTexto: "M4 4h16v16H4z M8 8h8 M12 8v8",
+  formatar: "M4 4h12v12H4z M20 9l-7 7-1 4 4-1 7-7z",
+  mini: "M3 6h18v12H3z M6 15l3-5 3 3 3-5 3 4",
+  maisComandos: "M5 5h5v5H5z M14 5h5v5h-5z M5 14h5v5H5z M14 14h5v5h-5z",
   gCascata: "M3 3v18h18 M6 17v-6h3v6 M10 11V7h3v4 M14 7v6h3V7",
   gCombo: "M3 3v18h18 M6 18v-6 M11 18v-9 M16 18v-4 M5 10l5-4 5 3 5-5",
   salvar: "M5 3h11l3 3v15H5z M8 3v6h8V3 M8 21v-7h8v7",
@@ -352,6 +367,7 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
     menuAberto = null;
   };
   const abrirPopup = (ancora: HTMLElement, conteudo: HTMLElement): void => {
+    conteudo.dataset.u2Popup = "";
     fecharMenu();
     const r = ancora.getBoundingClientRect();
     Object.assign(conteudo.style, { position: "fixed", left: `${r.left}px`, top: `${r.bottom + 2}px`, zIndex: "50", background: v("fundo"), border: `1px solid ${v("borda")}`, borderRadius: "6px", boxShadow: "0 4px 14px rgba(0,0,0,.2)", padding: "4px", font: "12px system-ui, sans-serif", color: v("botaoTexto") });
@@ -367,7 +383,7 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
   };
   const menu = (ancora: HTMLElement, itens: ItemMenu[]): void => {
     const m = document.createElement("div");
-    m.style.minWidth = "170px";
+    Object.assign(m.style, { minWidth: "170px", maxHeight: "70vh", overflowY: "auto" });
     for (const it of itens) {
       if (it === "-") {
         const s = document.createElement("div");
@@ -378,6 +394,7 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
       const b = document.createElement("button");
       b.type = "button";
       b.textContent = it[0];
+      b.dataset.u2Item = "";
       Object.assign(b.style, { display: "block", width: "100%", textAlign: "left", border: "none", background: "transparent", color: "inherit", font: "inherit", padding: "5px 10px", borderRadius: "4px", cursor: "pointer" });
       b.addEventListener("mouseenter", () => (b.style.background = v("hover")));
       b.addEventListener("mouseleave", () => (b.style.background = "transparent"));
@@ -393,6 +410,7 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
   const paleta = (ancora: HTMLElement, aoEscolher: (cor: string | null) => void, semCor: string | null): void => {
     const m = document.createElement("div");
     const grade = document.createElement("div");
+    grade.dataset.u2Cores = "";
     grade.style.cssText = "display:grid;grid-template-columns:repeat(12,18px);gap:3px;padding:4px";
     for (const c of CORES_DA_FAIXA) {
       const s = document.createElement("button");
@@ -463,6 +481,8 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
   };
 
   let inicio: HTMLElement[] = [];
+  /** Botões repetidos na linha do modo compacto. */
+  let atalhos: HTMLButtonElement[] = [bCopiar, bMenos, bMais, bImprimir];
   let dados: HTMLElement[] = [];
   let inserir: HTMLElement[] = [];
   let layout: HTMLElement[] = [];
@@ -610,7 +630,16 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
       grupo(grandes("Para baixo", "Repete a primeira linha da seleção nas outras (Ctrl+D)", "preencherBaixo", () => ed.preencher("baixo")), grandes("À direita", "Repete a primeira coluna da seleção nas outras (Ctrl+R)", "direita", () => ed.preencher("direita"))),
     ];
     inserir = [
-      grupo(grandes("Tabela dinâmica", "Resume os dados selecionados: agrupa por um campo e soma, conta ou tira a média de outro, numa aba nova", "tabela", () => ed.dinamica()), grandes("Tabela", "Transforma a seleção em tabela, com cabeçalho e filtro (Ctrl+T)", "tabela", () => ed.tabela("criar")), grandes("Imagem", "Insere uma imagem do computador na célula ativa", "imagem", () => ed.imagem())),
+      grupo(grandes("Tabela dinâmica", "Resume os dados selecionados numa aba nova: campos nas linhas e colunas, valores e filtros. Numa tabela dinâmica, edita os campos", "tabela", () => ed.dinamica()), grandes("Tabela", "Transforma a seleção em tabela, com cabeçalho e filtro (Ctrl+T)", "tabela", () => ed.tabela("criar")), grandes("Imagem", "Insere uma imagem do computador na célula ativa", "imagem", () => ed.imagem())),
+      grupo(
+        g(botao("Formas", "Retângulos, elipses, setas, linhas… na célula ativa", (e) => menu(e.currentTarget as HTMLElement, [...FORMAS.map(([t, n]) => [n, () => ed.forma(t)] as [string, () => void]), "-", ...LINHAS.map(([t, n]) => [n, () => ed.forma(t)] as [string, () => void])]), { icone: "formas", grande: true, rotulo: "Formas", seta: true })),
+        grandes("Caixa de texto", "Um quadro de texto solto sobre a planilha; já abre para escrever", "caixaTexto", () => ed.forma("caixa")),
+        grandes("Formatar forma", "Texto, letra, preenchimento e contorno da forma selecionada", "formatar", () => ed.formatarForma()),
+      ),
+      grupo(g(botao("Minigráfico", "Um gráfico pequeno dentro da célula, com os dados de uma linha ou coluna", (e) => menu(e.currentTarget as HTMLElement, [
+        ["Linha", () => ed.minigrafico("line")], ["Colunas", () => ed.minigrafico("column")], ["Ganhos/perdas", () => ed.minigrafico("stacked")], "-",
+        ["Editar minigráfico…", () => ed.minigrafico("editar")], ["Limpar minigráficos da seleção", () => ed.minigrafico("limpar")],
+      ]), { icone: "mini", grande: true, rotulo: "Minigráfico", seta: true }))),
       grupo(grandes("Link", "Liga a célula a um site, e-mail ou outra parte da planilha (Ctrl+K)", "link", () => ed.link()), grandes("Nota", "Escreve uma nota na célula; o triângulo vermelho mostra que ela tem nota (Shift+F2)", "nota", () => ed.comentario()), grandes("Comentário", "Começa uma conversa na célula, ou responde à que já existe (como os comentários do Excel 365)", "nota", () => ed.comentar())),
       grupo(
         grandes("Colunas", "Gráfico de colunas com os dados selecionados", "gColuna", () => ed.grafico("coluna")),
@@ -644,6 +673,7 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
     ];
     // "Salvar" fica no começo do Início, antes do restante
     inicio.unshift(grupo(salvar, coluna(ctl.desfazer, ctl.refazer)));
+    atalhos = [salvar, ctl.desfazer, ctl.refazer, ctl.n, bFundo, soma];
   } else inicio = [grupo(bCopiar)];
 
   layout = [grupo(bImprimir), ...layout.slice(0, ed ? 1 : 0), grupo(bCongelar), grupo(bColunas, bLinhas), ...layout.slice(ed ? 1 : 0)];
@@ -671,8 +701,47 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
     if (ultimo) ultimo.style.borderRight = "none";
   }
   abas.append(...botoesAba);
+  raiz.dataset.u2Faixa = "";
+  abas.dataset.u2Guias = "";
+  cartao.dataset.u2Cartao = "";
   raiz.append(abas, cartao);
   mostrar(0);
+
+  // ---- modo compacto: cópias dos botões mais usados numa linha; clicar na cópia é clicar no original
+  const folha = document.createElement("div");
+  folha.dataset.u2Folha = "";
+  folha.hidden = true;
+  folha.setAttribute("role", "region");
+  folha.setAttribute("aria-label", "Comandos");
+  Object.assign(folha.style, { background: v("faixaBg"), borderTop: `1px solid ${v("faixaBorda")}`, font: "12px system-ui, sans-serif", color: v("botaoTexto") });
+  const linhaCompacta = document.createElement("div");
+  linhaCompacta.dataset.u2Linha = "";
+  const espelhos = atalhos.map((b) => {
+    const copia = b.cloneNode(true) as HTMLButtonElement;
+    copia.addEventListener("click", () => b.click());
+    return [b, copia] as const;
+  });
+  const cAtalhos = document.createElement("div");
+  cAtalhos.dataset.u2Atalhos = "";
+  cAtalhos.append(...espelhos.map(([, c]) => c));
+  const bMaisComandos = botao("Mais comandos", "Mostra ou esconde todos os comandos", () => abrirFolha(folha.hidden), { icone: "maisComandos" });
+  const abrirFolha = (sim: boolean): void => {
+    fecharMenu();
+    folha.hidden = !sim;
+    bMaisComandos.setAttribute("aria-expanded", String(sim));
+    bMaisComandos.dataset.ativo = sim ? "1" : "0";
+    bMaisComandos.style.background = sim ? v("marcado") : "transparent";
+  };
+  bMaisComandos.setAttribute("aria-expanded", "false");
+  linhaCompacta.append(cAtalhos, bMaisComandos);
+  const espelhar = (): void => {
+    for (const [b, c] of espelhos) {
+      c.disabled = b.disabled;
+      c.style.cssText = b.style.cssText;
+      c.dataset.ativo = b.dataset.ativo ?? "0";
+      if (c.innerHTML !== b.innerHTML) c.innerHTML = b.innerHTML;
+    }
+  };
 
   const marcar = (b: HTMLButtonElement | undefined, ligado: boolean): void => {
     if (!b) return;
@@ -713,6 +782,16 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
   };
   return {
     el: raiz,
+    folha,
+    compactar(sim) {
+      if (sim === raiz.contains(linhaCompacta)) return;
+      abrirFolha(false);
+      if (sim) {
+        raiz.replaceChildren(linhaCompacta);
+        folha.replaceChildren(abas, cartao);
+        espelhar();
+      } else raiz.replaceChildren(abas, cartao);
+    },
     atualizar(e) {
       bZoom.textContent = `${Math.round(e.zoom * 100)}%`;
       marcar(bGrade, e.grade);
@@ -749,6 +828,7 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
         if (ctl.barraFonte) ctl.barraFonte.style.background = x.corFonte;
         if (ctl.barraFundo) ctl.barraFundo.style.background = x.corFundo;
       }
+      espelhar();
     },
   };
 }
