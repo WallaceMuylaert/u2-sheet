@@ -42,6 +42,8 @@ export interface Aparencia {
   corTexto: string;
   alinhamento: "left" | "center" | "right";
   ancoraTexto: "t" | "ctr" | "b";
+  /** Giro em graus, no sentido do relógio (0 a 359). */
+  rotacao: number;
 }
 
 // ------------------------------------------------------------------ pedaços de XML
@@ -183,6 +185,15 @@ export function comTexto(xml: string, texto: string): string {
 /** Aplica só o que foi pedido em `m`; o resto da forma fica como está. */
 export function comAparencia(xml: string, m: Partial<Aparencia>): string {
   let s = xml;
+  if (m.rotacao !== undefined) {
+    // no arquivo, em 60 000 avos de grau no xfrm; 0 tira o atributo (como o Excel grava)
+    const graus = ((Math.round(m.rotacao) % 360) + 360) % 360;
+    s = alterar(s, "spPr", (ab, miolo) => {
+      const a = prefixoDe(miolo);
+      const base = tem(miolo, "xfrm") ? miolo : `<${a}xfrm></${a}xfrm>${miolo}`;
+      return [ab, alterar(base, "xfrm", (abre, dentro) => [comAtributo(abre, "rot", graus ? String(graus * 60000) : null), dentro])];
+    });
+  }
   if (m.geometria !== undefined && tem(s, "prstGeom")) s = alterar(s, "prstGeom", (ab, _m, a) => [comAtributo(ab, "prst", m.geometria!), `<${a}avLst/>`]);
   const mexeLinha = m.linha !== undefined || m.espessura !== undefined || m.setaInicio !== undefined || m.setaFim !== undefined;
   if (m.fundo !== undefined || mexeLinha) {
@@ -253,6 +264,6 @@ export function aparenciaDe(f: Forma): Aparencia {
   return {
     geometria: f.geometria, fundo: f.fundo, linha: f.linha, espessura: f.espessura, setaInicio: f.setaInicio, setaFim: f.setaFim,
     negrito: !!p?.negrito, italico: !!p?.italico, tamanho: p?.tamanho ?? 11, corTexto: p?.cor ?? (f.caixaDeTexto ? "#000000" : "#FFFFFF"),
-    alinhamento: p?.alinhamento ?? "center", ancoraTexto: f.ancoraTexto,
+    alinhamento: p?.alinhamento ?? "center", ancoraTexto: f.ancoraTexto, rotacao: Math.round(f.rotacao ?? 0),
   };
 }

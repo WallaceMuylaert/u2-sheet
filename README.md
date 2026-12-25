@@ -73,6 +73,8 @@ Ao tirar da tela, chame `v.destruir()`. Para só ler os dados, sem tela: `lerArq
 - **Estrutura:** inserir, excluir, ocultar e reexibir linhas e colunas; redimensionar arrastando a divisa (duplo clique ajusta ao conteúdo); congelar painéis.
 - **Abas:** `+` cria; duplo clique renomeia; **arrastar muda a aba de lugar** (ou botão direito → mover para a esquerda/direita; Ctrl+Z desfaz); botão direito também **duplica**, renomeia, oculta, reexibe e exclui. As fórmulas acompanham o nome novo.
 - **Alça de preenchimento:** arraste o quadradinho da seleção para continuar números, datas, "Item 1", dias e meses, ou copiar fórmulas; duplo clique preenche até o fim dos dados vizinhos. Ctrl+D e Ctrl+R repetem para baixo e para a direita.
+- **Preenchimento relâmpago** (Ctrl+E, ou Dados → Relâmpago): digite o resultado em uma ou duas linhas (ex.: o sobrenome a partir do nome completo, `Souza, Ana`, `ana.souza`, iniciais) e o resto da coluna segue o padrão, a partir das colunas ao lado. Só preenche se o padrão reproduz todos os exemplos.
+- **Subtotal** (Dados → Subtotal): agrupa pela coluna da célula ativa (linhas seguidas com o mesmo valor; classifique antes) e insere o total de cada grupo e o total geral com `SUBTOTAL`, em um passo só de desfazer. Soma, contagem, média, máximo ou mínimo.
 - **Localizar e substituir:** Ctrl+F e Ctrl+H.
 - **Agrupar linhas e colunas** (guia Dados): selecione e use Agrupar; o quadradinho **−/+** no cabeçalho, logo depois do grupo, recolhe e expande; **Nível** mostra só até um nível. Até 7 níveis, lido e gravado no `.xlsx`; o resumo fica sempre depois do grupo (padrão do Excel).
 - **Filtro** (Ctrl+Shift+L) e **classificação** de A a Z, de Z a A ou **personalizada** (até 3 critérios). Notas e links acompanham a linha ao classificar.
@@ -89,8 +91,12 @@ Digite `=` numa célula. Funciona com **nomes em português ou inglês** (`=SOMA
 - **Nomes definidos:** `=SOMA(Vendas)`, `=Total*Taxa`. Digite um nome novo na **caixa de nome** (ao lado da barra de fórmula) com um intervalo selecionado para dar nome a ele; digitar um nome existente leva até ele. Valem para a pasta toda ou só para uma aba, acompanham inserir/excluir linhas e colunas e renomear abas, e são lidos e gravados no `.xlsx`. O **gerenciador de nomes** (guia Dados → Nomes, ou Ctrl+F3) lista, cria, troca a referência e exclui; cada passo entra no histórico (`definirNome`, `excluirNome`, `gerenciarNomes` e `nomes` na API).
 - **Tabelas:** `Tabela1[Coluna]`, `Tabela1[[#This Row],[Coluna]]`, `[@Coluna]`, `[#All]`, `[#Headers]`, `[#Totals]`, `[[Col1]:[Col2]]`.
 - **Matrizes dinâmicas:** qualquer fórmula digitada que dê mais de um valor se espalha pelas células vizinhas (`=A1:A9*2`, `=NÚM.CARACT(A1:A9)`, `=FILTRAR(...)`), com `#SPILL!` se algo atrapalha. O `.xlsx` sai com a marca que o Excel 365 usa. A fórmula comum de um arquivo antigo continua dando um valor só. **Ctrl+Shift+Enter** faz a matricial de tamanho fixo.
-- **`LET` e `LAMBDA`:** `=LET(x;A1*2;x+x^2)`, `=MAP(A1:A9;LAMBDA(x;x*2))`, `=BYROW(A1:C9;SOMA)`; também `REDUCE`, `SCAN`, `BYCOL` e `MAKEARRAY`. Um nome definido com `LAMBDA` vira função (`=Dobro(A1)`), inclusive recursiva; recursão sem fim dá `#NUM!`.
-- **223 funções:** matemática, texto, lógica, procura (`PROCV`, `PROCX`, `ÍNDICE`, `CORRESP`, `LOOKUP`…), data e hora (`DATADIF`, `DIATRABALHO`, `FIMMÊS`, `NÚMSEMANA`…), estatística (`MÉDIASES`, `MÁXIMOSES`, `DESVPAD`, `VAR`, `PERCENTIL`, `QUARTIL`, `CORREL`, `INCLINAÇÃO`, `PREVISÃO`…), matrizes (`CLASSIFICARPOR`, `PEGAR`, `EMPILHARV`, `MATRIZ.MULT`…), financeiras (`PGTO`, `VF`, `VP`, `NPER`, `VPL`, `TIR`, `TAXA`, `IPGTO`, `PPGTO`) e informação (`É.NÚM`, `ÉERRO`…). `DESLOC` e `INDIRETO` devolvem referências (servem em `SOMA`, `LIN`, `COLS`…); `INDIRETO` só aceita referências e nomes (nunca executa o texto) e não suporta o estilo L1C1.
+- **`LET` e `LAMBDA`:** `=LET(x;A1*2;x+x^2)`, `=MAP(A1:A9;LAMBDA(x;x*2))`, `=BYROW(A1:C9;SOMA)`; também `REDUCE`, `SCAN`, `BYCOL` e `MAKEARRAY`. Um nome definido com `LAMBDA` vira função (`=Dobro(A1)`), inclusive recursiva; recursão sem fim dá `#NUM!`. Parâmetro opcional entre colchetes: `=LAMBDA(a;[b];SE(ÉOMITIDO(b);a;a+b))`.
+- **`A1#` e `@`:** `=SOMA(F1#)` pega o resultado espalhado inteiro de F1 (acompanha quando ele muda de tamanho); `=@A1:A9` pega o valor da mesma linha da fórmula. No arquivo, `ANCHORARRAY` e `SINGLE`, como o Excel grava.
+- **`AGRUPARPOR` (`GROUPBY`) e `PIVOTBY`:** `=AGRUPARPOR(A2:A9;C2:C9;SOMA)` resume por grupo, com total, cabeçalhos, subtotais, ordem pelo valor, filtro e função `LAMBDA`; `=PIVOTBY(A2:A9;B2:B9;C2:C9;SOMA)` cruza linhas e colunas, com totais; aceita várias colunas de valores e vários níveis de coluna.
+- **Montar a fórmula com o mouse:** depois de `=`, `(`, do separador ou de um operador, clicar numa célula põe a referência dela (arrastar faz um intervalo; clicar de novo troca). As referências da fórmula em edição ficam coloridas na grade, como no Excel.
+- **`SUBTOTAL`** não conta outros `SUBTOTAL` do intervalo nem as linhas escondidas pelo filtro; de 101 a 111, também as ocultadas à mão.
+- **228 funções:** matemática, texto, lógica, procura (`PROCV`, `PROCX`, `ÍNDICE`, `CORRESP`, `LOOKUP`…), data e hora (`DATADIF`, `DIATRABALHO`, `FIMMÊS`, `NÚMSEMANA`…), estatística (`MÉDIASES`, `MÁXIMOSES`, `DESVPAD`, `VAR`, `PERCENTIL`, `QUARTIL`, `CORREL`, `INCLINAÇÃO`, `PREVISÃO`…), matrizes (`CLASSIFICARPOR`, `PEGAR`, `EMPILHARV`, `MATRIZ.MULT`…), financeiras (`PGTO`, `VF`, `VP`, `NPER`, `VPL`, `TIR`, `TAXA`, `IPGTO`, `PPGTO`) e informação (`É.NÚM`, `ÉERRO`…). `DESLOC` e `INDIRETO` devolvem referências (servem em `SOMA`, `LIN`, `COLS`…); `INDIRETO` só aceita referências e nomes (nunca executa o texto) e não suporta o estilo L1C1.
 - **Erros** como no Excel (`#DIV/0!`, `#VALUE!`, `#REF!`, `#NAME?`, `#N/A`, `#NUM!`); referência circular vira erro em vez de travar.
 - **Recalcula só o que depende** do que mudou (inclusive ao desfazer). **Inserir ou excluir linhas e colunas reescreve as referências**, em todas as abas.
 - **Ao abrir**, o que o Excel já calculou não é tocado; só as fórmulas que vieram sem valor são calculadas. Fórmulas compartilhadas do Excel são expandidas.
@@ -118,7 +124,7 @@ O mesmo botão, dentro da aba dela, edita os campos; **Dados → Atualizar** ref
 
 Colunas, barras, linhas, áreas, pizza e dispersão aparecem no lugar certo, nos temas claro e escuro, e acompanham as edições. Na aba **Inserir** dá para criar um gráfico com os dados selecionados; clique para selecionar, arraste para mover, use as alças para redimensionar e Delete para apagar. Imagens (PNG, JPEG, GIF, WebP…) são exibidas e podem ser inseridas. Gráficos e imagens são gravados no `.xlsx`.
 
-**Formas e caixas de texto** (Inserir → Formas, Caixa de texto): 17 figuras e linhas com ou sem seta. Digite para escrever na forma selecionada; arraste para mover, use as alças (ou as pontas da linha, com Shift para alinhar) e as setas do teclado para ajustar. O botão direito, ou **Formatar forma**, muda a letra, o preenchimento e o contorno, duplica e põe na frente ou atrás. As que vieram do Excel também podem ser editadas, e o que o U2 não conhece nelas (sombra, efeitos) é mantido.
+**Formas e caixas de texto** (Inserir → Formas, Caixa de texto): 17 figuras e linhas com ou sem seta. Digite para escrever na forma selecionada; arraste para mover, use as alças (ou as pontas da linha, com Shift para alinhar) e as setas do teclado para ajustar. O botão direito, ou **Formatar forma**, muda a letra, o preenchimento, o contorno e o giro (em graus), duplica, põe na frente ou atrás e gira (arrastando a bolinha acima da forma, com Shift de 15 em 15°, ou 90° pelo menu). As que vieram do Excel também podem ser editadas, e o que o U2 não conhece nelas (sombra, efeitos) é mantido.
 
 **Minigráficos** (Inserir → Minigráfico): linha, colunas ou ganhos/perdas dentro da célula, um por linha ou por coluna dos dados, com cor para o ponto alto, o baixo, o primeiro, o último e os negativos, eixo e escala igual para todos.
 
@@ -165,11 +171,11 @@ Se o arquivo passar de `maxCelulas`, só uma parte é carregada e aparece um avi
 - **Tela estreita:** abaixo de 640 px de largura do componente (não da página), ou com o celular deitado, a faixa vira uma linha com os comandos mais usados e um botão para os outros, os menus sobem de baixo, os diálogos ocupam a largura toda e, com o teclado aberto, a célula em edição continua à vista. `compacto: true | false | "auto"` força ou desliga. Para respeitar o recorte da câmera, use `viewport-fit=cover` na página: `<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">`.
 - Testado em celular simulado; falta conferir em aparelhos de verdade ([lista](docs/CELULAR.md)).
 - **Leitor de tela:** como a grade é um canvas, uma região invisível anuncia a célula ativa (endereço, valor, fórmula, nota, link, lista suspensa e intervalo selecionado). Testado pelo texto anunciado; falta testar com NVDA ou VoiceOver.
-- Tudo funciona pelo teclado.
+- Tudo funciona pelo teclado. **Teclas de acesso** da faixa, como no Excel: Alt (ou F10) mostra a letra de cada guia (C Início, T Inserir, S Dados, U Fórmulas, R Revisão, P Layout, K Exibir); a letra abre a guia e mostra a de cada botão; Esc volta.
 
 ## Faixa de ferramentas, tema e tela de carregamento
 
-Com `faixa: true` aparece uma faixa como a do Excel: **Início**, **Inserir** (gráficos, imagem, formas, caixa de texto, minigráficos, tabela, link, nota), **Dados** (classificar, filtro, validação, localizar), **Layout** (impressão, congelar, ocultar) e **Exibir** (zoom de 25% a 400%, grade, cabeçalhos, barra de fórmulas, tema).
+Com `faixa: true` aparece uma faixa como a do Excel: **Início**, **Inserir** (gráficos, imagem, formas, caixa de texto, minigráficos, tabela, link, nota), **Dados** (classificar, filtro, validação, localizar, subtotal, relâmpago), **Fórmulas** (AutoSoma, nomes, precedentes e dependentes), **Revisão** (notas, comentários, proteção), **Layout** (impressão, congelar, ocultar) e **Exibir** (zoom de 25% a 400%, grade, cabeçalhos, barra de fórmulas, tema).
 
 ![Faixa de ferramentas, aba Exibir](docs/faixa-exibir.png)
 
@@ -220,10 +226,8 @@ O `e2e` precisa do `npm run dev -- --port 5199` ligado e de `PLAYWRIGHT_CHROMIUM
 ## O que ainda não tem
 
 - `.xls` do Excel 95, `.xls` com senha e gravar com senha (o `.xlsx` com senha abre). Nos `.xls` e `.xlsb`, as matrizes literais; no `.xls`, os gráficos; nos dois, a formatação condicional, a validação e as tabelas (o `.xlsx` lê tudo isso).
-- Nas fórmulas: parâmetros opcionais de `LAMBDA` (`[x]`, `ISOMITTED`), o operador `#` (`A1#`) e `@` digitados, `GROUPBY` e `PIVOTBY`.
 - Tabela dinâmica do Excel: a do U2 vai para o arquivo como células comuns, então no Excel ela não é uma tabela dinâmica; das que vêm do Excel ficam só os valores. Também faltam expandir e recolher grupos, campo calculado e segmentação de dados.
-- Formas: girar, agrupar, sombra e efeitos (os do arquivo são mantidos; grupos e SmartArt não aparecem na tela). Minigráficos não vão junto ao copiar ou preencher células. No `.ods`, formas e minigráficos não são gravados.
-- As guias Fórmulas e Revisão.
+- Formas: agrupar, sombra e efeitos (os do arquivo são mantidos; grupos e SmartArt não aparecem na tela). Minigráficos não vão junto ao copiar ou preencher células. No `.ods`, formas e minigráficos não são gravados.
 - Em Linux sem a Calibri, é usada a Carlito (de mesma medida), se houver acesso ao Google Fonts.
 
 Alguns recursos **não são gravados** ao salvar: tabela dinâmica (ficam os valores), macros, segmentação de dados, vínculos com outros arquivos, controles e SmartArt, entre outros. Quando o arquivo aberto tem algum deles, o U2 avisa ao editar; nesse caso, guarde o original.

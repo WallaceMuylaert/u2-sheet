@@ -53,6 +53,13 @@ export function criarDialogoForma(f: Forma, fechar: (m: MudancaDaForma | null) =
     if (!(g > 0 && g <= 100)) throw new Error("A espessura vai de 0,25 a 100 pontos.");
     return { linha: reta || temContorno.campo.checked ? contorno.value.toUpperCase() : null, espessura: g === pt ? a.espessura : (g * 96) / 72 };
   });
+  const giro = numero(a.rotacao, -360, 360, 1);
+  partes.push(linha(comRotulo("Girar (graus)", giro)));
+  leitores.push(() => {
+    const g = Number(giro.value);
+    if (!Number.isFinite(g)) throw new Error("O giro é um número de graus (ex.: 90).");
+    return { rotacao: ((Math.round(g) % 360) + 360) % 360 };
+  });
   if (reta) {
     const pontas = lista([["", "Sem setas"], ["fim", "Seta no fim"], ["inicio", "Seta no começo"], ["ambas", "Seta nas duas pontas"]], a.setaInicio ? (a.setaFim ? "ambas" : "inicio") : a.setaFim ? "fim" : "");
     partes.push(linha(comRotulo("Pontas", pontas)));

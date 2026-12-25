@@ -115,6 +115,79 @@ describe("LET e LAMBDA", () => {
   });
 });
 
+describe("LAMBDA com parâmetros opcionais e ISOMITTED", () => {
+  it("parâmetro entre colchetes pode faltar; ISOMITTED (ÉOMITIDO) diz se faltou", () => {
+    const { calc } = montar();
+    const f = "LAMBDA(a;[b];SE(ÉOMITIDO(b);a;a+b))";
+    expect(calc(`=${f}(1)`)).toBe(1);
+    expect(calc(`=${f}(1;2)`)).toBe(3);
+    // passado vazio também conta como omitido
+    expect(calc(`=${f}(5;)`)).toBe(5);
+    expect(calc("=LAMBDA(a;[b];ISOMITTED(a))(1)")).toBe(false);
+  });
+
+  it("omitido vale vazio nas contas; faltar obrigatório ou sobrar argumento dá #VALUE!", () => {
+    const { calc } = montar();
+    expect(calc("=LAMBDA(a;[b];a+b)(4)")).toBe(4);
+    expect(calc("=LAMBDA(a;[b];[c];a)()")).toBe("#VALUE!");
+    expect(calc("=LAMBDA(a;[b];a)(1;2;3)")).toBe("#VALUE!");
+  });
+
+  it("nome definido com parâmetro opcional; obrigatório depois de opcional é erro de sintaxe", () => {
+    const { p, calc } = montar();
+    p.nomes = [{ nome: "Somar", ref: "_xlfn.LAMBDA(_xlpm.a,[_xlpm.b],IF(_xlfn.ISOMITTED(_xlpm.b),_xlpm.a,_xlpm.a+_xlpm.b))" }];
+    expect(calc("=Somar(2)")).toBe(2);
+    expect(calc("=Somar(2;3)")).toBe(5);
+    expect(formulaDeTela("LAMBDA([a];b;a)", PT_BR)).toBeNull();
+  });
+
+  it("texto: [b] na tela e [_xlpm.b] no arquivo, ida e volta", () => {
+    const f = "LAMBDA(a;[b];SE(ÉOMITIDO(b);a;a+b))(1)";
+    const g = "_xlfn.LAMBDA(_xlpm.a,[_xlpm.b],IF(_xlfn.ISOMITTED(_xlpm.b),_xlpm.a,_xlpm.a+_xlpm.b))(1)";
+    expect(formulaDeTela(f, PT_BR)).toBe(g);
+    expect(formulaParaTela(g, PT_BR)).toBe(f);
+    expect(formulaParaTela(g, EN_US)).toBe("LAMBDA(a,[b],IF(ISOMITTED(b),a,a+b))(1)");
+  });
+});
+
+describe("A1# (resultado espalhado) e @ (um valor só) digitados", () => {
+  it("A1# pega o resultado espalhado inteiro e acompanha quando ele muda de tamanho", () => {
+    const { poe, v, calc } = montar();
+    poe(0, 5, "=SEQUÊNCIA(3)");
+    expect(calc("=SOMA(F1#)")).toBe(6);
+    expect(calc("=LINS(F1#)")).toBe(3);
+    poe(0, 7, "=SOMA(F1#)");
+    expect(v(0, 7)).toBe(6);
+    poe(0, 5, "=SEQUÊNCIA(4)");
+    expect(v(0, 7)).toBe(10);
+    // célula que não espalha: #REF!, como no Excel
+    expect(calc("=SOMA(A1#)")).toBe("#REF!");
+  });
+
+  it("A1# no arquivo é _xlfn.ANCHORARRAY, ida e volta, também com outra aba", () => {
+    expect(formulaDeTela("SOMA(F1#)", PT_BR)).toBe("SUM(_xlfn.ANCHORARRAY(F1))");
+    expect(formulaParaTela("SUM(_xlfn.ANCHORARRAY(F1))", PT_BR)).toBe("SOMA(F1#)");
+    expect(formulaParaTela("SUM(_xlfn.ANCHORARRAY(Plan2!$F$1))", EN_US)).toBe("SUM(Plan2!$F$1#)");
+    expect(copiarFormula("SUM(_xlfn.ANCHORARRAY(F1))", 1, 0)).toBe("SUM(_xlfn.ANCHORARRAY(F2))");
+  });
+
+  it("@ pega o valor da mesma linha ou coluna da fórmula; fora do intervalo dá #VALUE!", () => {
+    const { poe, v, calc } = montar();
+    poe(1, 7, "=@A1:A4*2"); // linha 2: A2 = 2
+    expect(v(1, 7)).toBe(4);
+    poe(1, 7, "");
+    expect(calc("=@A1:A4")).toBe("#VALUE!"); // a fórmula de teste fica na linha 21
+    expect(calc("=@A1")).toBe(1);
+    expect(calc("=@{5\\6}")).toBe(5);
+  });
+
+  it("@ no arquivo é _xlfn.SINGLE, ida e volta", () => {
+    expect(formulaDeTela("@A1:A4*2", PT_BR)).toBe("_xlfn.SINGLE(A1:A4)*2");
+    expect(formulaParaTela("_xlfn.SINGLE(A1:A4)*2", PT_BR)).toBe("@A1:A4*2");
+    expect(formulaParaTela("_xlfn.SINGLE(Dobro(A1:A4))", EN_US)).toBe("@Dobro(A1:A4)");
+  });
+});
+
 describe("nomes das funções", () => {
   it("o nome que a tela mostra é aceito de volta", () => {
     const erradas = NOMES_DAS_FUNCOES.filter((n) => {

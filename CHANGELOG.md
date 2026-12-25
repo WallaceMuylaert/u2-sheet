@@ -2,6 +2,22 @@
 
 Segue [Versionamento Semântico](https://semver.org/lang/pt-BR/). Enquanto a versão começa com `0.`, a API pode mudar entre versões.
 
+## [0.4.0] - 2026-12-25
+
+### Novo
+
+- **Preenchimento relâmpago** (Ctrl+E ou Dados → Relâmpago).
+- **Subtotal** (Dados → Subtotal): totais por grupo e total geral com `SUBTOTAL`, num passo só de desfazer.
+- **Montar a fórmula clicando nas células**, com as referências coloridas na grade.
+- `LAMBDA` com parâmetro opcional (`[b]`) e `ÉOMITIDO`; `A1#` e `@` digitados; `AGRUPARPOR` (`GROUPBY`) e `PIVOTBY` (com várias colunas de valores e vários níveis de coluna).
+- Guias **Fórmulas** e **Revisão** na faixa; **teclas de acesso** (Alt ou F10) em todas as guias.
+- **Girar formas:** arrastando a bolinha acima da forma (Shift: de 15 em 15°), 90° pelo menu ou qualquer ângulo no diálogo "Formatar forma".
+
+### Corrigido
+
+- Subtotal de uma coluna de datas mostra "Total 15/03/2023", não o número da data; o relâmpago lê datas e números como aparecem na célula.
+- `SUBTOTAL` contava outros `SUBTOTAL` do intervalo e as linhas escondidas pelo filtro.
+
 ## [0.3.0] - 2026-12-23
 
 ### Novo

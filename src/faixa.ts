@@ -1,4 +1,5 @@
 import { FORMAS, LINHAS } from "./formasEditar";
+import { atribuirLetras, LETRAS_DAS_GUIAS } from "./teclasAcesso";
 import { ESTILOS_PRONTOS } from "./estilosPadrao";
 import { ESTILOS_DE_TABELA } from "./tabela";
 import { v } from "./tema";
@@ -53,6 +54,8 @@ export interface AcoesEdicao {
   removerDuplicados(): void;
   /** Dados → Texto para colunas: divide a coluna selecionada por um separador. */
   textoParaColunas(): void;
+  /** Dados → Subtotal: total de cada grupo (pela coluna da célula ativa) e o total geral. */
+  subtotal(): void;
   /** Auditoria: setas de precedentes ou dependentes da célula ativa, ou apagá-las. */
   rastrear(acao: "precedentes" | "dependentes" | "remover"): void;
   /** Protege a aba ativa (com senha opcional) ou tira a proteção. */
@@ -60,6 +63,8 @@ export interface AcoesEdicao {
   /** Liga ou desliga o "Bloqueada" das células selecionadas (só vale com a aba protegida). */
   bloquearCelulas(): void;
   preencher(sentido: "baixo" | "direita"): void;
+  /** Preenchimento relâmpago (Ctrl+E): completa a coluna seguindo os exemplos digitados. */
+  relampago(): void;
   autoSoma(): void;
   filtro(): void;
   validacao(): void;
@@ -173,6 +178,11 @@ export interface Faixa {
   /** Tela estreita: uma linha com os comandos mais usados, e o resto na `folha`. */
   compactar(sim: boolean): void;
   atualizar(estado: EstadoFaixa): void;
+  /**
+   * Teclas de acesso (Alt ou F10, como no Excel): o visualizador repassa keydown e keyup.
+   * true = a tecla foi usada aqui (quem chamou cancela o evento).
+   */
+  teclaDeAcesso(e: KeyboardEvent): boolean;
 }
 
 /** Ícones (traços de 24x24, estilo contorno). */
@@ -486,6 +496,8 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
   let dados: HTMLElement[] = [];
   let inserir: HTMLElement[] = [];
   let layout: HTMLElement[] = [];
+  let formulas: HTMLElement[] = [];
+  let revisao: HTMLElement[] = [];
   if (ed) {
     ctl.desfazer = botao("Desfazer", "Desfaz a última alteração (Ctrl+Z)", depois(ed.desfazer), { icone: "desfazer" });
     ctl.refazer = botao("Refazer", "Refaz o que foi desfeito (Ctrl+Y)", depois(ed.refazer), { icone: "refazer" });
@@ -625,9 +637,9 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
       grupo(grandes("Filtro", "Liga ou desliga o filtro na tabela selecionada (Ctrl+Shift+L)", "funil", () => ed.filtro()), grandes("Localizar", "Localizar e substituir (Ctrl+F / Ctrl+H)", "lupa", () => ed.localizar(true))),
       grupo(grandes("Classificar A→Z", "Ordena as linhas da seleção pela coluna da célula ativa, do menor para o maior", "az", () => ed.ordenar(true)), grandes("Classificar Z→A", "Ordena as linhas da seleção pela coluna da célula ativa, do maior para o menor", "za", () => ed.ordenar(false)), grandes("Personalizada", "Classifica por mais de uma coluna (ex.: setor e depois nome)", "az", () => ed.ordenarPersonalizado())),
       grupo(grandes("Atualizar", "Refaz a tabela dinâmica desta aba com os dados de agora", "reexibir", () => ed.atualizarDinamica())),
-      grupo(grandes("Remover duplicados", "Apaga as linhas repetidas da seleção, mantendo a primeira", "duplicados", () => ed.removerDuplicados()), grandes("Texto para colunas", "Divide o texto de uma coluna em várias, por um separador (vírgula, ponto e vírgula…)", "colunasTexto", () => ed.textoParaColunas())),
+      grupo(grandes("Remover duplicados", "Apaga as linhas repetidas da seleção, mantendo a primeira", "duplicados", () => ed.removerDuplicados()), grandes("Texto para colunas", "Divide o texto de uma coluna em várias, por um separador (vírgula, ponto e vírgula…)", "colunasTexto", () => ed.textoParaColunas()), grandes("Subtotal", "Põe o total de cada grupo (as linhas seguidas com o mesmo valor na coluna da célula ativa) e o total geral. Classifique antes", "tabela", () => ed.subtotal())),
       grupo(grandes("Precedentes", "Setas para as células que a fórmula ativa lê (clique de novo para ir mais longe)", "precedentes", () => ed.rastrear("precedentes")), grandes("Dependentes", "Setas para as fórmulas que leem a célula ativa", "dependentes", () => ed.rastrear("dependentes")), grandes("Remover setas", "Apaga as setas de precedentes e dependentes", "semSetas", () => ed.rastrear("remover"))),
-      grupo(grandes("Para baixo", "Repete a primeira linha da seleção nas outras (Ctrl+D)", "preencherBaixo", () => ed.preencher("baixo")), grandes("À direita", "Repete a primeira coluna da seleção nas outras (Ctrl+R)", "direita", () => ed.preencher("direita"))),
+      grupo(grandes("Para baixo", "Repete a primeira linha da seleção nas outras (Ctrl+D)", "preencherBaixo", () => ed.preencher("baixo")), grandes("À direita", "Repete a primeira coluna da seleção nas outras (Ctrl+R)", "direita", () => ed.preencher("direita")), grandes("Relâmpago", "Preenchimento relâmpago (Ctrl+E): digite um ou dois exemplos e o resto da coluna segue o padrão (ex.: o sobrenome a partir do nome completo)", "preencherBaixo", () => ed.relampago())),
     ];
     inserir = [
       grupo(grandes("Tabela dinâmica", "Resume os dados selecionados numa aba nova: campos nas linhas e colunas, valores e filtros. Numa tabela dinâmica, edita os campos", "tabela", () => ed.dinamica()), grandes("Tabela", "Transforma a seleção em tabela, com cabeçalho e filtro (Ctrl+T)", "tabela", () => ed.tabela("criar")), grandes("Imagem", "Insere uma imagem do computador na célula ativa", "imagem", () => ed.imagem())),
@@ -671,6 +683,27 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
       grupo(grandes("Ocultar linhas", "Esconde as linhas da seleção", "ocultar", () => ed.ocultar("linhas", true)), grandes("Reexibir linhas", "Mostra as linhas ocultas ao redor da seleção", "reexibir", () => ed.ocultar("linhas", false)), grandes("Ocultar colunas", "Esconde as colunas da seleção", "ocultar", () => ed.ocultar("colunas", true)), grandes("Reexibir colunas", "Mostra as colunas ocultas ao redor da seleção", "reexibir", () => ed.ocultar("colunas", false))),
       grupo(grandes("Proteger planilha", "Impede alterar as células bloqueadas (todas, a menos que você libere algumas em Bloquear célula); clique de novo para desproteger", "cadeado", () => ed.protecao()), grandes("Bloquear célula", "Libera (ou trava de novo) as células selecionadas para edição quando a planilha estiver protegida", "cadeado", () => ed.bloquearCelulas())),
     ];
+    // Guias Fórmulas e Revisão (como no Excel): os mesmos comandos, reunidos onde se espera achá-los.
+    formulas = [
+      grupo(grandes("AutoSoma", "Soma os números acima (ou à esquerda) da célula ativa (Alt+=)", "tabela", () => ed.autoSoma())),
+      grupo(grandes("Nomes", "Dá nome a células e intervalos e gerencia os nomes definidos", "nomes", () => ed.nomes())),
+      grupo(
+        grandes("Precedentes", "Setas para as células que a fórmula ativa lê (clique de novo para ir mais longe)", "precedentes", () => ed.rastrear("precedentes")),
+        grandes("Dependentes", "Setas para as fórmulas que leem a célula ativa", "dependentes", () => ed.rastrear("dependentes")),
+        grandes("Remover setas", "Apaga as setas de precedentes e dependentes", "semSetas", () => ed.rastrear("remover")),
+      ),
+    ];
+    revisao = [
+      grupo(
+        grandes("Nota", "Escreve uma nota na célula; o triângulo vermelho mostra que ela tem nota (Shift+F2)", "nota", () => ed.comentario()),
+        grandes("Comentário", "Começa uma conversa na célula, ou responde à que já existe (como os comentários do Excel 365)", "nota", () => ed.comentar()),
+      ),
+      grupo(
+        grandes("Proteger planilha", "Impede alterar as células bloqueadas; clique de novo para desproteger", "cadeado", () => ed.protecao()),
+        grandes("Bloquear célula", "Libera (ou trava de novo) as células selecionadas para edição quando a planilha estiver protegida", "cadeado", () => ed.bloquearCelulas()),
+      ),
+      grupo(grandes("Localizar", "Localizar e substituir (Ctrl+F / Ctrl+H)", "lupa", () => ed.localizar(true))),
+    ];
     // "Salvar" fica no começo do Início, antes do restante
     inicio.unshift(grupo(salvar, coluna(ctl.desfazer, ctl.refazer)));
     atalhos = [salvar, ctl.desfazer, ctl.refazer, ctl.n, bFundo, soma];
@@ -679,8 +712,8 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
   layout = [grupo(bImprimir), ...layout.slice(0, ed ? 1 : 0), grupo(bCongelar), grupo(bColunas, bLinhas), ...layout.slice(ed ? 1 : 0)];
   const exibir = [grupo(bMenos, bZoom, bMais), grupo(bGrade, bCab, bBarra), grupo(bTema)];
 
-  const nomes = ["Início", ...(ed ? ["Inserir", "Dados"] : []), "Layout", "Exibir"];
-  const paineis = [inicio, ...(ed ? [inserir, dados] : []), layout, exibir];
+  const nomes = ["Início", ...(ed ? ["Inserir", "Dados", "Fórmulas", "Revisão"] : []), "Layout", "Exibir"];
+  const paineis = [inicio, ...(ed ? [inserir, dados, formulas, revisao] : []), layout, exibir];
   const botoesAba = nomes.map((nome, i) => {
     const b = document.createElement("button");
     b.type = "button";
@@ -780,7 +813,107 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
     }
     ctl.fonte!.replaceChildren(...itens);
   };
+  // ---- teclas de acesso: Alt (sozinho) ou F10 mostra a letra das guias; a letra abre a guia e mostra
+  // a de cada botão; a do botão aciona. Esc volta um nível; clicar em qualquer lugar fecha.
+  const camada = document.createElement("div");
+  camada.dataset.u2Teclas = "";
+  Object.assign(camada.style, { position: "absolute", inset: "0", pointerEvents: "none", zIndex: "20" });
+  let modoTeclas: null | "guias" | "botoes" = null;
+  let alvos: Array<{ tecla: string; el: HTMLElement; acao: () => void }> = [];
+  let digitado = "";
+  let altSozinho = false;
+  const fecharTeclas = (): void => {
+    modoTeclas = null;
+    alvos = [];
+    digitado = "";
+    camada.remove();
+    document.removeEventListener("pointerdown", fecharTeclas, true);
+  };
+  const desenharTeclas = (): void => {
+    if (!raiz.style.position) raiz.style.position = "relative";
+    const base = raiz.getBoundingClientRect();
+    camada.replaceChildren(...alvos.map((a) => {
+      const r = a.el.getBoundingClientRect();
+      const s = document.createElement("span");
+      s.textContent = a.tecla;
+      s.dataset.tecla = a.tecla;
+      Object.assign(s.style, {
+        position: "absolute", left: `${Math.round(r.left - base.left + r.width / 2 - 7)}px`, top: `${Math.round(r.top - base.top + r.height - 12)}px`,
+        font: "600 11px system-ui, sans-serif", padding: "0 4px", borderRadius: "3px",
+        background: v("faixaBg"), color: v("botaoTexto"), border: `1px solid ${v("faixaBorda")}`, boxShadow: "0 1px 3px rgba(0,0,0,.25)",
+      });
+      return s;
+    }));
+    if (!camada.isConnected) raiz.append(camada);
+  };
+  const mostrarTeclasDosBotoes = (): void => {
+    modoTeclas = "botoes";
+    digitado = "";
+    const bs = Array.from(cartao.querySelectorAll<HTMLElement>("button, select")).filter((b) => b.offsetParent !== null && !(b as HTMLButtonElement).disabled);
+    const teclas = atribuirLetras(bs.map((b) => b.getAttribute("aria-label") || b.textContent?.trim() || b.title));
+    alvos = bs.map((el, i) => ({
+      tecla: teclas[i]!,
+      el,
+      acao: () => {
+        fecharTeclas();
+        if (el instanceof HTMLSelectElement) el.focus();
+        else el.click();
+      },
+    }));
+    desenharTeclas();
+  };
+  const mostrarTeclasDasGuias = (): void => {
+    modoTeclas = "guias";
+    digitado = "";
+    alvos = botoesAba.map((b, i) => ({
+      tecla: LETRAS_DAS_GUIAS[nomes[i]!] ?? String(i + 1),
+      el: b,
+      acao: () => {
+        mostrar(i);
+        mostrarTeclasDosBotoes();
+      },
+    }));
+    desenharTeclas();
+    document.addEventListener("pointerdown", fecharTeclas, true);
+  };
+  const alternarTeclas = (): void => (modoTeclas ? fecharTeclas() : mostrarTeclasDasGuias());
+
   return {
+    teclaDeAcesso(e) {
+      if (!raiz.contains(abas)) return false; // modo compacto: as guias estão na folha
+      const semOutras = !e.ctrlKey && !e.shiftKey && !e.metaKey;
+      if (e.type === "keyup") {
+        if (e.key !== "Alt" || !altSozinho) return false;
+        altSozinho = false;
+        alternarTeclas();
+        return true;
+      }
+      if (e.type !== "keydown") return false;
+      if (e.key === "Alt") {
+        altSozinho = semOutras;
+        return false;
+      }
+      altSozinho = false;
+      if (e.key === "F10" && semOutras && !e.altKey) {
+        alternarTeclas();
+        return true;
+      }
+      if (!modoTeclas) return false;
+      if (e.key === "Escape") {
+        if (modoTeclas === "botoes") mostrarTeclasDasGuias();
+        else fecharTeclas();
+        return true;
+      }
+      if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        digitado += e.key.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
+        const exato = alvos.find((a) => a.tecla === digitado);
+        if (exato) exato.acao();
+        else if (!alvos.some((a) => a.tecla.startsWith(digitado))) digitado = "";
+        return true;
+      }
+      fecharTeclas();
+      return false;
+    },
     el: raiz,
     folha,
     compactar(sim) {

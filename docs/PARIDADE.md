@@ -9,9 +9,9 @@ Legenda do U2: ✅ feito · 🟡 parcial · ❌ falta. Caixinha: `[x]` quando o 
 
 ## O que o ArtCraft cita e não está na lista abaixo
 
-- **Preenchimento relâmpago** (Flash Fill) e **subtotais**.
-- Mais de 500 funções (o U2 tem 223, já com LET, LAMBDA, MAP, REDUCE, SCAN, BYROW, BYCOL e MAKEARRAY).
-- **Entrada de fórmula clicando nas células**, com as referências coloridas.
+- ✅ **Preenchimento relâmpago** (Ctrl+E) e **subtotais** (Dados → Subtotal).
+- Mais de 500 funções (o U2 tem 228, já com LET, LAMBDA com parâmetro opcional, MAP, REDUCE, SCAN, BYROW, BYCOL, MAKEARRAY, GROUPBY e PIVOTBY).
+- ✅ **Entrada de fórmula clicando nas células**, com as referências coloridas.
 - **Imagem dentro da célula**, que acompanha os dados.
 - **MCP, CLI e canal de controle** para agentes de IA rodarem qualquer comando da faixa.
 - **Idioma da interface** (espanhol) com nomes de função, vírgula decimal e `;` como separador.
@@ -88,7 +88,7 @@ Legenda do U2: ✅ feito · 🟡 parcial · ❌ falta. Caixinha: `[x]` quando o 
 | Referências de tabela (`Tabela1[Col]`, `[@Col]`) | sim | ✅ | | [x] |
 | Constantes de matriz `{1,2;3,4}` | não citado | ✅ | só números, textos, lógicos e erros | [x] |
 | Nomes definidos | não citado | ✅ | caixa de nome, gerenciador (Ctrl+F3), escopo de aba, gravar no `.xlsx`; lê também nos `.xls`/`.xlsb` (só com arquivos montados por nós); renomear pelo gerenciador (atualiza as fórmulas) | [ ] |
-| Matriz dinâmica (`FILTRAR`, `CLASSIFICAR`, `ÚNICO`, `SEQUÊNCIA`, `TRANSPOR`) | sim (e LET, LAMBDA, MAP, REDUCE…) | ✅ | qualquer fórmula digitada se espalha, `#SPILL!` se algo atrapalha; LET, LAMBDA, MAP, REDUCE, SCAN, BYROW, BYCOL, MAKEARRAY; gravada com os metadados do Excel 365 (**falta conferir abrindo no Excel**); sem `A1#` nem `@` digitados | [x] |
+| Matriz dinâmica (`FILTRAR`, `CLASSIFICAR`, `ÚNICO`, `SEQUÊNCIA`, `TRANSPOR`) | sim (e LET, LAMBDA, MAP, REDUCE…) | ✅ | qualquer fórmula digitada se espalha, `#SPILL!` se algo atrapalha; LET, LAMBDA, MAP, REDUCE, SCAN, BYROW, BYCOL, MAKEARRAY; gravada com os metadados do Excel 365 (**falta conferir abrindo no Excel**); `A1#` e `@` digitados | [x] |
 | Fórmulas matriciais (Ctrl+Shift+Enter) | não citado | ✅ | tamanho fixo, `{=...}` na barra, #N/D no que sobra, valor único repetido; não deixa mudar só parte; lidas e gravadas no `.xlsx` (`t="array"`) sem confundir com as dinâmicas | [x] |
 | Referência circular sem travar | não citado | ✅ | vira erro | [x] |
 | Auditoria (precedentes e dependentes) | não citado | ✅ | Dados → Precedentes / Dependentes / Remover setas; clicar de novo vai um nível além; outra aba aparece como seta tracejada; nomes e tabelas não entram | [x] |
@@ -116,7 +116,7 @@ Legenda do U2: ✅ feito · 🟡 parcial · ❌ falta. Caixinha: `[x]` quando o 
 | Editar séries, eixos e cores do gráfico | parcial (painel de formato; profundidade é prioridade futura) | ✅ | dois cliques no gráfico (ou Inserir → Editar gráfico): título, tipo, legenda, empilhado, mínimo/máximo do eixo, séries (nome, valores, cor, coluna/linha na combinação, incluir e tirar); desfazível; gravado no `.xlsx` | [x] |
 | Combinação, radar, bolhas, cascata | não citado (cita 17 tipos, sem a lista) | ✅ | guia Inserir; combinação (colunas + linha), radar e bolhas lidos e gravados no `.xlsx`; a cascata vai para o arquivo como colunas (o formato clássico não tem cascata) e volta como cascata no U2 | [x] |
 | Imagens (inserir, mover, redimensionar) | sim (e imagem dentro da célula) | ✅ | | [x] |
-| Formas e caixas de texto | sim | ✅ | 17 figuras, linhas com seta e caixa de texto: criar, escrever, mover, redimensionar, formatar, duplicar, ordenar, apagar, imprimir; o que o U2 não conhece na forma é mantido. Faltam girar e agrupar; grupos do arquivo são mantidos, mas não aparecem | [ ] |
+| Formas e caixas de texto | sim | ✅ | 17 figuras, linhas com seta e caixa de texto: criar, escrever, mover, redimensionar, formatar, duplicar, ordenar, apagar, imprimir; o que o U2 não conhece na forma é mantido. Gira arrastando, pelo menu (90°) e pelo diálogo (graus); falta agrupar; grupos do arquivo são mantidos, mas não aparecem | [ ] |
 | Sparklines | sim | ✅ | linha, colunas, ganhos/perdas; pontos destacados, eixo, mesma escala; criar, editar, limpar e imprimir. Não acompanham copiar ou preencher células | [ ] |
 | Notas (comentários simples) | sim (comentários) | ✅ | | [x] |
 | Comentários em conversa (threads) | não citado | ✅ | lidos e gravados no formato do Excel 365 (`threadedComments` e pessoas, com a versão antiga junto); balão mostra autor, data e respostas; Inserir → Comentário começa ou responde; resolvido é mantido | [x] |
@@ -136,13 +136,13 @@ Legenda do U2: ✅ feito · 🟡 parcial · ❌ falta. Caixinha: `[x]` quando o 
 
 | Recurso | ArtCraft | U2 | Nota | OK |
 | --- | --- | --- | --- | --- |
-| Faixa de ferramentas (Início, Inserir, Dados, Layout, Exibir) | sim | ✅ | | [x] |
+| Faixa de ferramentas (Início, Inserir, Dados, Fórmulas, Revisão, Layout, Exibir) | sim | ✅ | | [x] |
 | Barra de fórmula, zoom, grade, cabeçalhos | sim | ✅ | | [x] |
 | Tela de carregamento personalizável | não citado | ✅ | | [x] |
 | Tela estreita: faixa compacta, menus e diálogos adaptados | não citado | 🟡 | testado só em celular simulado; ver [CELULAR.md](CELULAR.md) | [ ] |
 | Toque: rolar, selecionar, ajustar a seleção, barra de ações, pinça de zoom | não citado | 🟡 | testado só com toque simulado, não em aparelho | [ ] |
 | Leitor de tela | não citado | 🟡 | anuncia a célula ativa; falta testar com NVDA ou VoiceOver | [ ] |
-| Teclado completo | parcial (teclas de acesso da faixa, só Início) | ✅ | | [x] |
+| Teclado completo | parcial (teclas de acesso da faixa, só Início) | ✅ | Alt ou F10 mostram as letras de todas as guias e botões | [x] |
 | Menu de contexto (botão direito) nas células | não citado | ✅ | copiar, colar, colar especial, estrutura, limpar, nota, link | [x] |
 
 ## Colaboração e integração

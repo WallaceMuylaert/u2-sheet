@@ -1779,6 +1779,14 @@ await secao("Formas e caixas de texto", async () => {
   await p.keyboard.press("Control+z");
   ok((await sel())?.linha !== null && (await sel())?.fundo !== "#FF8800", "Ctrl+Z desfaz, com a forma ainda selecionada");
   await p.keyboard.press("Control+y");
+  // girar arrastando a bolinha acima da forma: à direita do centro = 90°
+  await p.mouse.move(...(await tela(nx + 95, ny - 20)));
+  await p.mouse.down();
+  await p.mouse.move(...(await tela(nx + 195, ny + 60)), { steps: 5 });
+  await p.mouse.up();
+  ok((await sel())?.rotacao === 90, `arrastar a alça de cima gira a forma (${(await sel())?.rotacao})`);
+  await p.keyboard.press("Control+z");
+  ok(!(await sel())?.rotacao, "Ctrl+Z desfaz o giro");
   await p.keyboard.press("Control+d");
   ok((await formas()) === inicio + 2, "Ctrl+D duplica");
   await p.keyboard.press("Delete");
@@ -2118,6 +2126,92 @@ await secao("Celular: tocar, ajustar e escrever", async () => {
   if (process.env.FOTO) await p.screenshot({ path: `${process.env.FOTO}/filtro.png` });
   ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
   await ctx.close();
+});
+
+await secao("Montar fórmula clicando nas células e preenchimento relâmpago", async () => {
+  const p = await abrir();
+  const poe = async (l, c, t) => {
+    await clicar(p, l, c);
+    await p.keyboard.type(t);
+    await p.keyboard.press("Enter");
+  };
+  const editor = () => p.evaluate(() => document.querySelector("input[data-editor]").value);
+  await poe(16, 3, "10"); // D17:D19 (livres na planilha de exemplo)
+  await poe(17, 3, "20");
+  await poe(18, 3, "30");
+  // =SOMA( e arrastar de D17 a D19
+  await clicar(p, 16, 5);
+  await p.keyboard.type("=SOMA(");
+  const de = await centro(p, 16, 3);
+  const ate = await centro(p, 18, 3);
+  await p.mouse.move(de.x, de.y);
+  await p.mouse.down();
+  await p.mouse.move(ate.x, ate.y, { steps: 4 });
+  await p.mouse.up();
+  ok((await editor()) === "=SOMA(D17:D19", `arrastar põe o intervalo no texto (${await editor()})`);
+  ok(await p.evaluate(() => document.activeElement === document.querySelector("input[data-editor]")), "o editor continua com o foco (a célula não foi confirmada)");
+  // clicar de novo sem digitar troca a referência
+  await clicar(p, 17, 3);
+  ok((await editor()) === "=SOMA(D18", `clicar de novo troca a referência (${await editor()})`);
+  await p.keyboard.type(")");
+  await p.keyboard.press("Enter");
+  const c = await celula(p, 16, 5);
+  ok(c?.formula === "SUM(D18)" && c.valor === 20, `Enter grava a fórmula montada com o mouse (${c?.formula})`);
+  // clicar fora de um ponto de referência confirma, como antes
+  await clicar(p, 19, 5);
+  await p.keyboard.type("=1+1");
+  await clicar(p, 21, 6);
+  ok((await celula(p, 19, 5))?.formula === "1+1", "com o cursor depois de um número, clicar confirma a célula (como antes)");
+  // preenchimento relâmpago
+  await poe(22, 3, "Ana Souza");
+  await poe(23, 3, "Bruno Lima");
+  await poe(24, 3, "Carla Dias");
+  await poe(22, 4, "Souza");
+  await clicar(p, 23, 4);
+  await p.keyboard.press("Control+e");
+  await p.waitForTimeout(100);
+  ok((await celula(p, 23, 4))?.valor === "Lima" && (await celula(p, 24, 4))?.valor === "Dias", "Ctrl+E completa a coluna pelo exemplo");
+  await p.keyboard.press("Control+z");
+  ok(((await celula(p, 23, 4))?.valor ?? null) === null, "Ctrl+Z desfaz o relâmpago");
+  // data: o relâmpago lê o que aparece na célula ("15/03/2023"), não o número de série
+  await poe(22, 3, "15/03/2023");
+  await poe(23, 3, "02/07/2024");
+  await poe(24, 3, "30/11/2025");
+  await poe(22, 4, "Ano 2023");
+  await clicar(p, 23, 4);
+  await p.keyboard.press("Control+e");
+  await p.waitForTimeout(100);
+  ok((await celula(p, 23, 4))?.valor === "Ano 2024" && (await celula(p, 24, 4))?.valor === "Ano 2025", "Ctrl+E usa a data como aparece na célula");
+  await p.keyboard.press("Control+z");
+  // guias Fórmulas e Revisão
+  await p.getByRole("button", { name: "Fórmulas", exact: true }).click();
+  ok((await p.getByRole("button", { name: "Precedentes" }).count()) === 1 && (await p.getByRole("button", { name: "Nomes" }).count()) === 1, "guia Fórmulas mostra auditoria e nomes");
+  await p.getByRole("button", { name: "Revisão", exact: true }).click();
+  ok((await p.getByRole("button", { name: "Proteger planilha" }).count()) === 1 && (await p.getByRole("button", { name: "Comentário" }).count()) === 1, "guia Revisão mostra proteção e comentários");
+  await p.getByRole("button", { name: "Dados", exact: true }).click();
+  ok((await p.getByRole("button", { name: "Subtotal" }).count()) === 1 && (await p.getByRole("button", { name: "Relâmpago" }).count()) === 1, "Dados tem Subtotal e Relâmpago");
+  // teclas de acesso: Alt mostra as letras das guias; S abre Dados; a letra do botão aciona
+  await clicar(p, 26, 4);
+  await p.keyboard.press("Alt");
+  ok((await p.locator("[data-u2-teclas] [data-tecla='S']").count()) === 1, "Alt mostra a letra das guias (S = Dados)");
+  await p.keyboard.press("s");
+  const tecla = await p.evaluate(() => {
+    const b = [...document.querySelectorAll("[data-u2-cartao] button")].find((x) => x.textContent.includes("Relâmpago"));
+    const r = b.getBoundingClientRect();
+    const t = [...document.querySelectorAll("[data-u2-teclas] [data-tecla]")].map((s) => ({ t: s.dataset.tecla, r: s.getBoundingClientRect() }))
+      .sort((a, z) => Math.hypot(a.r.x - (r.x + r.width / 2), a.r.y - r.bottom) - Math.hypot(z.r.x - (r.x + r.width / 2), z.r.y - r.bottom))[0];
+    return t?.t;
+  });
+  ok(typeof tecla === "string" && tecla.length >= 1, `S abre Dados e cada botão ganha a sua letra (Relâmpago = ${tecla})`);
+  await p.keyboard.press("Escape");
+  ok((await p.locator("[data-u2-teclas] [data-tecla='C']").count()) === 1, "Esc volta para as letras das guias");
+  await p.keyboard.press("Escape");
+  ok((await p.locator("[data-u2-teclas]").count()) === 0, "Esc de novo fecha");
+  await p.keyboard.type("x");
+  await p.keyboard.press("Enter");
+  ok((await celula(p, 26, 4))?.valor === "x", "depois de fechar, o teclado volta a digitar na planilha");
+  ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
+  await p.close();
 });
 
 await b.close();

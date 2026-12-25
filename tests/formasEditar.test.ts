@@ -122,3 +122,33 @@ describe("alterar formas", () => {
     expect(htmlDeImpressao(aba, [])).toContain("<table");
   });
 });
+
+describe("girar formas", () => {
+  it("grava a rotação no xfrm, em 60 000 avos de grau, e ela volta ao ler", () => {
+    const aba = nova().abas[0]!;
+    const xml = comAparencia(xmlDaForma(aba, "rect", R), { rotacao: 45 });
+    expect(bemFormado(xml)).toBe(true);
+    expect(xml).toMatch(/<a:xfrm[^>]*\srot="2700000"/);
+    expect(uma(xml).rotacao).toBe(45);
+  });
+
+  it("normaliza para 0 a 359 (negativo gira para o outro lado) e 0 tira o atributo", () => {
+    const aba = nova().abas[0]!;
+    const base = xmlDaForma(aba, "rect", R);
+    expect(uma(comAparencia(base, { rotacao: -90 })).rotacao).toBe(270);
+    expect(uma(comAparencia(base, { rotacao: 450 })).rotacao).toBe(90);
+    const zerada = comAparencia(comAparencia(base, { rotacao: 30 }), { rotacao: 0 });
+    expect(zerada).not.toMatch(/\srot="/);
+    expect(uma(zerada).rotacao).toBe(0);
+  });
+
+  it("girar não mexe no espelhamento nem na posição, e o resto da aparência continua", () => {
+    const aba = nova().abas[0]!;
+    const virada = comPosicao(xmlDaForma(aba, "rect", R), aba, R, { h: true, v: false });
+    const g = uma(comAparencia(virada, { rotacao: 90, fundo: "#FF0000" }));
+    expect(g.rotacao).toBe(90);
+    expect(g.fundo).toBe("#FF0000");
+    expect(retanguloDaForma(aba, g)).toEqual(retanguloDaForma(aba, uma(virada)));
+    expect(comAparencia(virada, { rotacao: 90 })).toMatch(/flipH="1"/);
+  });
+});
