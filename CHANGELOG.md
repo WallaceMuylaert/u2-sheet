@@ -25,6 +25,10 @@ Segue [Versionamento Semântico](https://semver.org/lang/pt-BR/). Enquanto a ver
 - **Layout → Cores:** troca o tema de cores do documento (9 temas); as células, regras condicionais e formas com cor do tema acompanham.
 - **.xlsb e .xls** passam a abrir validação de dados e formatação condicional (por valor e por fórmula); o .xlsb também as tabelas.
 - **.ods** passa a gravar validação, formatação condicional, filtros, tabelas, imagens e links.
+- **.xls** passa a abrir **gráficos** (colunas, barras, linhas, área, pizza, dispersão, bolhas, radar e combinação), conferido com `.xls` gravado pelo LibreOffice.
+- **.ods** passa a gravar **gráficos** (colunas, barras, linhas, área, pizza, dispersão, radar e combinação), com as cores do Office; conferido abrindo no LibreOffice.
+- **Corrigido:** no .xls, a aba parava de ser lida no primeiro gráfico; o que vinha depois (mesclagens, formatação condicional, validação, painéis) se perdia.
+- **Corrigido:** no .ods, funções mais novas (DESVPAD.A, SES, PROCX, CLASSIFICAR, FILTRO, ÚNICO, SEQUÊNCIA, UNIRTEXTO, MÁXIMOSES, DIST.NORM.N…) davam #NOME? no LibreOffice; agora saem com o nome que ele entende (`COM.MICROSOFT.…`, `LEGACY.…`). As sem equivalente (LET, LAMBDA, regex…) saem só com o valor.
 - **Abre .xls do Excel 5 e 95** (BIFF5): textos com acento (página de código), números, formatos, fontes, cores, bordas, larguras. As fórmulas vêm com o resultado salvo.
 
 ## [0.4.0] - 2026-12-25

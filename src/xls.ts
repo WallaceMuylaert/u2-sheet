@@ -3,9 +3,10 @@ import { Construtor } from "./construir";
 import { INDEXADAS } from "./cores";
 import type { Borda, Celula, Estilo, EstiloCondicional, Intervalo, Planilha, RegraCondicional, Validacao } from "./model";
 import { decodificarFormula } from "./xlsbformula";
-import { lerDicaDeLink, lerFormas, lerGrupoDeDesenhos, lerHlink } from "./xlsdesenho";
+import { lerDicaDeLink, lerFormas, lerGrupoDeDesenhos, lerHlink, ultimaAncora } from "./xlsdesenho";
+import { lerGraficoXls } from "./xlsgrafico";
 import { resolverTamanho } from "./xlsx";
-import type { Imagem, Link } from "./model";
+import type { Grafico, Imagem, Link } from "./model";
 import { FORMATOS_EMBUTIDOS, PT_BR, type Regiao } from "./numfmt";
 
 /** Leitor de .xls (Excel 97-2003, BIFF8 dentro de um arquivo composto OLE): valores, formatos, fontes, cores, bordas, mesclagens, tamanhos e painéis. Fórmulas vêm só com o resultado salvo. */
@@ -560,6 +561,8 @@ export function lerXls(bytes: Uint8Array, opcoes: OpcoesXls = {}): Planilha {
     const links = new Map<string, Link>();
     const dicas: Array<{ l: number; c: number; dica: string }> = [];
     const formas: ReturnType<typeof lerFormas> = [];
+    let ancora: ReturnType<typeof ultimaAncora> = null;
+    const graficos: Array<{ g: NonNullable<ReturnType<typeof lerGraficoXls>["grafico"]>; a: NonNullable<ReturnType<typeof ultimaAncora>> }> = [];
     const compartilhadas: Array<{ l1: number; l2: number; c1: number; c2: number; rgce: Uint8Array }> = [];
     const comFormula = (cel: Celula | undefined, l: number, c: number, rgce: Uint8Array | null): void => {
       if (!cel || !rgce || !rgce.length) return;
@@ -580,6 +583,13 @@ export function lerXls(bytes: Uint8Array, opcoes: OpcoesXls = {}): Planilha {
     };
     for (let k2 = inicio + 1; k2 < regs.length; k2++) {
       const r = regs[k2]!;
+      if (r.tipo === 0x0809) { // gráfico (ou outra sub-sequência) dentro da aba: lê até o EOF dele e segue a aba
+        const x = lerGraficoXls(regs, k2, (rgce) => decodificarFormula(rgce, { aba: nomeDaRef, nome: nomeDeFormula, l: 0, c: 0, b8: true }));
+        if (x.grafico && ancora && !b5) graficos.push({ g: x.grafico, a: ancora });
+        ancora = null;
+        k2 = x.fim;
+        continue;
+      }
       if (r.tipo === 0x000a) break;
       const d = new DataView(r.dados.buffer, r.dados.byteOffset, r.dados.byteLength);
       const l = r.dados.length >= 4 ? d.getUint16(0, true) : 0;
@@ -670,7 +680,12 @@ export function lerXls(bytes: Uint8Array, opcoes: OpcoesXls = {}): Planilha {
           if (t) dicas.push(t);
           break;
         }
-        case 0x00ec: formas.push(...lerFormas(juntarRegistro(r))); break; // MSODRAWING: figuras e onde ficam
+        case 0x00ec: { // MSODRAWING: figuras e onde ficam
+          const bruto = juntarRegistro(r);
+          formas.push(...lerFormas(bruto));
+          ancora = ultimaAncora(bruto) ?? ancora;
+          break;
+        }
         case 0x0041: painel = [d.getUint16(2, true), d.getUint16(0, true)]; break;
         case 0x01b0: intervalosCf = b5 ? null : sqrefDe(r.dados, 12); break; // CONDFMT: os intervalos das regras CF a seguir
         case 0x01b1: if (intervalosCf?.length) { // CF: valor da célula ou fórmula
@@ -699,11 +714,11 @@ export function lerXls(bytes: Uint8Array, opcoes: OpcoesXls = {}): Planilha {
     }
     if (links.size) aba.links = links;
     const imagens: Imagem[] = [];
+    const larg = (c: number): number => aba.largurasColunas.get(c) ?? aba.larguraPadrao;
+    const alt = (l: number): number => aba.alturasLinhas.get(l) ?? aba.alturaPadrao;
     for (const f of formas) {
       const fig = figuras[f.figura - 1];
       if (!fig) continue;
-      const larg = (c: number): number => aba.largurasColunas.get(c) ?? aba.larguraPadrao;
-      const alt = (l: number): number => aba.alturasLinhas.get(l) ?? aba.alturaPadrao;
       const img: Imagem & { _fim?: { l: number; c: number; dx: number; dy: number } } = {
         tipo: "imagem", mime: fig.mime, dados: fig.dados, l: f.l1, c: f.c1, dx: (f.dx1 / 1024) * larg(f.c1), dy: (f.dy1 / 256) * alt(f.l1), largura: 0, altura: 0,
         _fim: { l: f.l2, c: f.c2, dx: (f.dx2 / 1024) * larg(f.c2), dy: (f.dy2 / 256) * alt(f.l2) },
@@ -711,6 +726,10 @@ export function lerXls(bytes: Uint8Array, opcoes: OpcoesXls = {}): Planilha {
       imagens.push(resolverTamanho(aba, img));
     }
     if (imagens.length) aba.imagens = imagens;
+    if (graficos.length) aba.graficos = graficos.map(({ g, a }) => resolverTamanho(aba, Object.assign({ ...g }, {
+      l: a.l1, c: a.c1, dx: (a.dx1 / 1024) * larg(a.c1), dy: (a.dy1 / 256) * alt(a.l1), largura: 0, altura: 0,
+      _fim: { l: a.l2, c: a.c2, dx: (a.dx2 / 1024) * larg(a.c2), dy: (a.dy2 / 256) * alt(a.l2) },
+    }) as Grafico));
   }
   for (const n of nomesDefinidos) {
     if (n.aba === null) (b.planilha.nomes ??= []).push({ nome: n.nome, ref: n.ref });

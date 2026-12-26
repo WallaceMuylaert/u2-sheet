@@ -162,7 +162,12 @@ export function formulaDeOds(f: string): string | null {
         const nome = aba ? (aba.startsWith("'") ? aba : /^[A-Za-z_]\w*$/.test(aba) ? aba : `'${aba}'`) : "";
         return `${nome ? `${nome}!` : ""}${a}${b ? `:${b}` : ""}`;
       })
-      .replace(/;/g, ",");
+      .replace(/;/g, ",")
+      // nomes do ODF para as funções do Excel: COM.MICROSOFT.XLOOKUP, LEGACY.NORMSDIST, SKEWP, FORMULA…
+      .replace(/\bCOM\.MICROSOFT\./gi, "")
+      .replace(/\bLEGACY\.([A-Z.]+)\(/gi, (_, f: string) => `${f}(`)
+      .replace(/\bSKEWP\(/gi, "SKEW.P(")
+      .replace(/\bFORMULA\(/gi, "FORMULATEXT(");
   }
   return saida;
 }

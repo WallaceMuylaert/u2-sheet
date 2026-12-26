@@ -1,7 +1,7 @@
 import { strToU8, zipSync } from "fflate";
 import { dataDeSerial } from "./datas";
 import { analisar, type Nodo } from "./formulas";
-import { chave, type Aba, type Borda, type Celula, type Estilo, type EstiloCondicional, type Intervalo, type Planilha, type RegraCondicional, type Validacao } from "./model";
+import { chave, type Aba, type Borda, type Celula, type Estilo, type EstiloCondicional, type Grafico, type Intervalo, type Planilha, type RegraCondicional, type Validacao } from "./model";
 import { posicaoAbsoluta } from "./grafico";
 import { formatoEhData } from "./numfmt";
 import { indiceParaColuna } from "./xlsx";
@@ -54,12 +54,23 @@ function nodoOds(n: Nodo): string {
     case "range": return `[${nomeAba(n.aba)}.${ponto(n.a)}:${nomeAba(n.aba) ? nomeAba(n.aba) : ""}.${ponto(n.b)}]`;
     case "un": return `${n.op}${embrulhar(n.x)}`;
     case "pct": return `${embrulhar(n.x)}%`;
-    case "fn":
-      if (n.nome === "LET" || n.nome === "LAMBDA") throw new Error("sem equivalente no OpenFormula");
-      return `${n.nome}(${n.args.map(nodoOds).join(";")})`;
+    case "fn": {
+      if (SEM_EQUIVALENTE_ODS.has(n.nome)) throw new Error("sem equivalente no OpenFormula");
+      // conferido no LibreOffice: as do Excel 2010 em diante levam COM.MICROSOFT.; algumas têm outro nome no ODF
+      const nome = NOMES_ODS[n.nome] ?? (COM_MICROSOFT.has(n.nome) ? `COM.MICROSOFT.${n.nome}` : n.nome);
+      return `${nome}(${n.args.map(nodoOds).join(";")})`;
+    }
     case "bin": return `${embrulhar(n.a)}${n.op}${embrulhar(n.b)}`;
   }
 }
+/**
+ * Nomes das funções no .ods, conferidos abrindo no LibreOffice 25.8: sem o prefixo, estas dão #NOME?.
+ * As de NOMES_ODS têm nome próprio no ODF; as de SEM_EQUIVALENTE_ODS vão só com o valor.
+ */
+export const COM_MICROSOFT = new Set(["STDEV.S", "STDEV.P", "VAR.S", "VAR.P", "IFS", "XLOOKUP", "PERCENTILE.INC", "PERCENTILE.EXC", "QUARTILE.INC", "QUARTILE.EXC", "RANK.EQ", "RANK.AVG", "MODE.SNGL", "COVARIANCE.P", "COVARIANCE.S", "FORECAST.LINEAR", "XMATCH", "LET", "EXPAND", "WRAPROWS", "WRAPCOLS", "RANDARRAY", "HSTACK", "VSTACK", "TOCOL", "TOROW", "TAKE", "DROP", "CHOOSECOLS", "CHOOSEROWS", "SORTBY", "TEXTSPLIT", "SEQUENCE", "UNIQUE", "SORT", "FILTER", "CONCAT", "TEXTJOIN", "MAXIFS", "MINIFS", "SWITCH", "TEXTBEFORE", "TEXTAFTER", "CEILING.MATH", "CEILING.PRECISE", "ISO.CEILING", "FLOOR.MATH", "FLOOR.PRECISE", "GAMMALN.PRECISE", "ERF.PRECISE", "ERFC.PRECISE", "ENCODEURL", "NETWORKDAYS.INTL", "WORKDAY.INTL", "NORM.DIST", "NORM.S.DIST", "NORM.INV", "NORM.S.INV", "LOGNORM.DIST", "LOGNORM.INV", "EXPON.DIST", "POISSON.DIST", "BINOM.DIST", "BINOM.INV", "NEGBINOM.DIST", "HYPGEOM.DIST", "GAMMA.DIST", "GAMMA.INV", "BETA.DIST", "BETA.INV", "CHISQ.DIST", "CHISQ.DIST.RT", "CHISQ.INV", "CHISQ.INV.RT", "CHISQ.TEST", "T.DIST", "T.DIST.2T", "T.DIST.RT", "T.INV", "T.INV.2T", "T.TEST", "F.DIST", "F.DIST.RT", "F.INV", "F.INV.RT", "F.TEST", "Z.TEST", "WEIBULL.DIST", "CONFIDENCE.NORM", "CONFIDENCE.T", "PERCENTRANK.INC", "PERCENTRANK.EXC", "MODE.MULT", "BAHTTEXT", "AGGREGATE", "FILTERXML"]);
+export const NOMES_ODS: Record<string, string> = { NORMSDIST: "LEGACY.NORMSDIST", NORMSINV: "LEGACY.NORMSINV", CHIDIST: "LEGACY.CHIDIST", CHIINV: "LEGACY.CHIINV", CHITEST: "LEGACY.CHITEST", "SKEW.P": "SKEWP", FORMULATEXT: "FORMULA", DBCS: "JIS", USDOLLAR: "DOLLAR" };
+const SEM_EQUIVALENTE_ODS = new Set(["LET", "LAMBDA", "ANCHORARRAY", "SINGLE", "ISOMITTED", "MAP", "REDUCE", "SCAN", "BYROW", "BYCOL", "MAKEARRAY", "GROUPBY", "PIVOTBY", "VALUETOTEXT", "ARRAYTOTEXT", "REGEXTEST", "REGEXEXTRACT", "REGEXREPLACE", "PHONETIC", "TRIMRANGE", "PERCENTOF", "ECMA.CEILING"]);
+
 /** Operações dentro de operações vão entre parênteses: não muda o resultado e dispensa a tabela de precedência. */
 const embrulhar = (n: Nodo): string => (n.t === "bin" ? `(${nodoOds(n)})` : nodoOds(n));
 
@@ -274,11 +285,57 @@ function estiloCondicional(nome: string, e: EstiloCondicional | undefined): stri
 
 const enderecoOds = (aba: string, i: Intervalo): string => `${nomeAba(aba)}.${indiceParaColuna(i.c1)}${i.l1 + 1}:${nomeAba(aba)}.${indiceParaColuna(i.c2)}${i.l2 + 1}`;
 
+// ------------------------------------------------------------------ gráficos (objetos de gráfico do ODF)
+
+const CORES_OFFICE = ["#4472C4", "#ED7D31", "#A5A5A5", "#FFC000", "#5B9BD5", "#70AD47", "#264478", "#9E480E", "#636363", "#997300"];
+const COR_SERIE = (i: number): string => CORES_OFFICE[i % CORES_OFFICE.length]!;
+/** Na pizza, cada fatia com a sua cor (um chart:data-point por valor). */
+const pontosDaPizza = (valores: string): string => {
+  const m = /\.\$?[A-Z]+\$?(\d+):.*\.\$?[A-Z]+\$?(\d+)$/.exec(valores);
+  const n = m ? Math.min(64, Number(m[2]) - Number(m[1]) + 1) : 1;
+  return Array.from({ length: n }, (_, i) => `<chart:data-point chart:style-name="p${i}"/>`).join("");
+};
+const CLASSE_ODS: Record<string, string> = { coluna: "chart:bar", barra: "chart:bar", linha: "chart:line", area: "chart:area", pizza: "chart:circle", dispersao: "chart:scatter", radar: "chart:radar", combinacao: "chart:bar" };
+/** 'Vendas'!$B$2:$B$5 (como o Excel) para 'Vendas'.$B$2:'Vendas'.$B$5 (como o ODF). */
+export function intervaloOds(ref: string | undefined, abaPadrao: string): string | null {
+  if (!ref) return null;
+  const m = /^(?:(?:'((?:[^']|'')+)'|([^!'\s]+))!)?(\$?[A-Z]+\$?\d+)(?::(\$?[A-Z]+\$?\d+))?$/.exec(ref.trim());
+  if (!m) return null;
+  const aba = (m[1] ?? m[2] ?? abaPadrao).replace(/''/g, "'");
+  const q = /^[A-Za-z_][\w]*$/.test(aba) ? aba : `'${aba.replace(/'/g, "''")}'`;
+  return m[4] ? `${q}.${m[3]}:${q}.${m[4]}` : `${q}.${m[3]}`;
+}
+
+/** O conteúdo de um objeto de gráfico (Object N/content.xml). null se o tipo não tem equivalente. */
+export function xmlDoGraficoOds(g: Grafico, aba: string): string | null {
+  const classe = CLASSE_ODS[g.tipo];
+  if (!classe || !g.series.length) return null;
+  const legenda = g.legenda === "r" ? "end" : g.legenda === "l" ? "start" : g.legenda === "t" ? "top" : "bottom";
+  const cats = intervaloOds(g.series[0]?.categorias, aba);
+  const series = g.series.map((s, i) => {
+    const valores = intervaloOds(s.valores, aba);
+    if (!valores) return "";
+    const nome = intervaloOds(s.nomeRef, aba);
+    const tipo = g.tipo === "combinacao" && s.tipoSerie === "linha" ? "chart:line" : classe;
+    const x = g.tipo === "dispersao" ? intervaloOds(s.x, aba) : null;
+    return `<chart:series chart:style-name="s${i}" chart:values-cell-range-address="${X(valores)}"${nome ? ` chart:label-cell-address="${X(nome)}"` : ""} chart:class="${tipo}">${x ? `<chart:domain table:cell-range-address="${X(x)}"/>` : ""}${g.tipo === "pizza" ? pontosDaPizza(valores) : ""}</chart:series>`;
+  }).join("");
+  // cores das séries (as do Office, como o U2 desenha), eixos com os números e rótulos, fundo branco
+  const estilosSeries = g.series.map((_, i) => `<style:style style:name="s${i}" style:family="chart"><style:graphic-properties draw:fill="solid" draw:fill-color="${COR_SERIE(i)}" svg:stroke-color="${COR_SERIE(i)}"${g.tipo === "linha" ? ' svg:stroke-width="0.07cm"' : g.tipo === "dispersao" ? ' draw:stroke="none"' : ""}/>${g.tipo === "dispersao" ? '<style:chart-properties chart:symbol-type="automatic"/>' : ""}</style:style>`).join("");
+  const pontos = g.tipo === "pizza" ? Array.from({ length: 64 }, (_, i) => `<style:style style:name="p${i}" style:family="chart"><style:graphic-properties draw:fill="solid" draw:fill-color="${COR_SERIE(i)}" svg:stroke-color="#FFFFFF"/></style:style>`).join("") : "";
+  const eixo = '<style:style style:name="ex" style:family="chart"><style:chart-properties chart:display-label="true"/><style:text-properties fo:font-size="8pt"/></style:style>';
+  const parede = '<style:style style:name="pw" style:family="chart"><style:graphic-properties draw:fill="solid" draw:fill-color="#FFFFFF" svg:stroke-color="#D9D9D9"/></style:style>';
+  const props = [g.tipo === "barra" ? 'chart:vertical="true"' : 'chart:vertical="false"', g.empilhado ? 'chart:stacked="true"' : "", g.tipo === "linha" || g.tipo === "combinacao" ? 'chart:symbol-type="automatic"' : ""].filter(Boolean).join(" ");
+  const eixoY = `<style:style style:name="ey" style:family="chart"><style:chart-properties${g.eixoMin !== undefined ? ` chart:minimum="${g.eixoMin}" chart:auto-minimum="false"` : ""}${g.eixoMax !== undefined ? ` chart:maximum="${g.eixoMax}" chart:auto-maximum="false"` : ""}/></style:style>`;
+  const ns = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:chart="urn:oasis:names:tc:opendocument:xmlns:chart:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" office:version="1.2"';
+  return `<?xml version="1.0" encoding="UTF-8"?><office:document-content ${ns}><office:automatic-styles><style:style style:name="pa" style:family="chart"><style:chart-properties ${props}/></style:style>${eixoY.replace('<style:chart-properties', '<style:chart-properties chart:display-label="true"')}${eixo}${parede}${estilosSeries}${pontos}</office:automatic-styles><office:body><office:chart><chart:chart svg:width="${CM(g.largura)}" svg:height="${CM(g.altura)}" chart:class="${classe}">${g.titulo ? `<chart:title><text:p>${X(g.titulo)}</text:p></chart:title>` : ""}${g.legenda ? `<chart:legend chart:legend-position="${legenda}"/>` : ""}<chart:plot-area chart:style-name="pa"><chart:axis chart:dimension="x" chart:name="primary-x" chart:style-name="ex">${cats && g.tipo !== "dispersao" ? `<chart:categories table:cell-range-address="${X(cats)}"/>` : ""}</chart:axis><chart:axis chart:dimension="y" chart:name="primary-y" chart:style-name="ey"/>${series}<chart:wall chart:style-name="pw"/></chart:plot-area></chart:chart></office:chart></office:body></office:document-content>`;
+}
+
 /** O que a planilha tem e o .ods do U2 não grava (para avisar antes de salvar). */
 export function perdasNoOds(p: Planilha): string[] {
   const r = new Set<string>();
   for (const a of p.abas) {
-    if (a.graficos?.length) r.add("gráficos");
+    if (a.graficos?.some((g) => !CLASSE_ODS[g.tipo])) r.add("gráficos de bolhas e cascata");
     if (a.tabelas?.length) r.add("o estilo das tabelas (fica o intervalo com filtro)");
     if (a.condicionais?.some((x) => !["cellIs", "expression", "colorScale", "dataBar", "iconSet"].includes(x.tipo))) r.add("algumas regras de formatação condicional (texto, datas, acima da média, 10 maiores…)");
     if (a.preservado?.formas?.length) r.add("formas e caixas de texto");
@@ -317,6 +374,7 @@ export function escreverOds(p: Planilha): Uint8Array {
   const estilosCf: string[] = [];
   const intervalosDb: string[] = [];
   const imagens: Record<string, Uint8Array> = {};
+  const graficosOds: Record<string, string> = {};
   const tabelas = p.abas.map((aba) => {
     // validação: cada regra vira uma content-validation; as células apontam para ela pelo nome
     const validaDe = new Map<string, string>();
@@ -334,13 +392,21 @@ export function escreverOds(p: Planilha): Uint8Array {
       for (const i of v.intervalos) for (let l = i.l1; l <= Math.min(i.l2, ateLinha); l++) for (let c = i.c1; c <= Math.min(i.c2, ateColuna); c++) if (!validaDe.has(chave(l, c))) validaDe.set(chave(l, c), nome);
     }
     // imagens: quadros soltos na aba, na posição em cm
-    const quadros = (aba.imagens ?? []).map((img) => {
+    const quadros: string[] = (aba.imagens ?? []).map((img) => {
       const ext = img.mime === "image/jpeg" ? "jpg" : img.mime === "image/gif" ? "gif" : img.mime === "image/bmp" ? "bmp" : "png";
       const nome = `Pictures/imagem${Object.keys(imagens).length + 1}.${ext}`;
       imagens[nome] = img.dados;
       const pos = posicaoAbsoluta(aba, img);
       return `<draw:frame draw:z-index="${Object.keys(imagens).length}" svg:width="${CM(img.largura)}" svg:height="${CM(img.altura)}" svg:x="${CM(pos.x)}" svg:y="${CM(pos.y)}"><draw:image xlink:href="${nome}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/></draw:frame>`;
     });
+    for (const g of aba.graficos ?? []) {
+      const conteudo = xmlDoGraficoOds(g, aba.nome);
+      if (!conteudo) continue;
+      const nome = `Object ${Object.keys(graficosOds).length + 1}`;
+      graficosOds[nome] = conteudo;
+      const pos = posicaoAbsoluta(aba, g);
+      quadros.push(`<draw:frame draw:z-index="${quadros.length + 1}" svg:width="${CM(g.largura)}" svg:height="${CM(g.altura)}" svg:x="${CM(pos.x)}" svg:y="${CM(pos.y)}"><draw:object xlink:href="./${nome}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/></draw:frame>`);
+    }
     const formas = quadros.length ? `<table:shapes>${quadros.join("")}</table:shapes>` : "";
     // formatação condicional (extensão do LibreOffice): por valor e por fórmula
     const formatos: string[] = [];
@@ -439,7 +505,7 @@ export function escreverOds(p: Planilha): Uint8Array {
   ].join("");
   const conteudo = `<?xml version="1.0" encoding="UTF-8"?><office:document-content ${NS}><office:automatic-styles>${automaticos}</office:automatic-styles><office:body><office:spreadsheet>${validacoes.length ? `<table:content-validations>${validacoes.join("")}</table:content-validations>` : ""}${tabelas.join("")}${intervalosDb.length ? `<table:database-ranges>${intervalosDb.join("")}</table:database-ranges>` : ""}</office:spreadsheet></office:body></office:document-content>`;
   const estilos = `<?xml version="1.0" encoding="UTF-8"?><office:document-styles ${NS}><office:styles><style:style style:name="Default" style:family="table-cell"><style:text-properties style:font-name="Calibri" fo:font-size="11pt"/></style:style>${estilosCf.join("")}</office:styles><office:master-styles><style:master-page style:name="Default"/></office:master-styles></office:document-styles>`;
-  const manifesto = `<?xml version="1.0" encoding="UTF-8"?><manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.2"><manifest:file-entry manifest:full-path="/" manifest:version="1.2" manifest:media-type="application/vnd.oasis.opendocument.spreadsheet"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="meta.xml" manifest:media-type="text/xml"/>${Object.keys(imagens).map((n) => `<manifest:file-entry manifest:full-path="${n}" manifest:media-type="${/\.jpg$/.test(n) ? "image/jpeg" : /\.gif$/.test(n) ? "image/gif" : /\.bmp$/.test(n) ? "image/bmp" : "image/png"}"/>`).join("")}</manifest:manifest>`;
+  const manifesto = `<?xml version="1.0" encoding="UTF-8"?><manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.2"><manifest:file-entry manifest:full-path="/" manifest:version="1.2" manifest:media-type="application/vnd.oasis.opendocument.spreadsheet"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="meta.xml" manifest:media-type="text/xml"/>${Object.keys(imagens).map((n) => `<manifest:file-entry manifest:full-path="${n}" manifest:media-type="${/\.jpg$/.test(n) ? "image/jpeg" : /\.gif$/.test(n) ? "image/gif" : /\.bmp$/.test(n) ? "image/bmp" : "image/png"}"/>`).join("")}${Object.keys(graficosOds).map((n) => `<manifest:file-entry manifest:full-path="${n}/" manifest:version="1.2" manifest:media-type="application/vnd.oasis.opendocument.chart"/><manifest:file-entry manifest:full-path="${n}/content.xml" manifest:media-type="text/xml"/>`).join("")}</manifest:manifest>`;
   const meta = `<?xml version="1.0" encoding="UTF-8"?><office:document-meta ${NS} xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0"><office:meta><meta:generator>U2 Sheet</meta:generator></office:meta></office:document-meta>`;
   // o "mimetype" vem primeiro e sem compressão (é assim que os programas reconhecem o .ods)
   return zipSync({
@@ -449,5 +515,6 @@ export function escreverOds(p: Planilha): Uint8Array {
     "meta.xml": strToU8(meta),
     "META-INF/manifest.xml": strToU8(manifesto),
     ...imagens,
+    ...Object.fromEntries(Object.entries(graficosOds).map(([n, x]) => [`${n}/content.xml`, strToU8(x)])),
   });
 }

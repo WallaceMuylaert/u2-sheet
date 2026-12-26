@@ -18,8 +18,8 @@ Com o assistente: `http://localhost:5199/?ia=http://10.120.191.20:8000`.
 - [ ] **Grupos:** agrupar no U2, salvar e abrir no Excel (é um grupo só, as partes no lugar); desagrupar no Excel.
 - [ ] **Excel 95:** abrir um .xls salvo pelo Excel 95 (ou "Pasta de trabalho do Microsoft Excel 5.0/95" num Excel novo): acentos, números, datas, cores e bordas.
 
-- [ ] **.ods no LibreOffice:** salvar como .ods uma planilha com validação (lista e número), formatação condicional, filtro, tabela, imagem e link; abrir no LibreOffice Calc e conferir cada um.
-- [ ] **.xls e .xlsb reais do Excel** com formatação condicional, validação e tabelas (hoje só arquivos montados pela especificação).
+- [x] **.ods no LibreOffice:** validação, formatação condicional, filtro, tabela, imagem, link, funções novas e os 8 tipos de gráfico conferidos no LibreOffice 25.8 (26/12/2026). Falta conferir num Calc instalado de verdade, com a tela.
+- [ ] **.xls e .xlsb reais do Excel** com formatação condicional, validação e tabelas e **gráficos no .xls** (os gráficos já foram conferidos com .xls gravado pelo LibreOffice; o resto, só arquivos montados pela especificação).
 
 ## 2. Edição na tela
 

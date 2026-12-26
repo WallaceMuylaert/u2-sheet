@@ -75,7 +75,8 @@ describe("formatos e matrizes no .ods", async () => {
     a.filtro = { intervalo: { l1: 0, c1: 0, l2: 1, c2: 0 }, colunas: new Map() };
     expect(perdasNoOds(p)).toEqual([]);
     a.graficos = [{} as never];
-    expect(perdasNoOds(p)).toEqual(["gráficos"]);
+    // os gráficos agora vão para o .ods; um sem tipo conhecido (como bolhas e cascata) ainda avisa
+    expect(perdasNoOds(p)).toEqual(["gráficos de bolhas e cascata"]);
   });
 });
 
@@ -153,5 +154,45 @@ describe(".ods: escalas de cor, barras de dados e ícones", async () => {
     expect(xmlCondicionalGrafica({ ...r, tipo: "dataBar", cfvo: [{ tipo: "min" }, { tipo: "max" }], cores: ["#638EC6"] })).toContain('calcext:type="auto-minimum"');
     expect(xmlCondicionalGrafica({ ...r, tipo: "iconSet", icones: "3Arrows", cfvo: [{ tipo: "percent", valor: "0" }, { tipo: "percent", valor: "33" }, { tipo: "percent", valor: "67" }] })).toContain('calcext:icon-set-type="3Arrows"');
     expect(xmlCondicionalGrafica({ ...r, tipo: "colorScale", cfvo: [{ tipo: "min" }] })).toBeNull();
+  });
+});
+
+describe(".ods: nomes das funções como o LibreOffice entende", async () => {
+  const { formulaParaOds } = await import("../src/escreverOds");
+  const { formulaDeOds } = await import("../src/ods");
+  it("as do Excel 2010 em diante levam COM.MICROSOFT. (sem isso o LibreOffice mostra #NOME?), e voltam sem o prefixo", () => {
+    expect(formulaParaOds("STDEV.S(A1:A3)")).toBe("of:=COM.MICROSOFT.STDEV.S([.A1:.A3])");
+    expect(formulaParaOds("XLOOKUP(2,A1:A3,B1:B3)")).toBe("of:=COM.MICROSOFT.XLOOKUP(2;[.A1:.A3];[.B1:.B3])");
+    expect(formulaParaOds("NORMSDIST(1)")).toBe("of:=LEGACY.NORMSDIST(1)");
+    expect(formulaParaOds("SUM(A1:A3)")).toBe("of:=SUM([.A1:.A3])");
+    expect(formulaParaOds("REGEXTEST(A1,\"x\")")).toBeNull(); // sem equivalente: vai só o valor
+    expect(formulaDeOds("of:=COM.MICROSOFT.XLOOKUP(2;[.A1:.A3];[.B1:.B3])")).toBe("XLOOKUP(2,A1:A3,B1:B3)");
+    expect(formulaDeOds("of:=LEGACY.NORMSDIST(1)+SKEWP([.A1:.A3])")).toBe("NORMSDIST(1)+SKEW.P(A1:A3)");
+  });
+});
+
+describe(".ods: gráficos", async () => {
+  const { escreverOds, intervaloOds, perdasNoOds } = await import("../src/escreverOds");
+  const g = (tipo: string) => ({ tipo, titulo: "Vendas", legenda: "b", empilhado: false, l: 5, c: 0, dx: 0, dy: 0, largura: 300, altura: 200, series: [{ nomeRef: "'Plan 1'!$B$1", categorias: "'Plan 1'!$A$2:$A$4", valores: "'Plan 1'!$B$2:$B$4" }] }) as never;
+  it("referências do Excel viram as do ODF", () => {
+    expect(intervaloOds("'Plan 1'!$B$2:$B$4", "x")).toBe("'Plan 1'.$B$2:'Plan 1'.$B$4");
+    expect(intervaloOds("Dados!A1", "x")).toBe("Dados.A1");
+    expect(intervaloOds("$C$1:$C$9", "Aba")).toBe("Aba.$C$1:Aba.$C$9");
+  });
+  it("cada gráfico vira um objeto de gráfico, com quadro na aba e entrada no manifesto", () => {
+    const p = lerCsv("Mês;Norte\nJan;10\nFev;14\nMar;12");
+    p.abas[0]!.nome = "Plan 1";
+    p.abas[0]!.graficos = [g("coluna"), g("pizza"), g("bolhas")];
+    const z = unzipSync(escreverOds(p));
+    const c = strFromU8(z["Object 1/content.xml"]!);
+    expect(c).toContain('chart:class="chart:bar"');
+    expect(c).toContain('chart:values-cell-range-address="\'Plan 1\'.$B$2:\'Plan 1\'.$B$4"');
+    expect(c).toContain('<chart:categories table:cell-range-address="\'Plan 1\'.$A$2:\'Plan 1\'.$A$4"/>');
+    expect(c).toContain('draw:fill-color="#4472C4"');
+    expect(strFromU8(z["Object 2/content.xml"]!)).toContain('chart:class="chart:circle"');
+    expect(z["Object 3/content.xml"]).toBeUndefined(); // bolhas: sem equivalente
+    expect(strFromU8(z["content.xml"]!)).toContain('<draw:object xlink:href="./Object 1"');
+    expect(strFromU8(z["META-INF/manifest.xml"]!)).toContain('manifest:full-path="Object 1/" manifest:version="1.2" manifest:media-type="application/vnd.oasis.opendocument.chart"');
+    expect(perdasNoOds(p)).toEqual(["gráficos de bolhas e cascata"]);
   });
 });

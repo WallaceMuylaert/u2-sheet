@@ -160,3 +160,13 @@ export function lerFormas(d: Uint8Array): FormaXls[] {
 }
 
 export type { Imagem };
+
+/** Âncora da última forma do registro MSODRAWING, figura ou não (o gráfico que vem logo depois usa esta). */
+export function ultimaAncora(d: Uint8Array): Omit<FormaXls, "figura"> | null {
+  let a: Uint8Array | null = null;
+  percorrer(d, (r) => {
+    if (r.tipo === 0xf010 && r.corpo.length >= 18) a = r.corpo;
+  });
+  const x = a as Uint8Array | null;
+  return x ? { c1: u16(x, 2), dx1: u16(x, 4), l1: u16(x, 6), dy1: u16(x, 8), c2: u16(x, 10), dx2: u16(x, 12), l2: u16(x, 14), dy2: u16(x, 16) } : null;
+}
