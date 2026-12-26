@@ -65,11 +65,10 @@ describe("tabela dinâmica do U2 também como a do Excel", () => {
 
   it("o que não tem equivalente exato continua só como células (como antes)", () => {
     const casos: Array<Partial<DefinicaoDinamica>> = [
-      { filtros: [{ coluna: 2, ocultos: ["b"] }] },
-      { linhas: [{ coluna: 0, agrupar: "ano" }] },
-      { calculados: [{ nome: "Preço", formula: "=Valor/Qtd" }] },
+      { filtros: [{ coluna: 2, ocultos: ["b"] }] }, // Item não está nas linhas: o Excel poria o filtro em cima
+      { linhas: [{ coluna: 0, agrupar: "anoMes" }] }, // ano e mês: no Excel são dois campos ligados
+      { calculados: [{ nome: "Preço", formula: "=ARRED(Valor/Qtd;2)" }] }, // função: o nome muda no Excel
       { valores: [{ coluna: 3, resumo: "distintos" }] },
-      { ordem: "maior" },
     ];
     for (const x of casos) {
       const { z, p } = comDinamica(x);
@@ -79,6 +78,36 @@ describe("tabela dinâmica do U2 também como a do Excel", () => {
     // cabeçalho repetido: o Excel renomearia o campo e a tabela não bateria
     const repetido = comDinamica({}, lerCsv(["A;Setor;setor;Valor;Qtd", "1;PS;x;10;1", "2;PG;y;5;2", "3;PS;x;1;1", "4;PG;y;1;1", "5;PS;x;1;1"].join("\n")));
     expect(Object.keys(repetido.z).some((n) => n.includes("pivot"))).toBe(false);
+  });
+
+  it("ordem pelo valor, campo calculado e filtro num campo das linhas ou colunas também vão como dinâmica", () => {
+    const ordem = comDinamica({ ordem: "menor" }).txt("xl/pivotTables/pivotTable1.xml");
+    expect(ordem).toContain('<pivotField axis="axisRow" compact="0" outline="0" showAll="0" sortType="ascending">');
+    expect(ordem).toContain('<autoSortScope><pivotArea dataOnly="0" outline="0" fieldPosition="0"><references count="1"><reference field="4294967294" count="1" selected="0"><x v="0"/></reference></references></pivotArea></autoSortScope></pivotField>');
+    const calc = comDinamica({ calculados: [{ nome: "Metade", formula: "='Valor'*0,5" }] });
+    expect(calc.txt("xl/pivotCache/pivotCacheDefinition1.xml")).toContain(`<cacheField name="Metade" numFmtId="0" formula="'Valor'*0.5" databaseField="0"/></cacheFields>`);
+    expect(calc.txt("xl/pivotCache/pivotCacheDefinition1.xml")).toContain('<cacheFields count="6">');
+    expect(calc.txt("xl/pivotTables/pivotTable1.xml")).toContain('<dataField name="Soma de Metade" fld="5" baseField="0" baseItem="0"/></dataFields>');
+    expect(calc.txt("xl/pivotTables/pivotTable1.xml")).toContain('<pivotFields count="6">');
+    expect(calc.txt("xl/pivotTables/pivotTable1.xml")).toContain('<colFields count="1"><field x="-2"/></colFields>');
+    const filtro = comDinamica({ colunas: [{ coluna: 2 }], filtros: [{ coluna: 2, ocultos: ["b"] }] }).txt("xl/pivotTables/pivotTable1.xml");
+    expect(filtro).toContain('<pivotField axis="axisCol" compact="0" outline="0" showAll="0"><items count="3"><item x="0"/><item x="1" h="1"/><item t="default"/></items></pivotField>');
+    // tudo escondido não tem como no Excel: fica como células
+    expect(Object.keys(comDinamica({ filtros: [{ coluna: 1, ocultos: ["ps", "pg"] }] }).z).some((n) => n.includes("pivot"))).toBe(false);
+  });
+
+  it("datas agrupadas por ano, trimestre ou mês: grupo no campo de data do cache", () => {
+    const datas = () => lerCsv(["Quando;Setor;Item;Valor;Qtd", "10/01/2025;PS;a;10;1", "15/02/2025;PS;b;20;2", "20/02/2026;PG;a;30;3", "05/05/2026;PG;b;40;4", "06/05/2026;ps;a;5;5"].join("\n"));
+    const ano = comDinamica({ linhas: [{ coluna: 0, agrupar: "ano" }] }, datas());
+    const cache = ano.txt("xl/pivotCache/pivotCacheDefinition1.xml");
+    expect(cache).toContain('<cacheField name="Quando" numFmtId="14"><sharedItems containsSemiMixedTypes="0" containsNonDate="0" containsDate="1" containsString="0" minDate="2025-01-10T00:00:00" maxDate="2026-05-06T00:00:00" count="5">');
+    expect(cache).toContain('<fieldGroup base="0"><rangePr groupBy="years" startDate="2025-01-10T00:00:00" endDate="2026-05-07T00:00:00"/><groupItems count="4"><s v="&lt;10/01/2025"/><s v="2025"/><s v="2026"/><s v="&gt;07/05/2026"/></groupItems></fieldGroup>');
+    expect(ano.txt("xl/pivotTables/pivotTable1.xml")).toContain('<pivotField axis="axisRow" numFmtId="14" compact="0" outline="0" showAll="0"><items count="5"><item x="0"/><item x="1"/><item x="2"/><item x="3"/><item t="default"/></items></pivotField>');
+    expect(ano.txt("xl/pivotCache/pivotCacheRecords1.xml")).toContain('<r><x v="0"/>');
+    expect(comDinamica({ linhas: [{ coluna: 0, agrupar: "trimestre" }] }, datas()).txt("xl/pivotCache/pivotCacheDefinition1.xml")).toContain('groupBy="quarters"');
+    expect(comDinamica({ linhas: [{ coluna: 0, agrupar: "mes" }] }, datas()).txt("xl/pivotCache/pivotCacheDefinition1.xml")).toContain('<groupItems count="14">');
+    // ano e mês juntos, ou texto no meio das datas: fica como células
+    expect(Object.keys(comDinamica({ linhas: [{ coluna: 0, agrupar: "anoMes" }] }, datas()).z).some((n) => n.includes("pivot"))).toBe(false);
   });
 
   it("o U2 reabre o próprio arquivo sem avisar que perde a tabela dinâmica, e com a definição", () => {

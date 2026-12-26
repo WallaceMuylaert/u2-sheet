@@ -265,7 +265,7 @@ O `e2e` precisa do `npm run dev -- --port 5199` ligado e de `PLAYWRIGHT_CHROMIUM
 ## O que ainda não tem
 
 - `.xls` com senha; Excel 4 e anteriores. Nos `.xls` do Excel 5/95, as fórmulas vêm só com o resultado. Nos `.xls` e `.xlsb`, as matrizes literais; (o `.xlsx` lê tudo isso).
-- Tabela dinâmica do Excel: a do U2 vai para o `.xlsx` como tabela dinâmica de verdade quando usa linhas, colunas, soma, contagem, média, máximo, mínimo, % e subtotais; com filtros, datas agrupadas, campo calculado, valores distintos ou ordem pelo valor, vai só como células. Das que vêm do Excel ficam só os valores. A segmentação é um painel do U2 (no Excel não aparece).
+- Tabela dinâmica do Excel: a do U2 vai para o `.xlsx` como tabela dinâmica de verdade, e as do Excel abrem como dinâmicas do U2. Vão só como células as que usam valores distintos, ano e mês juntos, filtro de um campo que não está nas linhas nem nas colunas, ou campo calculado com função; uma dinâmica do Excel com algo que o U2 não reproduz (outros resumos, grupos de números, várias na mesma aba ou a aba com outras coisas) abre só com os valores. A segmentação é um painel do U2 (no Excel não aparece).
 - Formas: sombra e efeitos (os do arquivo são mantidos); formatar uma forma sem desagrupar; SmartArt não aparece. Minigráficos não vão junto ao copiar ou preencher células. No `.ods`, formas e minigráficos não são gravados.
 - Em Linux sem a Calibri, é usada a Carlito (de mesma medida), se houver acesso ao Google Fonts.
 

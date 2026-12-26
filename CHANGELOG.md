@@ -25,6 +25,8 @@ Segue [Versionamento Semântico](https://semver.org/lang/pt-BR/). Enquanto a ver
 - **Layout → Cores:** troca o tema de cores do documento (9 temas); as células, regras condicionais e formas com cor do tema acompanham.
 - **.xlsb e .xls** passam a abrir validação de dados e formatação condicional (por valor e por fórmula); o .xlsb também as tabelas.
 - **.ods** passa a gravar validação, formatação condicional, filtros, tabelas, imagens e links.
+- **Tabelas dinâmicas do Excel e do LibreOffice abrem como dinâmicas do U2** (editar, atualizar), e não só com os valores: linhas, colunas, soma/contagem/média/máx./mín., %, filtros, subtotais, ordem pelo valor, campo calculado e datas por ano, trimestre ou mês. Se a aba tiver outras coisas além da dinâmica, ficam só os valores (atualizar apagaria o resto).
+- **Tabela dinâmica de verdade no .xlsx** passa a incluir ordem pelo valor, campo calculado, filtro em campo das linhas ou colunas e datas por ano, trimestre ou mês.
 - **Tabela dinâmica de verdade no .xlsx:** quem abre no Excel ou no LibreOffice encontra uma tabela dinâmica (não só células), quando ela usa linhas, colunas, soma, contagem, média, máximo, mínimo, % e subtotais. Conferida no LibreOffice (mesmos números do U2). As com filtro, datas agrupadas, campo calculado, valores distintos ou ordem pelo valor continuam indo como células, como antes.
 - **.xlsb** passa a abrir escalas de cor, barras de dados e conjuntos de ícones.
 - **.xls** passa a abrir **gráficos** (colunas, barras, linhas, área, pizza, dispersão, bolhas, radar e combinação), conferido com `.xls` gravado pelo LibreOffice.

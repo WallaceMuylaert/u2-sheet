@@ -14,7 +14,9 @@ import { FORMATOS_EMBUTIDOS, PT_BR, formatarValor, type Regiao } from "./numfmt"
 import { attr, decodificar, els, primeiro, textoT, type El } from "./xml";
 import { copiarFormula, ehMatrizDinamica } from "./formulas";
 import { lerColunasDoFiltro } from "./filtro";
-import { definicaoDeTexto } from "./dinamica";
+import { calcularDinamica, definicaoDeTexto, type CampoDinamico, type DefinicaoDinamica, type ValorDinamico } from "./dinamica";
+import { lerDinamicaDaAba, type DinamicaLida } from "./dinamicaLer";
+import { semEquivalenteNativo } from "./dinamicaNativa";
 import { extensoesDaAba, guardarPreservado, lerPreservado } from "./preservar";
 
 export interface OpcoesLeitura {
@@ -498,10 +500,11 @@ export function lerXlsx(bytes: Uint8Array, opcoes: OpcoesLeitura = {}): Planilha
   const naoGravados = new Set<string>();
   const avisar = (o: string): void => void naoGravados.add(o);
   let tabelasDinamicas = 0;
+  const dinamicasLidas: Array<{ aba: Aba; lida: DinamicaLida }> = [];
   const zip = unzipSync(bytes, { filter: (f) => {
     if (/^xl\/pivotTables\/[^/]+\.xml$/.test(f.name)) tabelasDinamicas++;
     for (const [re, o] of PARTES_NAO_GRAVADAS) if (re.test(f.name)) avisar(o);
-    return /^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|styles\.xml|theme\/theme1\.xml|worksheets\/[^/]+\.xml|worksheets\/_rels\/[^/]+\.rels|drawings\/[^/]+\.xml|drawings\/_rels\/[^/]+\.rels|charts\/chart[^/]*\.xml|tables\/[^/]+\.xml|comments[^/]*\.xml|comments\/[^/]+\.xml|threadedComments\/[^/]+\.xml|persons\/[^/]+\.xml|media\/[^/]+|metadata\.xml|richData\/[^/]+\.xml|richData\/_rels\/[^/]+\.rels|vbaProject\.bin|vbaProjectSignature\.bin)$/.test(f.name);
+    return /^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|styles\.xml|theme\/theme1\.xml|worksheets\/[^/]+\.xml|worksheets\/_rels\/[^/]+\.rels|drawings\/[^/]+\.xml|drawings\/_rels\/[^/]+\.rels|charts\/chart[^/]*\.xml|tables\/[^/]+\.xml|comments[^/]*\.xml|comments\/[^/]+\.xml|threadedComments\/[^/]+\.xml|persons\/[^/]+\.xml|media\/[^/]+|metadata\.xml|richData\/[^/]+\.xml|richData\/_rels\/[^/]+\.rels|vbaProject\.bin|vbaProjectSignature\.bin|pivotTables\/[^/]+\.xml|pivotTables\/_rels\/[^/]+\.rels|pivotCache\/pivotCacheDefinition[^/]*\.xml)$/.test(f.name);
   } });
   const ler = (p: string): string | null => (zip[p] ? strFromU8(zip[p]!) : null);
   const workbook = ler("xl/workbook.xml");
@@ -576,6 +579,14 @@ export function lerXlsx(bytes: Uint8Array, opcoes: OpcoesLeitura = {}): Planilha
     } catch {
       // tabela mal formada: as células continuam lá, só sem o estilo de tabela
     }
+    if (!aba.dinamica && tabelasDinamicas) {
+      try {
+        const lida = lerDinamicaDaAba(aba, `xl/${alvo}`, ler);
+        if (lida) dinamicasLidas.push({ aba, lida });
+      } catch {
+        // tabela dinâmica que não deu para entender: ficam os valores, como antes
+      }
+    }
     abas.push(aba);
   }
   lerNomesDeImpressao(workbook, porIndice);
@@ -597,8 +608,28 @@ export function lerXlsx(bytes: Uint8Array, opcoes: OpcoesLeitura = {}): Planilha
     const codigoPasta = attr(primeiro(workbook, "workbookPr"), "codeName") ?? undefined;
     pasta.macros = { vba: zip["xl/vbaProject.bin"]!, ...(zip["xl/vbaProjectSignature.bin"] ? { assinatura: zip["xl/vbaProjectSignature.bin"] } : {}), ...(codigoPasta ? { codigoPasta } : {}) };
   }
-  // tabelas dinâmicas que o U2 gravou (cada uma com a definição na aba): ao salvar, ele as grava de novo
-  if (tabelasDinamicas && abas.filter((a) => a.dinamica).length >= tabelasDinamicas) naoGravados.delete(AVISO_DINAMICA);
+  // tabelas dinâmicas do Excel que o U2 entende: continuam dinâmicas (editar, atualizar), não só os valores
+  for (const { aba, lida } of dinamicasLidas) {
+    let def: DefinicaoDinamica | null = null;
+    if (lida.nomeOrigem) {
+      const alvo = lida.nomeOrigem.toLowerCase();
+      for (const a of abas) {
+        const t = a.tabelas?.find((x) => x.nome.toLowerCase() === alvo);
+        if (!t || !t.cabecalho) continue;
+        const anda = <T extends { coluna: number }>(xs: T[] | undefined): T[] | undefined => xs?.map((x) => ({ ...x, coluna: x.coluna + t.intervalo.c1 }));
+        const d = lida.def;
+        def = { ...d, origem: a.nome, tabela: t.nome, intervalo: { ...t.intervalo, l2: t.intervalo.l2 - (t.totais ? 1 : 0) }, linhas: anda(d.linhas as CampoDinamico[])!, ...(d.colunas ? { colunas: anda(d.colunas as CampoDinamico[]) } : {}), valores: anda(d.valores as ValorDinamico[])!, ...(d.filtros ? { filtros: anda(d.filtros) } : {}) };
+      }
+    } else if (lida.def.origem && lida.def.intervalo) def = lida.def as DefinicaoDinamica;
+    if (!def || !abas.some((a) => a.nome.toLowerCase() === def!.origem.toLowerCase())) continue;
+    try {
+      if (calcularDinamica(pasta, def)) aba.dinamica = def;
+    } catch {
+      // grande demais ou estranha: ficam os valores
+    }
+  }
+  // o aviso sai só se toda tabela dinâmica do arquivo volta como tabela dinâmica ao salvar
+  if (tabelasDinamicas && abas.filter((a) => a.dinamica && semEquivalenteNativo(a.dinamica) === null).length >= tabelasDinamicas) naoGravados.delete(AVISO_DINAMICA);
   if (naoGravados.size) pasta.naoGravados = [...naoGravados];
   marcarDerrames(pasta);
   return pasta;

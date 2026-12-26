@@ -29,7 +29,9 @@ Com o assistente: `http://localhost:5199/?ia=http://10.120.191.20:8000`.
 - [ ] Girar forma pela bolinha com zoom de 50% e de 200%; com Shift (15 em 15°); Ctrl+Z.
 - [ ] Guias Fórmulas e Revisão: cada botão faz o que diz.
 
-- [ ] **Tabela dinâmica no Excel:** salvar como .xlsx uma tabela dinâmica (linhas, colunas, dois valores, % do total, sem subtotais) e abrir no Excel: abre sem "reparar arquivo", é tabela dinâmica (aparece a lista de campos) e os números batem com o U2. (No LibreOffice já foi conferido; lá, uma coluna chamada exatamente "Data" confunde o campo Valores com essa coluna, coisa do LibreOffice.)
+- [ ] **Tabela dinâmica no Excel (a mais importante):** no U2, fazer dinâmicas com (1) linhas, colunas e dois valores com % do total; (2) ordem do maior para o menor; (3) um campo calculado, ex.: `=Valor*0,5`; (4) datas agrupadas por ano, por trimestre e por mês; (5) um filtro escondendo um item das linhas. Salvar como .xlsx e abrir no Excel: abre sem "reparar arquivo", aparece a lista de campos e os números batem com o U2. O campo calculado não dá para conferir no LibreOffice (ele não tem).
+- [ ] **Dinâmica feita no Excel aberta no U2:** criar no Excel uma dinâmica numa aba nova (com filtro, ordem e datas por ano) e abrir no U2: aparece como dinâmica (dá para editar e atualizar) e os números batem.
+- Coisas do LibreOffice (não do U2): uma coluna chamada exatamente "Data" se confunde com o campo Valores dele; e várias dinâmicas da mesma origem com agrupamentos de data diferentes ficam todas com o mesmo agrupamento.
 - [ ] **.xlsb do Excel com escalas de cor, barras e ícones:** abrir e ver as cores, barras e ícones iguais aos do Excel.
 - [ ] **Tabela dinâmica:** campo calculado com nome que tem espaço e acento; recolher/expandir com três campos nas linhas; segmentação com muitos valores (rolagem do painel) e em tema escuro; salvar, fechar e reabrir: tudo volta.
 
