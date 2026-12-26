@@ -4,6 +4,8 @@ Segue [Versionamento Semântico](https://semver.org/lang/pt-BR/). Enquanto a ver
 
 ## [Não lançado]
 
+## [0.5.0] - 2026-12-26
+
 ### Novo
 
 - **Assistente de IA** no Início e num painel à direita, como o Copilot do Excel 365. Só aparece com a opção `assistente` (servidor compatível com a API da OpenAI). Lê sozinho e pede **Fazer** / **Não fazer** antes de cada mudança; pedido de até 255 caracteres; Parar, Esc e Ctrl+Z.
