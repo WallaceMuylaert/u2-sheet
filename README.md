@@ -154,7 +154,7 @@ Um gráfico na divisa de duas páginas pode ser cortado pelo navegador.
 `abrir(bytes, nome)` (ou `lerArquivo(bytes, { nome })`) olha o **conteúdo**, não só a extensão:
 
 - **.xlsx / .xlsm / .xltx / .xltm**: completo (estilos, fórmulas, gráficos, imagens, condicional, filtro, tabelas, validação, notas, links, impressão).
-- **.xlsb** (pasta de trabalho binária do Excel): valores, textos, estilos (fonte, cores e tema, preenchimento, bordas, alinhamento, formato), mesclagens, larguras, alturas, linhas, colunas e abas ocultas, painéis congelados. Fórmulas simples (operadores, referências, funções comuns, outras abas, nomes definidos, compartilhadas) são lidas como fórmula; as com matrizes literais vêm com o resultado salvo; imagens, gráficos, links, formatação condicional (por valor e por fórmula), validação e tabelas também; escalas de cor, barras e ícones ainda não.
+- **.xlsb** (pasta de trabalho binária do Excel): valores, textos, estilos (fonte, cores e tema, preenchimento, bordas, alinhamento, formato), mesclagens, larguras, alturas, linhas, colunas e abas ocultas, painéis congelados. Fórmulas simples (operadores, referências, funções comuns, outras abas, nomes definidos, compartilhadas) são lidas como fórmula; as com matrizes literais vêm com o resultado salvo; imagens, gráficos, links, formatação condicional (inclusive escalas de cor, barras de dados e ícones), validação e tabelas também.
 - **.xls** (Excel 97–2003): valores, fórmulas simples, nomes definidos, estilos, bordas, mesclagens, larguras, painéis congelados, links (externos, internos e e-mail), imagens PNG/JPEG, formatação condicional (por valor e por fórmula), validação e gráficos (colunas, barras, linhas, área, pizza, dispersão, bolhas, radar e combinação). Imagens em outros formatos ainda não.
 - **.ods** (LibreOffice/OpenOffice): valores, fórmulas, formatos, estilos, mesclagens, tamanhos, painéis. Ao salvar em `.ods` vão também validação, formatação condicional, filtros, imagens, links e gráficos (menos bolhas e cascata), com os nomes de função que o LibreOffice entende.
 - **.csv / .tsv / .txt**: separador e codificação (UTF-8, UTF-16, Windows-1252) descobertos sozinhos; linha `sep=`; zero à esquerda e números longos (CPF, processo) ficam como texto.
@@ -264,8 +264,8 @@ O `e2e` precisa do `npm run dev -- --port 5199` ligado e de `PLAYWRIGHT_CHROMIUM
 
 ## O que ainda não tem
 
-- `.xls` com senha; Excel 4 e anteriores. Nos `.xls` do Excel 5/95, as fórmulas vêm só com o resultado. Nos `.xls` e `.xlsb`, as matrizes literais; no `.xlsb`, escalas de cor, barras e ícones (o `.xlsx` lê tudo isso).
-- Tabela dinâmica do Excel: a do U2 vai para o arquivo como células comuns, então no Excel ela não é uma tabela dinâmica; das que vêm do Excel ficam só os valores. A segmentação é um painel do U2 (no Excel não aparece).
+- `.xls` com senha; Excel 4 e anteriores. Nos `.xls` do Excel 5/95, as fórmulas vêm só com o resultado. Nos `.xls` e `.xlsb`, as matrizes literais; (o `.xlsx` lê tudo isso).
+- Tabela dinâmica do Excel: a do U2 vai para o `.xlsx` como tabela dinâmica de verdade quando usa linhas, colunas, soma, contagem, média, máximo, mínimo, % e subtotais; com filtros, datas agrupadas, campo calculado, valores distintos ou ordem pelo valor, vai só como células. Das que vêm do Excel ficam só os valores. A segmentação é um painel do U2 (no Excel não aparece).
 - Formas: sombra e efeitos (os do arquivo são mantidos); formatar uma forma sem desagrupar; SmartArt não aparece. Minigráficos não vão junto ao copiar ou preencher células. No `.ods`, formas e minigráficos não são gravados.
 - Em Linux sem a Calibri, é usada a Carlito (de mesma medida), se houver acesso ao Google Fonts.
 

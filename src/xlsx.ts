@@ -481,8 +481,9 @@ function lerNomesDeImpressao(workbook: string, porIndice: Map<number, Aba>): voi
 }
 
 /** Arquivos dentro do .xlsx que o U2 não sabe gravar de volta. */
+const AVISO_DINAMICA = "tabela dinâmica (os valores ficam)";
 const PARTES_NAO_GRAVADAS: Array<[RegExp, string]> = [
-  [/^xl\/pivotTables\//, "tabela dinâmica (os valores ficam)"],
+  [/^xl\/pivotTables\//, AVISO_DINAMICA],
   [/^xl\/(slicers|timelines)\//, "segmentação de dados e linha do tempo"],
   [/^xl\/externalLinks\//, "vínculos com outros arquivos"],
   [/^xl\/(ctrlProps|activeX|embeddings)\//, "controles e objetos incorporados"],
@@ -496,7 +497,9 @@ export function lerXlsx(bytes: Uint8Array, opcoes: OpcoesLeitura = {}): Planilha
   const maxCelulas = opcoes.maxCelulas ?? LIMITE_DE_CELULAS;
   const naoGravados = new Set<string>();
   const avisar = (o: string): void => void naoGravados.add(o);
+  let tabelasDinamicas = 0;
   const zip = unzipSync(bytes, { filter: (f) => {
+    if (/^xl\/pivotTables\/[^/]+\.xml$/.test(f.name)) tabelasDinamicas++;
     for (const [re, o] of PARTES_NAO_GRAVADAS) if (re.test(f.name)) avisar(o);
     return /^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|styles\.xml|theme\/theme1\.xml|worksheets\/[^/]+\.xml|worksheets\/_rels\/[^/]+\.rels|drawings\/[^/]+\.xml|drawings\/_rels\/[^/]+\.rels|charts\/chart[^/]*\.xml|tables\/[^/]+\.xml|comments[^/]*\.xml|comments\/[^/]+\.xml|threadedComments\/[^/]+\.xml|persons\/[^/]+\.xml|media\/[^/]+|metadata\.xml|richData\/[^/]+\.xml|richData\/_rels\/[^/]+\.rels|vbaProject\.bin|vbaProjectSignature\.bin)$/.test(f.name);
   } });
@@ -594,6 +597,8 @@ export function lerXlsx(bytes: Uint8Array, opcoes: OpcoesLeitura = {}): Planilha
     const codigoPasta = attr(primeiro(workbook, "workbookPr"), "codeName") ?? undefined;
     pasta.macros = { vba: zip["xl/vbaProject.bin"]!, ...(zip["xl/vbaProjectSignature.bin"] ? { assinatura: zip["xl/vbaProjectSignature.bin"] } : {}), ...(codigoPasta ? { codigoPasta } : {}) };
   }
+  // tabelas dinâmicas que o U2 gravou (cada uma com a definição na aba): ao salvar, ele as grava de novo
+  if (tabelasDinamicas && abas.filter((a) => a.dinamica).length >= tabelasDinamicas) naoGravados.delete(AVISO_DINAMICA);
   if (naoGravados.size) pasta.naoGravados = [...naoGravados];
   marcarDerrames(pasta);
   return pasta;

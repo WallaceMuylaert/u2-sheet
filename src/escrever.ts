@@ -16,6 +16,7 @@ import { FORMATOS_EMBUTIDOS } from "./numfmt";
 import { xmlCondicionais } from "./condicionalXlsx";
 import { xmlColunasDoFiltro } from "./filtro";
 import { definicaoParaTexto, URI_DINAMICA } from "./dinamica";
+import { dinamicaNativa } from "./dinamicaNativa";
 import { xmlExtensoes, xmlQuebras } from "./preservar";
 import { xmlValidacoes } from "./validacao";
 import { xmlTabela } from "./tabela";
@@ -241,6 +242,8 @@ export function escreverXlsx(p: Planilha): Uint8Array {
   };
   const rel = (id: number, tipo: string, alvo: string): string => `<Relationship Id="rId${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${tipo}" Target="${alvo}"/>`;
   const relacoes = (xs: string[]): Uint8Array => strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${xs.join("")}</Relationships>`);
+  /** Tabelas dinâmicas gravadas também como as do Excel (o número de cada cache). */
+  const caches: number[] = [];
   abas.forEach((a, i) => {
     const objetos = [...(a.imagens ?? []), ...(a.graficos ?? [])];
     const regras = xmlCondicionais(a.condicionais ?? [], (m) => `${indiceParaColuna(m.c1)}${m.l1 + 1}:${indiceParaColuna(m.c2)}${m.l2 + 1}`, (x) => dxfs.id(x));
@@ -257,6 +260,18 @@ export function escreverXlsx(p: Planilha): Uint8Array {
       const id = proximo++;
       relsAba.push(rel(id, "table", `../tables/table${n}.xml`));
       idsTabelas.push(`rId${id}`);
+    }
+    const nativa = dinamicaNativa(p, a, caches.length + 1, caches.length + 1);
+    if (nativa) {
+      const n = caches.length + 1;
+      caches.push(n);
+      arquivos[`xl/pivotCache/pivotCacheDefinition${n}.xml`] = strToU8(nativa.cache);
+      arquivos[`xl/pivotCache/pivotCacheRecords${n}.xml`] = strToU8(nativa.registros);
+      arquivos[`xl/pivotCache/_rels/pivotCacheDefinition${n}.xml.rels`] = relacoes([rel(1, "pivotCacheRecords", `pivotCacheRecords${n}.xml`)]);
+      arquivos[`xl/pivotTables/pivotTable${n}.xml`] = strToU8(nativa.tabela);
+      arquivos[`xl/pivotTables/_rels/pivotTable${n}.xml.rels`] = relacoes([rel(1, "pivotCacheDefinition", `../pivotCache/pivotCacheDefinition${n}.xml`)]);
+      extras.push(`<Override PartName="/xl/pivotCache/pivotCacheDefinition${n}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.pivotCacheDefinition+xml"/>`, `<Override PartName="/xl/pivotCache/pivotCacheRecords${n}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.pivotCacheRecords+xml"/>`, `<Override PartName="/xl/pivotTables/pivotTable${n}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.pivotTable+xml"/>`);
+      relsAba.push(rel(proximo++, "pivotTable", `../pivotTables/pivotTable${n}.xml`));
     }
     const links = xmlLinks(a.links ?? new Map(), proximo);
     proximo += links.rels.length;
@@ -326,8 +341,8 @@ export function escreverXlsx(p: Planilha): Uint8Array {
     arquivos["xl/metadata.xml"] = strToU8(xmlMetadados(comDinamicas, pt));
   } else if (comDinamicas) arquivos["xl/metadata.xml"] = strToU8(XML_METADADOS);
   if (comDinamicas || comImagens) extras.push('<Override PartName="/xl/metadata.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheetMetadata+xml"/>');
-  arquivos["xl/workbook.xml"] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook ${NS} ${NS_R}>${p.macros?.codigoPasta ? `<workbookPr codeName="${escaparXml(p.macros.codigoPasta)}"/>` : ""}${p.protecao ?? ""}<bookViews><workbookView/></bookViews><sheets>${abas.map((a, i) => `<sheet name="${escaparXml(a.nome.slice(0, 31))}" sheetId="${i + 1}"${a.oculta ? ` state="${a.oculta}"` : ""} r:id="rId${i + 1}"/>`).join("")}</sheets>${xmlNomesDefinidos(p, abas)}</workbook>`);
-  arquivos["xl/_rels/workbook.xml.rels"] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${abas.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}<Relationship Id="rId${abas.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId${abas.length + 2}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/>${p.temaXml ? `<Relationship Id="rId${abas.length + 3}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/theme1.xml"/>` : ""}${pessoas.size ? `<Relationship Id="rId${abas.length + 4}" Type="http://schemas.microsoft.com/office/2017/10/relationships/person" Target="persons/person.xml"/>` : ""}${comDinamicas || comImagens ? `<Relationship Id="rId${abas.length + 5}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sheetMetadata" Target="metadata.xml"/>` : ""}${comImagens ? RELS_DO_WORKBOOK.map(([t, alvo], k) => `<Relationship Id="rId${abas.length + 6 + k}" Type="${t}" Target="${alvo}"/>`).join("") : ""}${p.macros ? `<Relationship Id="rId${abas.length + 10}" Type="http://schemas.microsoft.com/office/2006/relationships/vbaProject" Target="vbaProject.bin"/>` : ""}</Relationships>`);
+  arquivos["xl/workbook.xml"] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook ${NS} ${NS_R}>${p.macros?.codigoPasta ? `<workbookPr codeName="${escaparXml(p.macros.codigoPasta)}"/>` : ""}${p.protecao ?? ""}<bookViews><workbookView/></bookViews><sheets>${abas.map((a, i) => `<sheet name="${escaparXml(a.nome.slice(0, 31))}" sheetId="${i + 1}"${a.oculta ? ` state="${a.oculta}"` : ""} r:id="rId${i + 1}"/>`).join("")}</sheets>${xmlNomesDefinidos(p, abas)}${caches.length ? `<pivotCaches>${caches.map((n) => `<pivotCache cacheId="${n}" r:id="rId${abas.length + 20 + n}"/>`).join("")}</pivotCaches>` : ""}</workbook>`);
+  arquivos["xl/_rels/workbook.xml.rels"] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${abas.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}<Relationship Id="rId${abas.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId${abas.length + 2}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/>${p.temaXml ? `<Relationship Id="rId${abas.length + 3}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/theme1.xml"/>` : ""}${pessoas.size ? `<Relationship Id="rId${abas.length + 4}" Type="http://schemas.microsoft.com/office/2017/10/relationships/person" Target="persons/person.xml"/>` : ""}${comDinamicas || comImagens ? `<Relationship Id="rId${abas.length + 5}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sheetMetadata" Target="metadata.xml"/>` : ""}${comImagens ? RELS_DO_WORKBOOK.map(([t, alvo], k) => `<Relationship Id="rId${abas.length + 6 + k}" Type="${t}" Target="${alvo}"/>`).join("") : ""}${p.macros ? `<Relationship Id="rId${abas.length + 10}" Type="http://schemas.microsoft.com/office/2006/relationships/vbaProject" Target="vbaProject.bin"/>` : ""}${caches.map((n) => `<Relationship Id="rId${abas.length + 20 + n}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotCacheDefinition" Target="pivotCache/pivotCacheDefinition${n}.xml"/>`).join("")}</Relationships>`);
   // macros: o arquivo de VBA volta intacto (e a assinatura digital, se havia), e a pasta vira "habilitada para macro"
   if (p.macros) {
     arquivos["xl/vbaProject.bin"] = p.macros.vba;

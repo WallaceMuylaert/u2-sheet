@@ -2,7 +2,7 @@ import { strFromU8, unzipSync } from "fflate";
 import { Construtor } from "./construir";
 import { lerTema, resolverCor, type CorXml } from "./cores";
 import { LIMITE_DE_CELULAS, type Borda, type Celula, type Estilo, type EstiloCondicional, type Intervalo, type Planilha, type Valor } from "./model";
-import { lerDxf, lerIntervalosCondicionais, lerRegraCondicional, lerTabelaXlsb, lerValidacao } from "./xlsbExtras";
+import { EscalaXlsb, lerDxf, lerIntervalosCondicionais, lerRegraCondicional, lerTabelaXlsb, lerValidacao } from "./xlsbExtras";
 import { FORMATOS_EMBUTIDOS, PT_BR, type Regiao } from "./numfmt";
 import { attr, els } from "./xml";
 import { BORDAS, ERROS, HORIZ, rk } from "./xls";
@@ -275,9 +275,12 @@ export function lerXlsb(bytes: Uint8Array, opcoes: OpcoesXlsb = {}): Planilha {
     // fórmulas da validação e da formatação condicional (relativas à 1ª célula do intervalo)
     const decodificar = (rgce: Uint8Array, l: number, c: number): string | null => decodificarFormula(rgce, { aba: nomeDaRef, nome: nomeDeFormula, l, c });
     let intervalosCf: Intervalo[] | null = null;
+    const escala = new EscalaXlsb((dd, o) => corDe(dd, o, tema), decodificar);
     for (const r of registros(dadosDaAba)) {
       const d = visao(r);
       const n = r.dados.length;
+      const deEscala = escala.registro(r.tipo, r.dados, intervalosCf);
+      if (deEscala) (aba.condicionais ??= []).push(deEscala);
       switch (r.tipo) {
         case 0x40: { // BrtDVal: validação de dados
           const v = lerValidacao(r.dados, decodificar);

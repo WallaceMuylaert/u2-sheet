@@ -471,4 +471,21 @@ describe("xlsb: validação, formatação condicional e tabelas", () => {
     expect(p.abas[0]!.condicionais).toBeUndefined();
     expect(p.abas[0]!.celulas.get("0,0")?.valor).toBe(1);
   });
+
+  it("escala de cores, barra de dados e conjunto de ícones (blocos 469, 467 e 465 dentro da regra)", () => {
+    const cfvo = (t: number, n = 0): number[] => rec(471, [...u32(t), ...f64(n), ...u32(0)]);
+    const cfvoF = (rgce: number[]): number[] => rec(471, [...u32(6), ...f64(0), ...u32(rgce.length), ...rgce]);
+    const bloco = (c: number, regra: number[]): number[] => [...rec(0x1cd, [...u32(1), ...u32(0), ...u32(1), ...rfx(0, 9, c, c)]), ...regra, ...rec(0x1ce, [])];
+    const p = lerXlsb(xlsbComFormulas([linhaF(0), num(0, 1)], [
+      bloco(0, [cfRule(3, 0xffffffff, 1, 0, []), rec(469, []), cfvo(2), cfvo(5, 50), cfvo(3), rec(564, cor(2, 0, [0xf8, 0x69, 0x6b])), rec(564, cor(2, 0, [0xff, 0xeb, 0x84])), rec(564, cor(2, 0, [0x63, 0xbe, 0x7b])), rec(470, []), rec(0x1d0, [])].flat()),
+      bloco(1, [cfRule(4, 0xffffffff, 2, 0, []), rec(467, [10, 90, 0]), cfvo(2), cfvoF(ptgInt(40)), rec(564, cor(2, 0, [0x63, 0x8e, 0xc6])), rec(468, []), rec(0x1d0, [])].flat()),
+      bloco(2, [cfRule(6, 0xffffffff, 3, 0, []), rec(465, [...u32(3), ...u16(0)]), cfvo(4, 0), cfvo(4, 33), cfvo(4, 67), rec(466, []), rec(0x1d0, [])].flat()),
+      bloco(3, [cfRule(3, 0xffffffff, 4, 0, []), rec(469, []), rec(470, []), rec(0x1d0, [])].flat()), // sem pontos: fica de fora
+    ]));
+    expect(p.abas[0]!.condicionais).toEqual([
+      { intervalos: [{ l1: 0, l2: 9, c1: 0, c2: 0 }], tipo: "colorScale", prioridade: 1, cfvo: [{ tipo: "min" }, { tipo: "percentile", valor: "50" }, { tipo: "max" }], cores: ["#F8696B", "#FFEB84", "#63BE7B"] },
+      { intervalos: [{ l1: 0, l2: 9, c1: 1, c2: 1 }], tipo: "dataBar", prioridade: 2, mostrarValor: false, cfvo: [{ tipo: "min" }, { tipo: "formula", valor: "40" }], cores: ["#638EC6"] },
+      { intervalos: [{ l1: 0, l2: 9, c1: 2, c2: 2 }], tipo: "iconSet", prioridade: 3, icones: "3TrafficLights1", cfvo: [{ tipo: "percent", valor: "0" }, { tipo: "percent", valor: "33" }, { tipo: "percent", valor: "67" }] },
+    ]);
+  });
 });

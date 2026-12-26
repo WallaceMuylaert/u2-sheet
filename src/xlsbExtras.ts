@@ -1,4 +1,4 @@
-import type { EstiloCondicional, Intervalo, RegraCondicional, Tabela, Validacao } from "./model";
+import type { Cfvo, EstiloCondicional, Intervalo, RegraCondicional, Tabela, Validacao } from "./model";
 
 /**
  * Partes do .xlsb além das células (MS-XLSB): validação de dados (BrtDVal), formatação condicional
@@ -160,6 +160,70 @@ export function lerRegraCondicional(dados: Uint8Array, intervalos: Intervalo[], 
     return regra;
   } catch {
     return null;
+  }
+}
+
+const TIPOS_CFVO = ["", "num", "min", "max", "percent", "percentile", "formula", "min", "max"];
+/** Na mesma ordem do .xlsx (KPISets). */
+const ICONES_XLSB = ["3Arrows", "3ArrowsGray", "3Flags", "3TrafficLights1", "3TrafficLights2", "3Signs", "3Symbols", "3Symbols2", "4Arrows", "4ArrowsGray", "4RedToBlack", "4Rating", "4TrafficLights", "5Arrows", "5ArrowsGray", "5Rating", "5Quarters"];
+
+/**
+ * Escalas de cor, barras de dados e conjuntos de ícones: a regra (BrtBeginCFRule) abre um bloco BrtBeginColorScale
+ * (469), BrtBeginDatabar (467) ou BrtBeginIconSet (465) com os pontos (BrtCFVO, 471) e as cores (BrtColor, 564),
+ * e fecha em BrtEndCFRule (464). O tipo vem do bloco; de cada registro, só os campos do começo.
+ */
+export class EscalaXlsb {
+  #regra: RegraCondicional | null = null;
+  constructor(private readonly cor: (d: DataView, o: number) => string | null, private readonly decodificar: Decodificar) {}
+
+  /** Trata o registro se ele for de uma escala; devolve a regra pronta no BrtEndCFRule. */
+  registro(tipo: number, dados: Uint8Array, intervalos: Intervalo[] | null): RegraCondicional | null {
+    const d = new DataView(dados.buffer, dados.byteOffset, dados.byteLength);
+    try {
+      if (tipo === 0x1cf) { // BrtBeginCFRule: guarda a prioridade e o intervalo; o tipo vem depois
+        this.#regra = intervalos?.length && dados.length >= 16 ? { intervalos, tipo: "", prioridade: d.getUint32(12, true) } : null;
+        return null;
+      }
+      const r = this.#regra;
+      if (!r) return null;
+      switch (tipo) {
+        case 469: r.tipo = "colorScale"; break;
+        case 467: // BrtBeginDatabar: tamanho mínimo, máximo e se mostra o valor
+          r.tipo = "dataBar";
+          if (dados.length >= 3 && !dados[2]) r.mostrarValor = false;
+          break;
+        case 465: // BrtBeginIconSet: o conjunto (na ordem do .xlsx)
+          r.tipo = "iconSet";
+          r.icones = ICONES_XLSB[dados.length >= 4 ? d.getInt32(0, true) : 3] ?? "3TrafficLights1";
+          break;
+        case 471: if (dados.length >= 12) { // BrtCFVO: tipo, número e (se fórmula) a fórmula
+          const t = TIPOS_CFVO[d.getUint32(0, true)] ?? "num";
+          const p: Cfvo = { tipo: t };
+          if (t === "formula") {
+            const n = dados.length >= 16 ? d.getUint32(12, true) : 0;
+            const { l1, c1 } = r.intervalos[0]!;
+            const f = n && 16 + n <= dados.length ? this.decodificar(dados.subarray(16, 16 + n), l1, c1) : null;
+            if (f) p.valor = f;
+          } else if (t !== "min" && t !== "max") p.valor = String(d.getFloat64(4, true));
+          (r.cfvo ??= []).push(p);
+          break;
+        }
+        case 564: if (dados.length >= 8) { // BrtColor
+          const c = this.cor(d, 0);
+          if (c) (r.cores ??= []).push(c);
+          break;
+        }
+        case 0x1d0: // BrtEndCFRule
+          this.#regra = null;
+          if (!r.tipo || !r.cfvo?.length || (r.tipo !== "iconSet" && !r.cores?.length)) return null;
+          return r;
+        default: break;
+      }
+      return null;
+    } catch {
+      this.#regra = null;
+      return null;
+    }
   }
 }
 

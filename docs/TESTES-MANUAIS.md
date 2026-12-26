@@ -29,6 +29,8 @@ Com o assistente: `http://localhost:5199/?ia=http://10.120.191.20:8000`.
 - [ ] Girar forma pela bolinha com zoom de 50% e de 200%; com Shift (15 em 15°); Ctrl+Z.
 - [ ] Guias Fórmulas e Revisão: cada botão faz o que diz.
 
+- [ ] **Tabela dinâmica no Excel:** salvar como .xlsx uma tabela dinâmica (linhas, colunas, dois valores, % do total, sem subtotais) e abrir no Excel: abre sem "reparar arquivo", é tabela dinâmica (aparece a lista de campos) e os números batem com o U2. (No LibreOffice já foi conferido; lá, uma coluna chamada exatamente "Data" confunde o campo Valores com essa coluna, coisa do LibreOffice.)
+- [ ] **.xlsb do Excel com escalas de cor, barras e ícones:** abrir e ver as cores, barras e ícones iguais aos do Excel.
 - [ ] **Tabela dinâmica:** campo calculado com nome que tem espaço e acento; recolher/expandir com três campos nas linhas; segmentação com muitos valores (rolagem do painel) e em tema escuro; salvar, fechar e reabrir: tudo volta.
 
 ## 3. Assistente de IA (servidor real)
