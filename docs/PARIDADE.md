@@ -10,12 +10,12 @@ Legenda do U2: ✅ feito · 🟡 parcial · ❌ falta. Caixinha: `[x]` quando o 
 ## O que o ArtCraft cita e não está na lista abaixo
 
 - ✅ **Preenchimento relâmpago** (Ctrl+E) e **subtotais** (Dados → Subtotal).
-- Mais de 500 funções (o U2 tem 228, já com LET, LAMBDA com parâmetro opcional, MAP, REDUCE, SCAN, BYROW, BYCOL, MAKEARRAY, GROUPBY e PIVOTBY).
+- ✅ Mais de 500 funções (o U2 tem 501, já com LET, LAMBDA com parâmetro opcional, MAP, REDUCE, SCAN, BYROW, BYCOL, MAKEARRAY, GROUPBY e PIVOTBY).
 - ✅ **Entrada de fórmula clicando nas células**, com as referências coloridas.
-- **Imagem dentro da célula**, que acompanha os dados.
-- **MCP, CLI e canal de controle** para agentes de IA rodarem qualquer comando da faixa.
-- **Idioma da interface** (espanhol) com nomes de função, vírgula decimal e `;` como separador.
-- **Teclas de acesso da faixa** (Alt ou F10, como `H A C`) e atalhos de colar especial.
+- ✅ **Imagem dentro da célula** (Inserir → Colocar na célula), lida e gravada no formato do Excel 365.
+- ✅ **MCP e CLI** (`u2-sheet mcp`, `u2-sheet ler/escrever/converter`) e assistente de IA na tela com confirmação antes de cada mudança. Também os comandos da faixa (formatar, classificar, mesclar, congelar, tabela, validação, realce…).
+- ✅ **Idioma da interface** (inglês e espanhol), nomes de função em espanhol, vírgula decimal e `;` como separador.
+- ✅ **Teclas de acesso da faixa** (Alt ou F10, letras em todas as guias e botões). Atalhos de colar especial: Ctrl+Alt+V e Ctrl+Shift+V.
 
 ## Como usar
 
@@ -28,16 +28,18 @@ Legenda do U2: ✅ feito · 🟡 parcial · ❌ falta. Caixinha: `[x]` quando o 
 | Recurso | ArtCraft | U2 | Nota | OK |
 | --- | --- | --- | --- | --- |
 | Abrir `.xlsx` / `.xlsm` / `.xltx` | sim | ✅ | completo | [x] |
-| Abrir `.xlsb` | parcial (só valores salvos) | 🟡 | valores, estilos, fórmulas simples, imagens, gráficos e links; falta condicional, validação e tabelas | [ ] |
-| Abrir `.xls` (97–2003) | parcial (valores, fórmulas, formato de número; sem estilos e objetos) | 🟡 | valores, fórmulas simples, nomes, estilos, links e imagens PNG/JPEG (só com arquivos montados por nós); faltam gráficos, condicional, validação | [ ] |
-| Abrir `.xls` do Excel 95 | não citado | ❌ | mensagem pede para salvar como `.xlsx` | [ ] |
+| Abrir `.xlsb` | parcial (só valores salvos) | 🟡 | valores, estilos, fórmulas simples, imagens, gráficos, links, validação de dados, tabelas e formatação condicional por valor e por fórmula (conferido com arquivos montados pela especificação); faltam escalas de cor, barras e ícones | [ ] |
+| Abrir `.xls` (97–2003) | parcial (valores, fórmulas, formato de número; sem estilos e objetos) | 🟡 | valores, fórmulas simples, nomes, estilos, links, imagens PNG/JPEG, formatação condicional (por valor e por fórmula) e validação de dados (só com arquivos montados por nós); faltam gráficos | [ ] |
+| Abrir `.xls` do Excel 95 | não citado | ✅ | Excel 5 e 95 (BIFF5): textos com acento, números, formatos, fontes, cores, bordas e larguras; fórmulas só com o resultado salvo; Excel 4 e anteriores não | [x] |
 | Abrir `.ods` | parcial (só valores salvos) | ✅ | valores, fórmulas, estilos, mesclagens | [x] |
 | Abrir `.csv` / `.tsv` / `.txt` | sim | ✅ | separador e codificação descobertos | [x] |
 | Abrir HTML com tabela e XML 2003 | não citado | ✅ | | [x] |
-| Arquivo com senha | não citado | 🟡 | abre `.xlsx` com senha para abrir (criptografia Agile do Office 2010+ e Standard do 2007), pedindo a senha de novo se errada; testado com arquivo cifrado conforme a especificação, **falta conferir com um arquivo do Excel**; não grava com senha; `.xls` com RC4 não abre | [ ] |
+| Arquivo com senha | não citado | ✅ | grava `.xlsx` com senha (AES-256, conferido com msoffcrypto-tool); abre `.xlsx` com senha para abrir (criptografia Agile do Office 2010+ e Standard do 2007), pedindo a senha de novo se errada; testado com arquivo cifrado conforme a especificação, **falta conferir com um arquivo do Excel**; não grava com senha; `.xls` com RC4 não abre | [ ] |
 | Salvar `.xlsx` | sim | ✅ | conferido com openpyxl | [x] |
 | Salvar `.csv` / `.tsv` | sim | ✅ | UTF-8 com BOM | [x] |
-| Salvar `.xlsb`, `.xls`, `.ods` | não citado | 🟡 | `.ods` grava valores, fórmulas (OpenFormula), estilos, formatos comuns, mesclagens, tamanhos, ocultas e notas (gráficos, imagens, tabelas, filtros, validação e condicional ficam de fora; conferido só com o leitor do U2); `.xls` e `.xlsb` ainda saem como `.xlsx` | [ ] |
+| Salvar `.ods` | não citado | 🟡 | valores, fórmulas (OpenFormula), estilos, formatos, mesclagens, tamanhos, ocultas, notas, links, imagens, filtros e tabelas (como intervalo com filtro), validação de dados e formatação condicional por valor e por fórmula (conferido com testes do formato; falta abrir no LibreOffice); faltam gráficos, escalas de cor, barras e ícones | [ ] |
+| Salvar `.xls` (97–2003) | não citado | ✅ | Início → Salvar como (e `u2-sheet`/MCP pela extensão): valores, fórmulas (as do Excel 2007 para trás; as outras vão com o valor), estilos, cores, formatos, larguras, alturas, mesclagens, painéis; avisa o que fica de fora; conferido com o xlrd | [x] |
+| Salvar `.xlsb` | não citado | ✅ | Salvar como: valores, fórmulas, estilos, formatos, larguras, alturas, mesclagens, painéis e o tema, até 1 milhão de linhas; conferido com o pyxlsb | [x] |
 | Arquivo grande sem travar a página | parcial (grade virtual; arquivos enormes são prioridade futura) | ✅ | Worker acima de 256 KB | [x] |
 
 ## Edição
@@ -58,10 +60,22 @@ Legenda do U2: ✅ feito · 🟡 parcial · ❌ falta. Caixinha: `[x]` quando o 
 | Mover abas (arrastar) | não citado | ✅ | também pelo menu da aba; desfazível | [x] |
 | Duplicar aba | não citado | ✅ | tabelas ganham nome novo; gráficos apontam para a cópia | [x] |
 | Colar especial (só valores, fórmulas, formatos) | sim | ✅ | por menu; copiar dentro da planilha leva fórmula deslocada e formato | [x] |
+| Colar especial pelo teclado (Ctrl+Alt+V, Ctrl+Shift+V) e transpor, somar, multiplicar ao colar | sim (atalhos) | ✅ | Ctrl+Alt+V abre a janela (tudo, valores, fórmulas, formatos; somar, subtrair, multiplicar, dividir; ignorar em branco; transpor); Ctrl+Shift+V cola só valores | [x] |
 | Pincel de formatação | não citado | ✅ | | [x] |
 | Autoajuste inteligente ao colar | não citado | ✅ | colar texto alarga a coluna que ainda está na largura padrão (até 500 px; nunca estreita); o Ctrl+Z desfaz junto | [x] |
 | Várias seleções (Ctrl + clique) | não citado | ✅ | Ctrl + clique ou arrastar soma faixas; formatar, negrito/itálico/sublinhado/tachado e limpar valem em todas; copiar/recortar avisa como o Excel; outros comandos usam a faixa ativa | [x] |
 | Proteger planilha / células | não citado | ✅ | Layout → Proteger planilha (senha SHA-512 como o Excel, ou a antiga de 16 bits) e Bloquear célula; impede editar células bloqueadas, inserir/excluir, ocultar, filtrar, classificar e mexer em objetos conforme o que o arquivo libera; a proteção da pasta (estrutura) é só mantida | [x] |
+
+## Idiomas
+
+| Recurso | ArtCraft | U2 | Nota | OK |
+| --- | --- | --- | --- | --- |
+| Interface em português | não citado | ✅ | todos os textos de tela | [x] |
+| Interface em inglês | sim | ✅ | faixa, menus, avisos, perguntas e o painel do assistente (opção `idioma: "en"`) | [x] |
+| Interface em espanhol | sim | ✅ | idem (`idioma: "es"`) | [x] |
+| Trocar o idioma pela tela (e pela opção `idioma`) | sim | ✅ | Exibir → Idioma e `definirIdioma()`, na hora | [x] |
+| Nomes de funções em espanhol (`SUMA`, `BUSCARV`…) | sim | ✅ | uns 200 nomes; digitar em qualquer idioma funciona; ao editar, aparecem no idioma da região | [x] |
+| Região: separador decimal e de argumentos, datas, moeda | sim | ✅ | pt-BR, en-US e es-ES (`ES_ES`: vírgula decimal, `;`, meses e dias em espanhol, VERDADERO/FALSO) | [x] |
 
 ## Formatação
 
@@ -75,14 +89,15 @@ Legenda do U2: ✅ feito · 🟡 parcial · ❌ falta. Caixinha: `[x]` quando o 
 | Formato do número (moeda, %, data, hora) | sim | ✅ | | [x] |
 | Formatação condicional (regras, escalas, barras, ícones) | sim (regras, escalas, barras, ícones) | ✅ | | [x] |
 | Estilos de célula ("Bom", "Ruim", "Título") | sim | ✅ | 18 prontos em Formatar → Estilos de célula…; o nome é gravado no `.xlsx` (`cellStyles`, com o `builtinId` do Excel) e lido de volta; Novo estilo de célula… guarda o formato da célula ativa com um nome, e os próprios aparecem no menu para aplicar | [x] |
-| Temas de cor do documento | sim | 🟡 | lê e grava o tema do arquivo; não troca | [ ] |
+| Temas de cor do documento | sim | ✅ | lê e grava o tema; Layout → Cores troca entre 9 temas (Office, Office 2023, 2007–2010, cinza, azul, verde, laranja, vermelho, violeta): as cores do tema e seus tons acompanham, com desfazer. As cores das séries de gráficos já gravadas não mudam | [x] |
 | Tema claro e escuro da tela | sim | ✅ | `claro`, `escuro`, `auto` | [x] |
 
 ## Fórmulas
 
 | Recurso | ArtCraft | U2 | Nota | OK |
 | --- | --- | --- | --- | --- |
-| Funções em português e inglês | parcial (inglês e espanhol; não cita português) | ✅ | 223 funções | [x] |
+| Funções em português e inglês | parcial (inglês e espanhol; não cita português) | ✅ | 228 funções | [x] |
+| Mais de 500 funções | sim | ✅ | 501: matemática, engenharia (bases, bits, complexos, Bessel, CONVERTER), banco de dados (BD*), estatística (distribuições, inversas e testes), financeiras e títulos, datas, texto (regex), informação; resultados conferidos com os exemplos do Excel; nomes em português e espanhol; prefixo `_xlfn.` ao gravar | [x] |
 | Recalcular só o que depende | sim | ✅ | | [x] |
 | Referências entre abas | não citado | ✅ | | [x] |
 | Referências de tabela (`Tabela1[Col]`, `[@Col]`) | sim | ✅ | | [x] |
@@ -102,7 +117,7 @@ Legenda do U2: ✅ feito · 🟡 parcial · ❌ falta. Caixinha: `[x]` quando o 
 | Classificar (A–Z, Z–A, personalizada até 3 critérios) | sim | ✅ | notas e links acompanham | [x] |
 | Tabelas (estilos, totais, filtro) | sim | ✅ | gravadas como tabela de verdade | [x] |
 | Validação de dados (lista, número, data, fórmula) | sim | ✅ | | [x] |
-| Tabela dinâmica | sim | 🟡 | vários campos nas linhas e colunas, vários valores, %, distintos, datas por ano/trimestre/mês, filtros, subtotais, ordem; edita e atualiza; a definição volta ao reabrir no U2. No Excel são células comuns (sem o cache de tabela dinâmica); das que vêm do Excel ficam só os valores; sem expandir/recolher nem campo calculado | [ ] |
+| Tabela dinâmica | sim | 🟡 | vários campos nas linhas e colunas, vários valores, %, distintos, datas por ano/trimestre/mês, filtros, subtotais, ordem; edita e atualiza; a definição volta ao reabrir no U2. No Excel são células comuns (sem o cache de tabela dinâmica); das que vêm do Excel ficam só os valores; campo calculado, recolher e expandir grupos e segmentação de dados (painel do U2) | [x] |
 | Remover duplicados | não citado | ✅ | Dados → Remover duplicados: escolhe as colunas, com ou sem cabeçalho; maiúsculas não contam; só mexe dentro da seleção; nota e link vão junto | [x] |
 | Texto para colunas | não citado | ✅ | Dados → Texto para colunas: tabulação, `;`, `,`, espaço ou outro; aspas protegem o separador; as partes viram número/data; avisa antes de sobrescrever | [x] |
 | Agrupar linhas e colunas (estrutura de tópicos) | sim (tópicos e subtotais) | ✅ | guia Dados → Agrupar/Desagrupar/Nível; quadradinho + e − no resumo; até 7 níveis; lido e gravado no `.xlsx`; o resumo fica sempre depois do grupo; `.xls`, `.xlsb` e `.ods` ainda não leem os níveis | [x] |
@@ -116,7 +131,7 @@ Legenda do U2: ✅ feito · 🟡 parcial · ❌ falta. Caixinha: `[x]` quando o 
 | Editar séries, eixos e cores do gráfico | parcial (painel de formato; profundidade é prioridade futura) | ✅ | dois cliques no gráfico (ou Inserir → Editar gráfico): título, tipo, legenda, empilhado, mínimo/máximo do eixo, séries (nome, valores, cor, coluna/linha na combinação, incluir e tirar); desfazível; gravado no `.xlsx` | [x] |
 | Combinação, radar, bolhas, cascata | não citado (cita 17 tipos, sem a lista) | ✅ | guia Inserir; combinação (colunas + linha), radar e bolhas lidos e gravados no `.xlsx`; a cascata vai para o arquivo como colunas (o formato clássico não tem cascata) e volta como cascata no U2 | [x] |
 | Imagens (inserir, mover, redimensionar) | sim (e imagem dentro da célula) | ✅ | | [x] |
-| Formas e caixas de texto | sim | ✅ | 17 figuras, linhas com seta e caixa de texto: criar, escrever, mover, redimensionar, formatar, duplicar, ordenar, apagar, imprimir; o que o U2 não conhece na forma é mantido. Gira arrastando, pelo menu (90°) e pelo diálogo (graus); falta agrupar; grupos do arquivo são mantidos, mas não aparecem | [ ] |
+| Formas e caixas de texto | sim | ✅ | 17 figuras, linhas com seta e caixa de texto: criar, escrever, mover, redimensionar, formatar, duplicar, ordenar, apagar, imprimir; o que o U2 não conhece na forma é mantido. Gira arrastando, pelo menu (90°) e pelo diálogo (graus); agrupar e desagrupar (Ctrl+clique), grupos do arquivo selecionáveis e móveis | [ ] |
 | Sparklines | sim | ✅ | linha, colunas, ganhos/perdas; pontos destacados, eixo, mesma escala; criar, editar, limpar e imprimir. Não acompanham copiar ou preencher células | [ ] |
 | Notas (comentários simples) | sim (comentários) | ✅ | | [x] |
 | Comentários em conversa (threads) | não citado | ✅ | lidos e gravados no formato do Excel 365 (`threadedComments` e pessoas, com a versão antiga junto); balão mostra autor, data e respostas; Inserir → Comentário começa ou responde; resolvido é mantido | [x] |
@@ -149,11 +164,41 @@ Legenda do U2: ✅ feito · 🟡 parcial · ❌ falta. Caixinha: `[x]` quando o 
 
 | Recurso | ArtCraft | U2 | Nota | OK |
 | --- | --- | --- | --- | --- |
-| Edição em tempo real com várias pessoas | não citado | ❌ | | [ ] |
-| Histórico de versões | não citado | ❌ | | [ ] |
+| Edição em tempo real com várias pessoas | não citado | ✅ | opção `colaboracao`: mudanças e o lugar de cada pessoa (cor e nome) aparecem para os outros; entre guias do navegador pronto, entre computadores com um canal do servidor (mesma interface); a mesma célula mudada por dois: vale a última | [x] |
+| Histórico de versões | não citado | ✅ | opção `versoes`: cópias a cada 5 min e ao salvar (até 30), Revisão → Histórico de versões; no navegador (IndexedDB) ou num armazém do servidor | [x] |
 | API para embutir (opções, ganchos, métodos) | outro modelo (MCP, CLI e canal de controle) | ✅ | `aoAlterar`, `aoSalvar`, `aoAbrirLink` | [x] |
 | Uso sem tela (ler e gravar no Node) | sim (CLI e MCP sem tela) | ✅ | Node 18+ | [x] |
-| Macros (VBA) | não citado (terceiros dizem que não) | ❌ | `.xlsm` abre, a macro é ignorada | [ ] |
+| Macros (VBA) | não citado (terceiros dizem que não) | ✅ | a macro volta intacta ao salvar (com a assinatura e os nomes das abas no VBA), e o arquivo sai como `.xlsm`; o U2 nunca executa VBA (decisão de segurança, como o Excel por padrão) | [x] |
+| Rodar qualquer comando da faixa por MCP | sim | ✅ | 28 ferramentas: ler, escrever, formatar, classificar, mesclar, larguras, congelar, renomear aba, tabela, lista suspensa, realçar, linhas, colunas, abas, desfazer, salvar…; o assistente da tela usa as mesmas, com confirmação | [x] |
+
+## Erros e limites conhecidos
+
+Coisas que funcionam pela metade ou de um jeito diferente do Excel. Cada uma vira tarefa.
+
+| Onde | O que acontece | OK |
+| --- | --- | --- |
+| Tabela dinâmica | vai para o Excel como células comuns (sem o cache de tabela dinâmica); a segmentação só aparece no U2 | [ ] |
+| Formas em grupo | para formatar ou escrever numa forma, é preciso desagrupar antes (o Excel deixa selecionar dentro do grupo) | [ ] |
+| Formas | sombra e efeitos não aparecem (são mantidos no arquivo); SmartArt não aparece | [ ] |
+| `.xls` do Excel 5/95 | fórmulas vêm só com o resultado | [ ] |
+| `.xls` com senha | não abre (o `.xlsx` com senha abre) | [ ] |
+| Minigráficos | não vão junto ao copiar ou preencher células | [ ] |
+| `PIVOTBY` | sem subtotais por nível de coluna | [ ] |
+| Arquivos gravados pelo U2 | nada conferido ainda no Excel 365 de verdade (lista em [TESTES-MANUAIS.md](TESTES-MANUAIS.md)) | [ ] |
+
+## Plano para os 100% (e além)
+
+Na ordem, do que mais aparece para quem usa ao que é mais raro:
+
+1. **Idiomas:** interface em inglês e espanhol (troca pela tela e pela opção `idioma`), região espanhola e nomes de funções em espanhol.
+2. **Colar especial pelo teclado** e colar transposto, somando ou multiplicando.
+3. **Salvar `.xls` e `.xlsb`** (valores e formatação, depois fórmulas).
+4. **Mais funções**, por família, até passar de 500.
+5. **Tabela dinâmica nativa** no arquivo (o Excel abre como tabela dinâmica).
+6. **Os erros e limites acima**, um por um.
+7. **Comandos da faixa pelo MCP.**
+8. **Histórico de versões** e **edição em tempo real** (precisam de um servidor: definir onde).
+9. **Macros:** decidir. Rodar VBA no navegador é arriscado; a alternativa segura é manter a macro intacta no arquivo e avisar.
 
 ## Pendências de validação (vale para qualquer linha acima)
 

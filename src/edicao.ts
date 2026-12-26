@@ -30,7 +30,7 @@ export function interpretar(texto: string, regiao: Regiao = PT_BR): Interpretado
   const t = texto.trim();
   if (t === "") return { valor: null };
   if (t.startsWith("=") && t.length > 1) return { valor: null, formula: t.slice(1) };
-  if (/^(true|verdadeiro)$/i.test(t)) return { valor: true };
+  if (/^(true|verdadeiro|verdadero)$/i.test(t)) return { valor: true };
   if (/^(false|falso)$/i.test(t)) return { valor: false };
 
   const dec = escaparRegex(regiao.decimal);
@@ -977,6 +977,69 @@ export function mudancasColar(planilha: Planilha, aba: Aba, copia: CopiaInterna,
       if (!origem.erro) cel.texto = formatarValor(origem.valor, fmtDe(estilo), regiao);
       m.push(mudanca(aba, l, c, cel));
     }
+  }
+  return m;
+}
+
+export type OperacaoColar = "nenhuma" | "somar" | "subtrair" | "multiplicar" | "dividir";
+
+/**
+ * Colar especial completo (Ctrl+Alt+V): o modo de sempre e, como no Excel, transpor (linhas viram colunas),
+ * pular células vazias da cópia e fazer uma conta com o que já estava no destino (somar, subtrair, multiplicar, dividir).
+ */
+export function mudancasColarEspecial(
+  planilha: Planilha,
+  aba: Aba,
+  copia: CopiaInterna,
+  alvo: Intervalo,
+  o: { modo: ModoDeColar; transpor?: boolean; pularVazias?: boolean; operacao?: OperacaoColar },
+  regiao: Regiao = PT_BR,
+): Mudanca[] {
+  let fonte = copia;
+  if (o.transpor) {
+    const nl = copia.celulas.length;
+    const nc = copia.celulas[0]?.length ?? 0;
+    // a célula que estava em (i, j) vai para (j, i); a fórmula anda o mesmo que a célula
+    const celulas = Array.from({ length: nc }, (_, dl) =>
+      Array.from({ length: nl }, (_, dc) => {
+        const x = copia.celulas[dc]?.[dl];
+        return x && x.formula !== undefined ? { ...x, formula: copiarFormula(x.formula, dl - dc, dc - dl) } : x;
+      }),
+    );
+    fonte = { celulas, l1: copia.l1, c1: copia.c1 };
+  }
+  let m = mudancasColar(planilha, aba, fonte, alvo, o.modo, regiao);
+  const nl = fonte.celulas.length;
+  const nc = fonte.celulas[0]?.length ?? 0;
+  const unica = nl === 1 && nc === 1;
+  const origemDe = (k: string): Celula | undefined => {
+    const [l, c] = k.split(",").map(Number) as [number, number];
+    return unica ? fonte.celulas[0]?.[0] : fonte.celulas[l - alvo.l1]?.[c - alvo.c1];
+  };
+  if (o.pularVazias) m = m.filter((x) => {
+    const org = origemDe(x.chave);
+    return org !== undefined && org.valor !== null && org.valor !== "";
+  });
+  const op = o.operacao ?? "nenhuma";
+  if (op !== "nenhuma" && o.modo !== "formatos") {
+    const conta = (a: number, b: number): number => (op === "somar" ? a + b : op === "subtrair" ? a - b : op === "multiplicar" ? a * b : a / b);
+    const sinal = op === "somar" ? "+" : op === "subtrair" ? "-" : op === "multiplicar" ? "*" : "/";
+    m = m.map((x) => {
+      const org = origemDe(x.chave);
+      const antes = x.antes;
+      // só número com número (texto do destino ou da cópia fica como o colar comum faria)
+      if (!org || typeof org.valor !== "number" || org.formula !== undefined) return x;
+      if (antes?.formula !== undefined) {
+        const cel: Celula = { valor: antes.valor, texto: antes.texto, estilo: x.depois?.estilo ?? antes.estilo, formula: `(${antes.formula})${sinal}${org.valor}` };
+        return { ...x, depois: cel };
+      }
+      const base = antes?.valor ?? 0;
+      if (typeof base !== "number" && base !== null) return x;
+      if (op === "dividir" && org.valor === 0) return { ...x, depois: { valor: "#DIV/0!", texto: "#DIV/0!", erro: true, estilo: x.depois?.estilo ?? antes?.estilo ?? 0 } };
+      const valor = conta(typeof base === "number" ? base : 0, org.valor);
+      const estilo = x.depois?.estilo ?? antes?.estilo ?? 0;
+      return { ...x, depois: { valor, texto: formatarValor(valor, planilha.estilos[estilo]?.formato ?? "General", regiao), estilo } };
+    });
   }
   return m;
 }

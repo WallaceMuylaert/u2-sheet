@@ -47,6 +47,8 @@ export interface Celula {
   formula?: string;
   /** Só na célula de origem de um resultado que se espalha (`=CLASSIFICAR(...)`): quantas linhas e colunas ele ocupa. */
   derrame?: { filas: number; cols: number };
+  /** Imagem dentro da célula (Excel 365: Colocar na célula). O valor fica como o Excel grava (#VALUE!). */
+  imagem?: import("./imagemNaCelula").ImagemNaCelula;
   /**
    * Fórmula dinâmica (digitada no U2 ou marcada pelo Excel 365): se der uma matriz, ela se espalha.
    * Sem isto, é a fórmula comum de um arquivo antigo, que dá um valor só.
@@ -194,6 +196,8 @@ export interface Aba {
   nomes?: NomeDefinido[] | undefined;
   /** Aba criada como tabela dinâmica: a definição, para Atualizar (no arquivo ela vai como células comuns). */
   dinamica?: import("./dinamica").DefinicaoDinamica | undefined;
+  /** codeName da aba (o VBA das macros acha a aba por ele). */
+  codigoVba?: string | undefined;
   /** O que o U2 não edita nem mostra, mas devolve ao salvar (ver `preservar.ts`). Nunca é alterado no lugar. */
   preservado?: Preservado | undefined;
 }
@@ -269,6 +273,11 @@ export interface Planilha {
   estilos: Estilo[];
   /** Cores do tema do arquivo (12, na ordem do .xlsx: escuro 1, claro 1, escuro 2, claro 2, destaque 1 a 6...). */
   tema?: string[] | undefined;
+  /**
+   * Macros (VBA) do .xlsm: guardadas como vieram e devolvidas ao salvar. O U2 nunca as executa.
+   * `codigos`: o codeName da pasta e de cada aba (o VBA liga os módulos por eles).
+   */
+  macros?: { vba: Uint8Array; assinatura?: Uint8Array | undefined; codigoPasta?: string | undefined } | undefined;
   /** Arquivo do tema (`theme1.xml`), devolvido ao salvar. */
   temaXml?: string | undefined;
   /** Proteção da estrutura da pasta (`workbookProtection`), devolvida ao salvar. */

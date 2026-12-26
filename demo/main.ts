@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import { VisualizadorPlanilha, lerArquivo, lerXlsx, type OpcaoTema } from "../src/index";
+import { ArmazemNaMemoria, CanalNavegador, EN_US, ES_ES, VisualizadorPlanilha, type Idioma, lerArquivo, lerXlsx, type OpcaoTema } from "../src/index";
 
 const grade = document.getElementById("grade")!;
 const params = new URLSearchParams(location.search);
@@ -7,6 +7,15 @@ const v = new VisualizadorPlanilha(grade, {
   faixa: params.get("faixa") !== "0",
   editavel: params.get("editar") !== "0",
   tema: (params.get("tema") as OpcaoTema | null) ?? "auto",
+  // idioma da tela (?idioma=en|es) e região dos números e funções (?regiao=en|es)
+  ...(params.get("idioma") ? { idioma: params.get("idioma") as Idioma } : {}),
+  ...(params.get("regiao") === "es" ? { regiao: ES_ES } : params.get("regiao") === "en" ? { regiao: EN_US } : {}),
+  // assistente de IA só quando configurado: ?ia=http://servidor:8000 (compatível com a API da OpenAI)
+  ...(params.get("ia") ? { assistente: { url: params.get("ia")! } } : {}),
+  // histórico de versões no navegador (no teste automático, na memória, para começar sempre vazio)
+  versoes: params.get("teste") === "1" ? { armazem: new ArmazemNaMemoria(), minutos: 1 } : true,
+  // edição em tempo real entre guias deste navegador: ?sala=orcamento&nome=Ana
+  ...(params.get("sala") ? { colaboracao: { canal: new CanalNavegador(params.get("sala")!), nome: params.get("nome") ?? "Anônimo" } } : {}),
 });
 
 async function abrirArquivo(f: File): Promise<void> {

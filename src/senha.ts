@@ -1,5 +1,6 @@
 import { girarSha512 } from "./sha512";
 import { lerFluxoOle, ehOle } from "./xls";
+import { escreverOle, type EntradaOle } from "./ole";
 import { attr, primeiro } from "./xml";
 
 /**
@@ -173,4 +174,104 @@ export async function descriptografar(bytes: Uint8Array, senha: string): Promise
   if (maior === 4 && menor === 4) return agile(info, pacote, senha);
   if ((maior === 3 || maior === 4) && menor === 2) return standard(info, pacote, senha);
   throw new Error("Este tipo de criptografia (RC4, do Office 97–2003) não é suportado.");
+}
+
+// ------------------------------------------------------------------ gravar com senha (Agile, como o Excel 365)
+
+const BLOCO_INTEGRIDADE_CHAVE = new Uint8Array([0x5f, 0xb2, 0xad, 0x01, 0x0c, 0xb9, 0xe1, 0xf6]);
+const BLOCO_INTEGRIDADE_VALOR = new Uint8Array([0xa0, 0x67, 0x7f, 0x02, 0xb2, 0x2c, 0x84, 0x33]);
+
+/** AES-CBC sem preenchimento: os dados já vêm em blocos de 16; a WebCrypto põe um bloco de PKCS#7 no fim, que sai. */
+async function cifrarCbc(chave: Uint8Array, iv: Uint8Array, dados: Uint8Array): Promise<Uint8Array> {
+  const k = await sutil().importKey("raw", buf(chave), "AES-CBC", false, ["encrypt"]);
+  const c = new Uint8Array(await sutil().encrypt({ name: "AES-CBC", iv: buf(iv) }, k, buf(dados)));
+  return c.subarray(0, dados.length);
+}
+
+const paraBase64 = (b: Uint8Array): string => {
+  let s = "";
+  for (const x of b) s += String.fromCharCode(x);
+  return btoa(s);
+};
+const aleatorio = (n: number): Uint8Array => globalThis.crypto.getRandomValues(new Uint8Array(n));
+const emBlocos = (b: Uint8Array): Uint8Array => ajustar(b, Math.ceil(b.length / 16) * 16, 0);
+
+/** Texto com o tamanho em bytes na frente e completado até múltiplo de 4 (UNICODE-LP-P4). */
+const textoLp = (s: string): Uint8Array => {
+  const t = utf16le(s);
+  const r = new Uint8Array(4 + Math.ceil(t.length / 4) * 4);
+  new DataView(r.buffer).setUint32(0, t.length, true);
+  r.set(t, 4);
+  return r;
+};
+const juntar = (...partes: Uint8Array[]): Uint8Array => {
+  const r = new Uint8Array(partes.reduce((n, p) => n + p.length, 0));
+  partes.reduce((o, p) => (r.set(p, o), o + p.length), 0);
+  return r;
+};
+const versao = (): Uint8Array => new Uint8Array([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]); // leitor, atualizador e gravador 1.0
+
+/** A pasta \x06DataSpaces que diz ao Excel que o pacote está cifrado (MS-OFFCRYPTO 2.1). */
+function dataSpaces(): EntradaOle {
+  const mapa = (() => {
+    const entrada = juntar(u32le(1), u32le(0), textoLp("EncryptedPackage"), textoLp("StrongEncryptionDataSpace"));
+    return juntar(u32le(8), u32le(1), u32le(entrada.length + 4), entrada);
+  })();
+  const id = textoLp("{FF9A3F03-56EF-4613-BDD5-5A41C1D07246}");
+  const primario = juntar(u32le(8 + id.length), u32le(1), id, textoLp("Microsoft.Container.EncryptionTransform"), versao(), u32le(0), u32le(0), u32le(0), u32le(4));
+  return {
+    nome: "\u0006DataSpaces",
+    filhos: [
+      { nome: "Version", dados: juntar(textoLp("Microsoft.Container.DataSpaces"), versao()) },
+      { nome: "DataSpaceMap", dados: mapa },
+      { nome: "DataSpaceInfo", filhos: [{ nome: "StrongEncryptionDataSpace", dados: juntar(u32le(8), u32le(1), textoLp("StrongEncryptionTransform")) }] },
+      { nome: "TransformInfo", filhos: [{ nome: "StrongEncryptionTransform", filhos: [{ nome: "\u0006Primary", dados: primario }] }] },
+    ],
+  };
+}
+
+/**
+ * Cifra um pacote do Office (o .xlsx) com senha para abrir: AES-256, SHA-512 com 100.000 giros e o
+ * código de integridade (HMAC), como o Excel 365 grava. `giros` menor só para testes.
+ */
+export async function criptografar(pacote: Uint8Array, senha: string, giros = 100000): Promise<Uint8Array> {
+  if (!senha) throw new Error("A senha não pode ficar vazia.");
+  if (senha.length > 255) throw new Error("A senha pode ter no máximo 255 caracteres.");
+  const salSenha = aleatorio(16);
+  const salDados = aleatorio(16);
+  const segredo = aleatorio(32);
+  // a chave da senha: H0 = SHA512(sal + senha); Hn = SHA512(n + Hn-1)
+  let h = await hash("SHA-512", salSenha, utf16le(senha));
+  h = await girarSha512(h, giros, true);
+  const chaveDe = async (bloco: Uint8Array): Promise<Uint8Array> => ajustar(await hash("SHA-512", h, bloco), 32);
+  const verificador = aleatorio(16);
+  const ekEntrada = await cifrarCbc(await chaveDe(BLOCO_VERIFICADOR_ENTRADA), salSenha, verificador);
+  const ekValor = await cifrarCbc(await chaveDe(BLOCO_VERIFICADOR_VALOR), salSenha, emBlocos(await hash("SHA-512", verificador)));
+  const ekChave = await cifrarCbc(await chaveDe(BLOCO_CHAVE), salSenha, segredo);
+
+  // o pacote: tamanho (8 bytes) e blocos de 4096 cifrados, cada um com o vetor SHA512(salDados + número)
+  const tamanho = new Uint8Array(8);
+  new DataView(tamanho.buffer).setBigUint64(0, BigInt(pacote.length), true);
+  const partes: Uint8Array[] = [tamanho];
+  for (let i = 0, o = 0; o < pacote.length; i++, o += 4096) {
+    const iv = ajustar(await hash("SHA-512", salDados, u32le(i)), 16);
+    partes.push(await cifrarCbc(segredo, iv, emBlocos(pacote.subarray(o, Math.min(o + 4096, pacote.length)))));
+  }
+  const cifrado = juntar(...partes);
+
+  // integridade: HMAC-SHA512 do fluxo cifrado inteiro, com uma chave aleatória guardada cifrada
+  const chaveHmac = aleatorio(64);
+  const k = await sutil().importKey("raw", buf(chaveHmac), { name: "HMAC", hash: "SHA-512" }, false, ["sign"]);
+  const hmac = new Uint8Array(await sutil().sign("HMAC", k, buf(cifrado)));
+  const ivDe = async (bloco: Uint8Array): Promise<Uint8Array> => ajustar(await hash("SHA-512", salDados, bloco), 16);
+  const hmacChaveCifrada = await cifrarCbc(segredo, await ivDe(BLOCO_INTEGRIDADE_CHAVE), chaveHmac);
+  const hmacValorCifrado = await cifrarCbc(segredo, await ivDe(BLOCO_INTEGRIDADE_VALOR), hmac);
+
+  const xml =
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n<encryption xmlns="http://schemas.microsoft.com/office/2006/encryption" xmlns:p="http://schemas.microsoft.com/office/2006/keyEncryptor/password" xmlns:c="http://schemas.microsoft.com/office/2006/keyEncryptor/certificate">` +
+    `<keyData saltSize="16" blockSize="16" keyBits="256" hashSize="64" cipherAlgorithm="AES" cipherChaining="ChainingModeCBC" hashAlgorithm="SHA512" saltValue="${paraBase64(salDados)}"/>` +
+    `<dataIntegrity encryptedHmacKey="${paraBase64(hmacChaveCifrada)}" encryptedHmacValue="${paraBase64(hmacValorCifrado)}"/>` +
+    `<keyEncryptors><keyEncryptor uri="http://schemas.microsoft.com/office/2006/keyEncryptor/password"><p:encryptedKey spinCount="${giros}" saltSize="16" blockSize="16" keyBits="256" hashSize="64" cipherAlgorithm="AES" cipherChaining="ChainingModeCBC" hashAlgorithm="SHA512" saltValue="${paraBase64(salSenha)}" encryptedVerifierHashInput="${paraBase64(ekEntrada)}" encryptedVerifierHashValue="${paraBase64(ekValor)}" encryptedKeyValue="${paraBase64(ekChave)}"/></keyEncryptor></keyEncryptors></encryption>`;
+  const info = juntar(new Uint8Array([4, 0, 4, 0, 0x40, 0, 0, 0]), new TextEncoder().encode(xml));
+  return escreverOle([dataSpaces(), { nome: "EncryptionInfo", dados: info }, { nome: "EncryptedPackage", dados: cifrado }]);
 }

@@ -11,7 +11,7 @@ Sem instalar programa, sem servidor: o arquivo é lido e desenhado na própria p
 
 ## Sumário
 
-[Uso](#uso) · [Edição](#edição) · [Fórmulas](#fórmulas) · [Tabelas, validação, notas e links](#tabelas-validação-notas-e-links) · [Tabela dinâmica](#tabela-dinâmica) · [Gráficos e imagens](#gráficos-e-imagens) · [Imprimir e PDF](#imprimir-e-pdf) · [Formatos](#formatos-que-abre) · [Arquivos grandes](#arquivos-grandes-e-desempenho) · [Celular e acessibilidade](#celular-e-acessibilidade) · [Faixa, tema e carregamento](#faixa-de-ferramentas-tema-e-tela-de-carregamento) · [API](#api) · [Desenvolvimento](#desenvolvimento) · [Limites](#o-que-ainda-não-tem)
+[Uso](#uso) · [Edição](#edição) · [Fórmulas](#fórmulas) · [Tabelas, validação, notas e links](#tabelas-validação-notas-e-links) · [Tabela dinâmica](#tabela-dinâmica) · [Gráficos e imagens](#gráficos-e-imagens) · [Imprimir e PDF](#imprimir-e-pdf) · [Formatos](#formatos-que-abre) · [Arquivos grandes](#arquivos-grandes-e-desempenho) · [Celular e acessibilidade](#celular-e-acessibilidade) · [Faixa, tema e carregamento](#faixa-de-ferramentas-tema-e-tela-de-carregamento) · [Assistente de IA](#assistente-de-ia-mcp-e-linha-de-comando) · [API](#api) · [Desenvolvimento](#desenvolvimento) · [Limites](#o-que-ainda-não-tem)
 
 ## Instalação
 
@@ -96,7 +96,7 @@ Digite `=` numa célula. Funciona com **nomes em português ou inglês** (`=SOMA
 - **`AGRUPARPOR` (`GROUPBY`) e `PIVOTBY`:** `=AGRUPARPOR(A2:A9;C2:C9;SOMA)` resume por grupo, com total, cabeçalhos, subtotais, ordem pelo valor, filtro e função `LAMBDA`; `=PIVOTBY(A2:A9;B2:B9;C2:C9;SOMA)` cruza linhas e colunas, com totais; aceita várias colunas de valores e vários níveis de coluna.
 - **Montar a fórmula com o mouse:** depois de `=`, `(`, do separador ou de um operador, clicar numa célula põe a referência dela (arrastar faz um intervalo; clicar de novo troca). As referências da fórmula em edição ficam coloridas na grade, como no Excel.
 - **`SUBTOTAL`** não conta outros `SUBTOTAL` do intervalo nem as linhas escondidas pelo filtro; de 101 a 111, também as ocultadas à mão.
-- **228 funções:** matemática, texto, lógica, procura (`PROCV`, `PROCX`, `ÍNDICE`, `CORRESP`, `LOOKUP`…), data e hora (`DATADIF`, `DIATRABALHO`, `FIMMÊS`, `NÚMSEMANA`…), estatística (`MÉDIASES`, `MÁXIMOSES`, `DESVPAD`, `VAR`, `PERCENTIL`, `QUARTIL`, `CORREL`, `INCLINAÇÃO`, `PREVISÃO`…), matrizes (`CLASSIFICARPOR`, `PEGAR`, `EMPILHARV`, `MATRIZ.MULT`…), financeiras (`PGTO`, `VF`, `VP`, `NPER`, `VPL`, `TIR`, `TAXA`, `IPGTO`, `PPGTO`) e informação (`É.NÚM`, `ÉERRO`…). `DESLOC` e `INDIRETO` devolvem referências (servem em `SOMA`, `LIN`, `COLS`…); `INDIRETO` só aceita referências e nomes (nunca executa o texto) e não suporta o estilo L1C1.
+- **501 funções:** matemática, engenharia (`DECABIN`, `BITAND`, números complexos, `BESSELJ`, `CONVERTER`), banco de dados (`BDSOMA`, `BDCONTAR`…), estatística com distribuições e testes (`DIST.NORM.N`, `INV.T`, `TESTE.T`, `TESTE.QUIQUA`, `DISTR.BINOM`…), títulos (`PREÇO`, `LUCRO`, `DURAÇÃO`, cupons), texto (inclusive `REGEXEXTRACT`), lógica, procura (`PROCV`, `PROCX`, `ÍNDICE`, `CORRESP`, `LOOKUP`…), data e hora (`DATADIF`, `DIATRABALHO`, `FIMMÊS`, `NÚMSEMANA`…), estatística (`MÉDIASES`, `MÁXIMOSES`, `DESVPAD`, `VAR`, `PERCENTIL`, `QUARTIL`, `CORREL`, `INCLINAÇÃO`, `PREVISÃO`…), matrizes (`CLASSIFICARPOR`, `PEGAR`, `EMPILHARV`, `MATRIZ.MULT`…), financeiras (`PGTO`, `VF`, `VP`, `NPER`, `VPL`, `TIR`, `TAXA`, `IPGTO`, `PPGTO`) e informação (`É.NÚM`, `ÉERRO`…). `DESLOC` e `INDIRETO` devolvem referências (servem em `SOMA`, `LIN`, `COLS`…); `INDIRETO` só aceita referências e nomes (nunca executa o texto) e não suporta o estilo L1C1.
 - **Erros** como no Excel (`#DIV/0!`, `#VALUE!`, `#REF!`, `#NAME?`, `#N/A`, `#NUM!`); referência circular vira erro em vez de travar.
 - **Recalcula só o que depende** do que mudou (inclusive ao desfazer). **Inserir ou excluir linhas e colunas reescreve as referências**, em todas as abas.
 - **Ao abrir**, o que o Excel já calculou não é tocado; só as fórmulas que vieram sem valor são calculadas. Fórmulas compartilhadas do Excel são expandidas.
@@ -116,7 +116,10 @@ Digite `=` numa célula. Funciona com **nomes em português ou inglês** (`=SOMA
 
 - vários campos nas **linhas** e nas **colunas**; datas agrupadas por ano, trimestre, mês ou ano e mês;
 - vários **valores**: soma, contagem, média, máximo, mínimo ou valores distintos, também como % do total, da linha ou da coluna;
-- **filtros** por valor, subtotais e ordem pelo nome ou pelo maior ou menor valor.
+- **filtros** por valor, subtotais e ordem pelo nome ou pelo maior ou menor valor;
+- **campo calculado** (botão direito → Inserir campo calculado…): uma conta com os nomes dos campos, como `=Valor/Qtd` ou `='Preço unitário'*Qtd`, feita sobre as somas de cada grupo, como no Excel;
+- **recolher e expandir** grupos (com dois ou mais campos nas linhas): dois cliques no rótulo do grupo, ou o botão direito (também Recolher tudo e Expandir tudo);
+- **segmentação de dados** (botão direito → Inserir segmentação…): um painel com um botão por valor; clique filtra só aquele, Ctrl+clique junta mais um, ⨯ limpa e ✕ tira o painel.
 
 O mesmo botão, dentro da aba dela, edita os campos; **Dados → Atualizar** refaz com os dados de agora. A definição acompanha renomear a origem e inserir ou excluir linhas e colunas, e volta ao reabrir o `.xlsx` no U2.
 
@@ -131,6 +134,12 @@ Colunas, barras, linhas, áreas, pizza e dispersão aparecem no lugar certo, nos
 Os dois são gravados no `.xlsx`, saem na impressão e podem ser desfeitos.
 
 **Formatação condicional:** realce de células por regra (maior que, texto, duplicados, top N, acima da média…), escalas de cores, barras de dados e conjuntos de ícones, no estilo do Excel.
+
+### Imagem na célula, grupos e senha
+
+- **Imagem dentro da célula:** Inserir → Colocar na célula. A imagem vira o conteúdo da célula (como no Excel 365) e vai junto ao classificar, filtrar, inserir e excluir. Lida e gravada no formato do Excel.
+- **Agrupar formas:** Ctrl+clique (ou Shift+clique) para marcar, botão direito → Agrupar. Desagrupar pelo mesmo menu.
+- **Senha para abrir:** Revisão → Criptografar com senha salva uma cópia `.xlsx` cifrada (AES-256), que o Excel abre pedindo a senha.
 
 ## Imprimir e PDF
 
@@ -197,6 +206,35 @@ v.ocultarCarregando();
 
 **Fontes:** as do Office têm equivalentes gratuitas (Calibri → Carlito, Arial → Arimo…), baixadas do Google Fonts quando faltam. Com a permissão da pessoa, a lista também mostra as fontes instaladas no computador (`usarFontesDoComputador`).
 
+## Assistente de IA, MCP e linha de comando
+
+**Assistente na tela** (como o Copilot do Excel 365). Só aparece se você configurar um servidor compatível com a API da OpenAI (vLLM, Ollama, OpenAI…):
+
+```ts
+new VisualizadorPlanilha(el, { faixa: true, assistente: { url: "http://servidor:8000", modelo: "opcional" } });
+```
+
+O botão **Assistente** fica no fim do Início e abre o painel à direita. O assistente lê a planilha sozinho, mas **antes de cada mudança** (escrever, apagar, inserir ou excluir linhas, colunas e abas) mostra o que vai fazer e espera **Fazer** ou **Não fazer**. O que ele faz entra no Ctrl+Z. Pedido de até 255 caracteres; Enter envia, Shift+Enter quebra a linha, Esc fecha, **Parar** interrompe. A resposta aceita negrito, código e listas, sem HTML. No demo: `?ia=http://servidor:8000`.
+
+**Servidor MCP** (Model Context Protocol), para agentes de IA (Claude, Copilot, Cursor…): `npx u2-sheet mcp` (stdio). Ferramentas: `abrir`, `nova`, `abas`, `ler` (cada célula pelo endereço), `escrever`, `escrever_matriz`, `limpar`, `inserir_linhas`, `excluir_linhas`, `inserir_colunas`, `excluir_colunas`, `nova_aba`, `excluir_aba`, `localizar`, `desfazer`, `refazer` e `salvar` (.xlsx, .ods, .csv).
+
+**Linha de comando:**
+
+```bash
+npx u2-sheet abas vendas.xlsx
+npx u2-sheet ler vendas.xlsx A1:D10 --aba Vendas [--json] [--formulas]
+npx u2-sheet escrever vendas.xlsx "B11==SOMA(B2:B10)" A11=Total [-o saida.xlsx]
+npx u2-sheet converter vendas.xls vendas.xlsx
+```
+
+No código: `SessaoPlanilha` (ler, escrever, limpar, linhas, colunas, abas, desfazer, salvar sem tela) e `viewer.sessao()` (os mesmos comandos na planilha aberta, com Ctrl+Z).
+
+## Versões, tempo real e macros
+
+- **Histórico de versões:** `versoes: true` guarda cópias no navegador (a cada 5 minutos e ao salvar); `versoes: { armazem }` guarda onde você quiser (um servidor), com a interface `ArmazemVersoes`. Revisão → Histórico de versões volta a uma delas, e a de agora também fica guardada.
+- **Edição em tempo real:** `colaboracao: { canal, nome }`. `new CanalNavegador("sala")` liga as guias do mesmo navegador; para computadores diferentes, passe um canal próprio (por exemplo, um WebSocket do seu servidor) com `enviar`, `aoReceber` e `fechar`. No demo: `?sala=orcamento&nome=Ana` em duas guias.
+- **Macros:** o VBA de um `.xlsm` é guardado e volta intacto ao salvar (o arquivo sai como `.xlsm`). O U2 nunca executa macros.
+
 ## API
 
 Métodos mais usados do `VisualizadorPlanilha` (todos documentados nos tipos):
@@ -204,6 +242,7 @@ Métodos mais usados do `VisualizadorPlanilha` (todos documentados nos tipos):
 - **Arquivo:** `abrir`, `definirPlanilha`, `salvar`, `exportar`, `imprimir`, `destruir`, `naoGravados` (o que o arquivo aberto perderia ao salvar).
 - **Ver ou editar:** `definirEditavel(sim)`, `definirFaixa(sim)` e `editavel`; trocar não perde a seleção, a rolagem nem o Ctrl+Z.
 - **Células:** `definirCelula`, `colarTexto`, `editarCelula`, `selecao`, `desfazer`, `refazer`.
+- **Assistente e automação:** `alternarAssistente`, `sessao()`.
 - **Visual:** `definirZoom`, `definirTema`, `alternarGrade`, `alternarCabecalhos`, `alternarBarraDeFormula`, `alternarCongelar`, `ajustarColunas`, `ajustarLinhas`.
 - **Recursos:** `tabela`, `editarValidacao`, `editarComentario`, `editarLink`, `classificarPersonalizado`, `alternarFiltro`, `inserirGrafico`, `inserirImagem`, `inserirForma`, `formatarForma`, `inserirMinigrafico`, `editarMinigrafico`, `limparMinigraficos`, `formatarCondicional`, `configurarImpressao`, `ocultarAba`.
 
@@ -225,9 +264,9 @@ O `e2e` precisa do `npm run dev -- --port 5199` ligado e de `PLAYWRIGHT_CHROMIUM
 
 ## O que ainda não tem
 
-- `.xls` do Excel 95, `.xls` com senha e gravar com senha (o `.xlsx` com senha abre). Nos `.xls` e `.xlsb`, as matrizes literais; no `.xls`, os gráficos; nos dois, a formatação condicional, a validação e as tabelas (o `.xlsx` lê tudo isso).
-- Tabela dinâmica do Excel: a do U2 vai para o arquivo como células comuns, então no Excel ela não é uma tabela dinâmica; das que vêm do Excel ficam só os valores. Também faltam expandir e recolher grupos, campo calculado e segmentação de dados.
-- Formas: agrupar, sombra e efeitos (os do arquivo são mantidos; grupos e SmartArt não aparecem na tela). Minigráficos não vão junto ao copiar ou preencher células. No `.ods`, formas e minigráficos não são gravados.
+- `.xls` com senha; Excel 4 e anteriores. Nos `.xls` do Excel 5/95, as fórmulas vêm só com o resultado. Gravar em `.xls` e `.xlsb` (salva em `.xlsx`). Nos `.xls` e `.xlsb`, as matrizes literais; no `.xls`, os gráficos; nos dois, a formatação condicional, a validação e as tabelas (o `.xlsx` lê tudo isso).
+- Tabela dinâmica do Excel: a do U2 vai para o arquivo como células comuns, então no Excel ela não é uma tabela dinâmica; das que vêm do Excel ficam só os valores. A segmentação é um painel do U2 (no Excel não aparece).
+- Formas: sombra e efeitos (os do arquivo são mantidos); formatar uma forma sem desagrupar; SmartArt não aparece. Minigráficos não vão junto ao copiar ou preencher células. No `.ods`, formas e minigráficos não são gravados.
 - Em Linux sem a Calibri, é usada a Carlito (de mesma medida), se houver acesso ao Google Fonts.
 
 Alguns recursos **não são gravados** ao salvar: tabela dinâmica (ficam os valores), macros, segmentação de dados, vínculos com outros arquivos, controles e SmartArt, entre outros. Quando o arquivo aberto tem algum deles, o U2 avisa ao editar; nesse caso, guarde o original.

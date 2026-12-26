@@ -1,3 +1,5 @@
+import { NOMES_IDIOMAS, t, type Idioma } from "./idioma";
+import { TEMAS_DOCUMENTO } from "./temasDocumento";
 import { FORMAS, LINHAS } from "./formasEditar";
 import { atribuirLetras, LETRAS_DAS_GUIAS } from "./teclasAcesso";
 import { ESTILOS_PRONTOS } from "./estilosPadrao";
@@ -14,9 +16,13 @@ export type CampoBooleano = "negrito" | "italico" | "sublinhado" | "tachado";
 export interface AcoesEdicao {
   /** Configuração de página: orientação, ajuste, área de impressão e linhas repetidas. */
   pagina(acao: AcaoPagina): void;
+  /** Layout → Cores: troca as cores do tema do documento (as das células que usam o tema acompanham). */
+  coresDoTema(nome: string): void;
   desfazer(): void;
   refazer(): void;
   salvar(): void;
+  /** Salvar como: outro formato (.xls, .xlsb, .ods, .csv) ou com senha. */
+  salvarComo?: (formato: "xlsx" | "xls" | "xlsb" | "ods" | "csv" | "senha") => void;
   /** Texto do botão de salvar; sem isso, "Salvar .xlsx" (baixa o arquivo). */
   rotuloSalvar?: string;
   colar(): void;
@@ -60,6 +66,10 @@ export interface AcoesEdicao {
   rastrear(acao: "precedentes" | "dependentes" | "remover"): void;
   /** Protege a aba ativa (com senha opcional) ou tira a proteção. */
   protecao(): void;
+  /** Revisão → Criptografar com senha: salva o .xlsx com senha para abrir. */
+  salvarComSenha(): void;
+  /** Revisão → Histórico de versões (só com a opção `versoes`). */
+  versoes?: () => void;
   /** Liga ou desliga o "Bloqueada" das células selecionadas (só vale com a aba protegida). */
   bloquearCelulas(): void;
   preencher(sentido: "baixo" | "direita"): void;
@@ -79,6 +89,8 @@ export interface AcoesEdicao {
   /** Abre o editor do gráfico selecionado (título, tipo, séries, cores, eixo). */
   editarGrafico(): void;
   imagem(): void;
+  /** Inserir → Imagem na célula: a imagem vira o conteúdo da célula ativa (acompanha linhas e colunas). */
+  imagemNaCelula(): void;
   /** Inserir → Formas: um de `FORMAS`, de `LINHAS` ou "caixa" (caixa de texto). */
   forma(tipo: string): void;
   /** Texto, cores e contorno da forma selecionada. */
@@ -143,6 +155,8 @@ export const CORES_DA_FAIXA = [
 
 export interface AcoesFaixa {
   edicao?: AcoesEdicao;
+  /** Só com o assistente de IA configurado: botão no fim do Início, como o Copilot do Excel 365. */
+  assistente?: () => void;
   copiar(): void;
   ajustarColunas(): void;
   ajustarLinhas(): void;
@@ -154,6 +168,8 @@ export interface AcoesFaixa {
   alternarBarraDeFormula(): void;
   alternarCongelar(): void;
   alternarTema(): void;
+  /** Exibir → Idioma: troca o idioma da interface. */
+  idioma?: (i: Idioma) => void;
   /** Imprime ou salva em PDF (funciona também só para leitura). */
   imprimir(): void;
 }
@@ -187,6 +203,7 @@ export interface Faixa {
 
 /** Ícones (traços de 24x24, estilo contorno). */
 const ICONES: Record<string, string> = {
+  assistente: "M12 3l1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7-4.7-1.8 4.7-1.8z M18 15l.8 2.2 2.2.8-2.2.8L18 21l-.8-2.2-2.2-.8 2.2-.8z",
   funil: "M4 5h16l-6 7v6l-4 2v-8z",
   precedentes: "M4 6h6v4H4z M12 15l6 3 M10 8l8 8 M15 17l3 1-1-3",
   dependentes: "M14 14h6v4h-6z M4 6l8 8 M9 13l3 1-1-3 M4 4v4h4",
@@ -287,8 +304,8 @@ interface OpcoesBotao {
 function botao(nome: string, titulo: string, aoClicar: (e: MouseEvent) => void, o: OpcoesBotao = {}): HTMLButtonElement {
   const b = document.createElement("button");
   b.type = "button";
-  b.title = titulo;
-  b.setAttribute("aria-label", nome);
+  b.title = t(titulo);
+  b.setAttribute("aria-label", t(nome));
   const grande = !!o.grande;
   Object.assign(b.style, {
     border: "1px solid transparent", background: "transparent", borderRadius: "4px", font: "inherit",
@@ -304,7 +321,7 @@ function botao(nome: string, titulo: string, aoClicar: (e: MouseEvent) => void, 
   }
   if (o.rotulo) {
     const r = document.createElement("span");
-    r.textContent = o.rotulo;
+    r.textContent = t(o.rotulo);
     r.style.fontSize = grande ? "11px" : "12px";
     r.dataset.rotulo = "1";
     b.append(r);
@@ -403,7 +420,7 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
       }
       const b = document.createElement("button");
       b.type = "button";
-      b.textContent = it[0];
+      b.textContent = t(it[0]);
       b.dataset.u2Item = "";
       Object.assign(b.style, { display: "block", width: "100%", textAlign: "left", border: "none", background: "transparent", color: "inherit", font: "inherit", padding: "5px 10px", borderRadius: "4px", cursor: "pointer" });
       b.addEventListener("mouseenter", () => (b.style.background = v("hover")));
@@ -642,7 +659,7 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
       grupo(grandes("Para baixo", "Repete a primeira linha da seleção nas outras (Ctrl+D)", "preencherBaixo", () => ed.preencher("baixo")), grandes("À direita", "Repete a primeira coluna da seleção nas outras (Ctrl+R)", "direita", () => ed.preencher("direita")), grandes("Relâmpago", "Preenchimento relâmpago (Ctrl+E): digite um ou dois exemplos e o resto da coluna segue o padrão (ex.: o sobrenome a partir do nome completo)", "preencherBaixo", () => ed.relampago())),
     ];
     inserir = [
-      grupo(grandes("Tabela dinâmica", "Resume os dados selecionados numa aba nova: campos nas linhas e colunas, valores e filtros. Numa tabela dinâmica, edita os campos", "tabela", () => ed.dinamica()), grandes("Tabela", "Transforma a seleção em tabela, com cabeçalho e filtro (Ctrl+T)", "tabela", () => ed.tabela("criar")), grandes("Imagem", "Insere uma imagem do computador na célula ativa", "imagem", () => ed.imagem())),
+      grupo(grandes("Tabela dinâmica", "Resume os dados selecionados numa aba nova: campos nas linhas e colunas, valores e filtros. Numa tabela dinâmica, edita os campos", "tabela", () => ed.dinamica()), grandes("Tabela", "Transforma a seleção em tabela, com cabeçalho e filtro (Ctrl+T)", "tabela", () => ed.tabela("criar")), grandes("Imagem", "Insere uma imagem do computador na célula ativa", "imagem", () => ed.imagem()), grandes("Colocar na célula", "Imagem dentro da célula ativa, como conteúdo: acompanha a célula ao classificar, filtrar, inserir e excluir", "imagem", () => ed.imagemNaCelula())),
       grupo(
         g(botao("Formas", "Retângulos, elipses, setas, linhas… na célula ativa", (e) => menu(e.currentTarget as HTMLElement, [...FORMAS.map(([t, n]) => [n, () => ed.forma(t)] as [string, () => void]), "-", ...LINHAS.map(([t, n]) => [n, () => ed.forma(t)] as [string, () => void])]), { icone: "formas", grande: true, rotulo: "Formas", seta: true })),
         grandes("Caixa de texto", "Um quadro de texto solto sobre a planilha; já abre para escrever", "caixaTexto", () => ed.forma("caixa")),
@@ -682,6 +699,8 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
       configPagina,
       grupo(grandes("Ocultar linhas", "Esconde as linhas da seleção", "ocultar", () => ed.ocultar("linhas", true)), grandes("Reexibir linhas", "Mostra as linhas ocultas ao redor da seleção", "reexibir", () => ed.ocultar("linhas", false)), grandes("Ocultar colunas", "Esconde as colunas da seleção", "ocultar", () => ed.ocultar("colunas", true)), grandes("Reexibir colunas", "Mostra as colunas ocultas ao redor da seleção", "reexibir", () => ed.ocultar("colunas", false))),
       grupo(grandes("Proteger planilha", "Impede alterar as células bloqueadas (todas, a menos que você libere algumas em Bloquear célula); clique de novo para desproteger", "cadeado", () => ed.protecao()), grandes("Bloquear célula", "Libera (ou trava de novo) as células selecionadas para edição quando a planilha estiver protegida", "cadeado", () => ed.bloquearCelulas())),
+      // não depende da seleção: vale para o documento inteiro
+      grupo(botao("Cores", "Cores do tema do documento: as células, gráficos e formas que usam as cores do tema mudam juntas", (e) => menu(e.currentTarget as HTMLElement, TEMAS_DOCUMENTO.map((t): ItemMenu => [t.nome, () => ed.coresDoTema(t.nome)])), { icone: "tema", grande: true, rotulo: "Cores" })),
     ];
     // Guias Fórmulas e Revisão (como no Excel): os mesmos comandos, reunidos onde se espera achá-los.
     formulas = [
@@ -694,30 +713,47 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
       ),
     ];
     revisao = [
+      // não depende da seleção: vale para o arquivo
+      ...(ed.versoes ? [grupo(botao("Histórico de versões", "Volta a uma cópia guardada antes (de tempos em tempos e ao salvar). A de agora também fica guardada", () => ed.versoes!(), { icone: "refazer", grande: true, rotulo: "Histórico de versões" }))] : []),
       grupo(
         grandes("Nota", "Escreve uma nota na célula; o triângulo vermelho mostra que ela tem nota (Shift+F2)", "nota", () => ed.comentario()),
         grandes("Comentário", "Começa uma conversa na célula, ou responde à que já existe (como os comentários do Excel 365)", "nota", () => ed.comentar()),
       ),
       grupo(
         grandes("Proteger planilha", "Impede alterar as células bloqueadas; clique de novo para desproteger", "cadeado", () => ed.protecao()),
+        grandes("Criptografar com senha", "Salva uma cópia .xlsx que só abre com senha (AES-256, como o Excel). Sem a senha, não há como recuperar", "cadeado", () => ed.salvarComSenha()),
         grandes("Bloquear célula", "Libera (ou trava de novo) as células selecionadas para edição quando a planilha estiver protegida", "cadeado", () => ed.bloquearCelulas()),
       ),
       grupo(grandes("Localizar", "Localizar e substituir (Ctrl+F / Ctrl+H)", "lupa", () => ed.localizar(true))),
     ];
     // "Salvar" fica no começo do Início, antes do restante
-    inicio.unshift(grupo(salvar, coluna(ctl.desfazer, ctl.refazer)));
+    const salvarComo = ed.salvarComo
+      ? botao("Salvar como", "Salva em outro formato: .xls (Excel 97–2003), .xlsb, .ods, .csv ou com senha", (e) =>
+          menu(e.currentTarget as HTMLElement, [
+            ["Pasta de trabalho do Excel (.xlsx)", () => ed.salvarComo!("xlsx")],
+            ["Excel 97–2003 (.xls)", () => ed.salvarComo!("xls")],
+            ["Pasta de trabalho binária (.xlsb)", () => ed.salvarComo!("xlsb")],
+            ["LibreOffice (.ods)", () => ed.salvarComo!("ods")],
+            ["Texto separado (.csv, só esta aba)", () => ed.salvarComo!("csv")],
+            ["Com senha para abrir (.xlsx)", () => ed.salvarComo!("senha")],
+          ]), { icone: "salvar" })
+      : null;
+    inicio.unshift(grupo(salvarComo ? coluna(salvar, salvarComo) : salvar, coluna(ctl.desfazer, ctl.refazer)));
     atalhos = [salvar, ctl.desfazer, ctl.refazer, ctl.n, bFundo, soma];
   } else inicio = [grupo(bCopiar)];
 
+  if (a.assistente) inicio.push(grupo(botao("Assistente", "Assistente de IA: pergunte sobre a planilha ou peça mudanças (cada mudança pede confirmação)", a.assistente, { icone: "assistente", grande: true, rotulo: "Assistente" })));
+
   layout = [grupo(bImprimir), ...layout.slice(0, ed ? 1 : 0), grupo(bCongelar), grupo(bColunas, bLinhas), ...layout.slice(ed ? 1 : 0)];
-  const exibir = [grupo(bMenos, bZoom, bMais), grupo(bGrade, bCab, bBarra), grupo(bTema)];
+  const bIdioma = a.idioma ? botao("Idioma", "Idioma da interface", (e) => menu(e.currentTarget as HTMLElement, NOMES_IDIOMAS.map(([i, nome]): ItemMenu => [nome, () => a.idioma!(i)])), { icone: "nome", grande: true, rotulo: "Idioma" }) : null;
+  const exibir = [grupo(bMenos, bZoom, bMais), grupo(bGrade, bCab, bBarra), grupo(bTema, ...(bIdioma ? [bIdioma] : []))];
 
   const nomes = ["Início", ...(ed ? ["Inserir", "Dados", "Fórmulas", "Revisão"] : []), "Layout", "Exibir"];
   const paineis = [inicio, ...(ed ? [inserir, dados, formulas, revisao] : []), layout, exibir];
   const botoesAba = nomes.map((nome, i) => {
     const b = document.createElement("button");
     b.type = "button";
-    b.textContent = nome;
+    b.textContent = t(nome);
     Object.assign(b.style, { border: "none", background: "transparent", padding: "4px 10px", font: "inherit", cursor: "pointer", borderBottom: "2px solid transparent", borderRadius: "0" });
     b.addEventListener("click", () => mostrar(i));
     return b;

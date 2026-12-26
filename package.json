@@ -43,6 +43,9 @@
     "url": "https://github.com/WallaceMuylaert/u2-sheet/issues"
   },
   "sideEffects": false,
+  "bin": {
+    "u2-sheet": "bin/u2-sheet.mjs"
+  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -54,7 +57,8 @@
   "files": [
     "dist",
     "NOTICE",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    "bin"
   ],
   "engines": {
     "node": ">=18"

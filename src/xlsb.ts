@@ -1,7 +1,8 @@
 import { strFromU8, unzipSync } from "fflate";
 import { Construtor } from "./construir";
 import { lerTema, resolverCor, type CorXml } from "./cores";
-import { LIMITE_DE_CELULAS, type Borda, type Celula, type Estilo, type Planilha, type Valor } from "./model";
+import { LIMITE_DE_CELULAS, type Borda, type Celula, type Estilo, type EstiloCondicional, type Intervalo, type Planilha, type Valor } from "./model";
+import { lerDxf, lerIntervalosCondicionais, lerRegraCondicional, lerTabelaXlsb, lerValidacao } from "./xlsbExtras";
 import { FORMATOS_EMBUTIDOS, PT_BR, type Regiao } from "./numfmt";
 import { attr, els } from "./xml";
 import { BORDAS, ERROS, HORIZ, rk } from "./xls";
@@ -75,7 +76,7 @@ function corDe(d: DataView, o: number, tema: string[]): string | null {
 export function lerXlsb(bytes: Uint8Array, opcoes: OpcoesXlsb = {}): Planilha {
   let zip: Record<string, Uint8Array>;
   try {
-    zip = unzipSync(bytes, { filter: (f) => /^xl\/(workbook\.bin|_rels\/workbook\.bin\.rels|sharedStrings\.bin|styles\.bin|theme\/theme1\.xml|worksheets\/[^/]+\.bin|worksheets\/_rels\/[^/]+\.rels|drawings\/[^/]+\.xml|drawings\/_rels\/[^/]+\.rels|charts\/chart[^/]*\.xml|media\/[^/]+)$/.test(f.name) });
+    zip = unzipSync(bytes, { filter: (f) => /^xl\/(workbook\.bin|_rels\/workbook\.bin\.rels|sharedStrings\.bin|styles\.bin|theme\/theme1\.xml|worksheets\/[^/]+\.bin|worksheets\/_rels\/[^/]+\.rels|drawings\/[^/]+\.xml|drawings\/_rels\/[^/]+\.rels|charts\/chart[^/]*\.xml|media\/[^/]+|tables\/[^/]+\.bin)$/.test(f.name) });
   } catch {
     throw new Error("Arquivo .xlsb inválido.");
   }
@@ -133,6 +134,7 @@ export function lerXlsb(bytes: Uint8Array, opcoes: OpcoesXlsb = {}): Planilha {
   const fundos: Array<string | null> = [];
   const bordas: Array<Estilo["bordas"]> = [];
   const xfs: Array<Partial<Estilo>> = [];
+  const dxfs: EstiloCondicional[] = [];
   let secao = "";
   for (const r of zip["xl/styles.bin"] ? registros(zip["xl/styles.bin"]!) : []) {
     const d = visao(r);
@@ -144,6 +146,8 @@ export function lerXlsb(bytes: Uint8Array, opcoes: OpcoesXlsb = {}): Planilha {
       case 0x272: secao = "estilosXf"; break; // XFs dos estilos de célula: não são os das células
       case 0x269: secao = "xfs"; break;
       case 0x26b: secao = ""; break;
+      case 0x1f9: secao = "dxfs"; break; // estilos da formatação condicional
+      case 0x1fb: if (secao === "dxfs") dxfs.push(lerDxf(r.dados, (dd, o) => corDe(dd, o, tema))); break;
       case 0x2c: if (secao === "fmts" && r.dados.length >= 6) formatos.set(d.getUint16(0, true), textoLargo(d, 2).t); break;
       case 0x2b: {
         if (secao !== "fontes" || r.dados.length < 21) break;
@@ -268,10 +272,32 @@ export function lerXlsb(bytes: Uint8Array, opcoes: OpcoesXlsb = {}): Planilha {
     for (const r of els(zip[`xl/${info.alvo.replace(/[^/]+$/, "")}_rels/${info.alvo.replace(/^.*\//, "")}.rels`] ? strFromU8(zip[`xl/${info.alvo.replace(/[^/]+$/, "")}_rels/${info.alvo.replace(/^.*\//, "")}.rels`]!) : "", "Relationship")) {
       relsDaAba.set(attr(r, "Id") ?? "", attr(r, "Target") ?? "");
     }
+    // fórmulas da validação e da formatação condicional (relativas à 1ª célula do intervalo)
+    const decodificar = (rgce: Uint8Array, l: number, c: number): string | null => decodificarFormula(rgce, { aba: nomeDaRef, nome: nomeDeFormula, l, c });
+    let intervalosCf: Intervalo[] | null = null;
     for (const r of registros(dadosDaAba)) {
       const d = visao(r);
       const n = r.dados.length;
       switch (r.tipo) {
+        case 0x40: { // BrtDVal: validação de dados
+          const v = lerValidacao(r.dados, decodificar);
+          if (v) (aba.validacoes ??= []).push(v);
+          break;
+        }
+        case 0x1cd: intervalosCf = lerIntervalosCondicionais(r.dados); break; // BrtBeginConditionalFormatting
+        case 0x1ce: intervalosCf = null; break;
+        case 0x1cf: if (intervalosCf?.length) { // BrtBeginCFRule
+          const regra = lerRegraCondicional(r.dados, intervalosCf, dxfs, decodificar);
+          if (regra) (aba.condicionais ??= []).push(regra);
+          break;
+        }
+        case 0x295: if (n >= 4) { // BrtListPart: a tabela fica em outra parte (xl/tables/tableN.bin)
+          const alvo = relsDaAba.get(textoLargo(d, 0).t);
+          const bytesTabela = alvo ? zip[`xl/${alvo.replace(/^\.\.\//, "").replace(/^\/?xl\//, "")}`] : undefined;
+          const t = bytesTabela ? lerTabelaXlsb(bytesTabela, registros) : null;
+          if (t) (aba.tabelas ??= []).push(t);
+          break;
+        }
         case 0x00: { // BrtRowHdr: linha, estilo, altura (twips) e bandeiras
           if (n < 12) break;
           linha = d.getUint32(0, true);

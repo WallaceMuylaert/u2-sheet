@@ -2214,6 +2214,349 @@ await secao("Montar fórmula clicando nas células e preenchimento relâmpago", 
   await p.close();
 });
 
+await secao("Salvar como .xls e .xlsb", async () => {
+  const p = await abrir();
+  for (const [item, ext] of [["Excel 97–2003 (.xls)", "xls"], ["Pasta de trabalho binária (.xlsb)", "xlsb"]]) {
+    await p.getByRole("button", { name: "Salvar como" }).click();
+    const baixa = p.waitForEvent("download");
+    await p.getByRole("button", { name: item }).click();
+    const d = await baixa;
+    ok(d.suggestedFilename().endsWith(`.${ext}`), `Salvar como → ${item} baixa .${ext} (${d.suggestedFilename()})`);
+    const caminho = await d.path();
+    const bytes = Array.from(new Uint8Array(await (await import("node:fs/promises")).readFile(caminho)));
+    const valor = await p.evaluate(([b, nome]) => window.__lib.lerArquivo(new Uint8Array(b), { nome }).abas[0].celulas.get("5,6")?.valor, [bytes, `x.${ext}`]);
+    ok(valor === 217420, `o .${ext} salvo abre de volta com os valores (${valor})`);
+  }
+  // o que o formato não guarda: avisa antes e só salva se a pessoa quiser
+  await p.evaluate(() => { const a = window.__v.planilha.abas[0]; a.validacoes = [{ intervalos: [{ l1: 30, l2: 31, c1: 0, c2: 0 }], tipo: "list", formula1: '"a,b"', permitirVazio: true, mostrarSeta: true, mostrarErro: true, mostrarEntrada: false }]; });
+  await p.getByRole("button", { name: "Salvar como" }).click();
+  await p.getByRole("button", { name: "Excel 97–2003 (.xls)" }).click();
+  const aviso = p.getByRole("alertdialog");
+  ok((await aviso.innerText()).includes("validação de dados"), "avisa que o .xls não guarda a validação");
+  await aviso.getByRole("button", { name: "Cancelar" }).click();
+  ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
+  await p.close();
+});
+
+await secao("Idiomas: inglês, espanhol e região espanhola", async () => {
+  const p = await abrir("&idioma=en");
+  const guias = await p.locator("[data-u2-guias] button").allTextContents();
+  ok(JSON.stringify(guias) === JSON.stringify(["Home", "Insert", "Data", "Formulas", "Review", "Page Layout", "View"]), `com idioma inglês, as guias aparecem em inglês (${guias})`);
+  await p.getByRole("button", { name: "View", exact: true }).click();
+  await p.getByRole("button", { name: "Language", exact: true }).click();
+  await p.getByRole("button", { name: "Español", exact: true }).click();
+  ok((await p.getByRole("button", { name: "Inicio", exact: true }).count()) === 1, "Exibir → Idioma → Español troca a tela na hora");
+  await clicar(p, 18, 4, { button: "right" });
+  ok((await p.getByRole("menuitem", { name: "Insertar fila" }).count()) === 1, "o menu do botão direito também muda");
+  await p.keyboard.press("Escape");
+  ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
+  await p.close();
+  const q = await abrir("&regiao=es");
+  await clicar(q, 16, 3);
+  await q.keyboard.type("=SUMA(2;3,5)");
+  await q.keyboard.press("Enter");
+  const c = await celula(q, 16, 3);
+  ok(c?.valor === 5.5 && c.formula === "SUM(2,3.5)", `região espanhola: =SUMA(2;3,5) dá 5,5 e grava SUM (${c?.formula})`);
+  await clicar(q, 16, 3);
+  ok((await q.locator("input").evaluateAll((xs) => xs.map((x) => x.value))).includes("=SUMA(2;3,5)"), "ao editar, a fórmula volta em espanhol");
+  await q.close();
+});
+
+await secao("Colar especial pelo teclado", async () => {
+  const p = await abrir();
+  const poe = async (l, c, t) => { await clicar(p, l, c); await p.keyboard.type(t); await p.keyboard.press("Enter"); };
+  await poe(16, 3, "1");
+  await poe(16, 4, "2");
+  await poe(20, 3, "10");
+  // copia D17:E17 e cola transposto em D19 com Ctrl+Alt+V
+  await clicar(p, 16, 3);
+  await p.keyboard.press("Shift+ArrowRight");
+  await p.keyboard.press("Control+c");
+  await clicar(p, 18, 3);
+  await p.keyboard.press("Control+Alt+v");
+  const dlg = p.getByRole("dialog", { name: "Colar especial" });
+  await dlg.getByLabel("Transpor").check();
+  await dlg.getByRole("button", { name: "OK" }).click();
+  ok((await celula(p, 18, 3))?.valor === 1 && (await celula(p, 19, 3))?.valor === 2, "Ctrl+Alt+V → Transpor: a linha vira coluna");
+  // somar: copia D17 (1) e soma em D21 (10)
+  await clicar(p, 16, 3);
+  await p.keyboard.press("Control+c");
+  await clicar(p, 20, 3);
+  await p.keyboard.press("Control+Alt+v");
+  await dlg.getByLabel("Somar").check();
+  await dlg.getByRole("button", { name: "OK" }).click();
+  ok((await celula(p, 20, 3))?.valor === 11, "Ctrl+Alt+V → Somar: 10 + 1 = 11");
+  await p.keyboard.press("Control+z");
+  ok((await celula(p, 20, 3))?.valor === 10, "Ctrl+Z desfaz a soma");
+  ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
+  await p.close();
+});
+
+await secao("Edição em tempo real (duas guias)", async () => {
+  const sala = `teste${Date.now()}`;
+  // as duas guias no mesmo navegador (o canal liga guias do mesmo contexto)
+  const ctx = await b.newContext({ viewport: { width: 1200, height: 820 } });
+  const guia = async (nome) => {
+    const p = await ctx.newPage();
+    p.erros = [];
+    p.on("pageerror", (e) => p.erros.push(e.message));
+    p.on("console", (m) => m.type() === "error" && p.erros.push(m.text()));
+    await p.goto(`${URL_BASE}?teste=1&sala=${sala}&nome=${nome}`);
+    await p.waitForFunction(() => window.__v?.planilha, null, { timeout: 15000 });
+    await p.waitForTimeout(300);
+    return p;
+  };
+  const ana = await guia("Ana");
+  const bia = await guia("Bia");
+  await bia.waitForFunction(() => window.__v.pessoasNaPlanilha.some((x) => x.nome === "Ana"), null, { timeout: 5000 });
+  ok(true, "cada guia vê quem mais está na planilha");
+  await clicar(ana, 17, 3);
+  await ana.keyboard.type("da Ana");
+  await ana.keyboard.press("Enter");
+  await bia.waitForFunction(() => window.__v.planilha.abas[0].celulas.get("17,3")?.valor === "da Ana", null, { timeout: 5000 });
+  ok(true, "o que a Ana escreve aparece na guia da Bia");
+  await clicar(bia, 18, 4);
+  await bia.keyboard.type("=D18&\"!\"");
+  await bia.keyboard.press("Enter");
+  await ana.waitForFunction(() => window.__v.planilha.abas[0].celulas.get("18,4")?.valor === "da Ana!", null, { timeout: 5000 });
+  ok(true, "a fórmula da Bia chega e calcula na guia da Ana");
+  // estrutura: inserir linha manda a planilha inteira
+  await clicar(ana, 0, 0);
+  await clicar(ana, 0, 0, { button: "right" });
+  await ana.getByRole("menuitem", { name: "Inserir linha" }).click();
+  await bia.waitForFunction(() => window.__v.planilha.abas[0].celulas.get("18,3")?.valor === "da Ana", null, { timeout: 5000 });
+  ok(true, "inserir linha na guia da Ana desloca tudo na da Bia");
+  ok(ana.erros.length === 0 && bia.erros.length === 0, `sem erros no console ${[...ana.erros, ...bia.erros].join(" | ")}`);
+  await ana.close();
+  await bia.waitForFunction(() => !window.__v.pessoasNaPlanilha.length, null, { timeout: 5000 }).catch(() => {});
+  ok((await bia.evaluate(() => window.__v.pessoasNaPlanilha.length)) === 0, "quem fecha a guia sai da lista");
+  await bia.close();
+  await ctx.close();
+});
+
+await secao("Histórico de versões", async () => {
+  const p = await abrir();
+  const poe = async (l, c, t) => { await clicar(p, l, c); await p.keyboard.type(t); await p.keyboard.press("Enter"); };
+  await poe(17, 3, "primeira");
+  await p.evaluate(() => window.__v.salvar()); // salvar guarda uma versão
+  await poe(17, 3, "segunda");
+  await p.getByRole("button", { name: "Revisão", exact: true }).click();
+  await p.getByRole("button", { name: "Histórico de versões" }).click();
+  const dlg = p.getByRole("alertdialog");
+  ok((await dlg.getByRole("button", { name: /— Salva$/ }).count()) === 1 && (await dlg.getByRole("button", { name: /— Automática$/ }).count()) === 1, "a lista mostra a versão salva e a de agora");
+  await dlg.getByRole("button", { name: /— Salva$/ }).click();
+  await p.waitForFunction(() => window.__v.planilha.abas[0].celulas.get("17,3")?.valor === "primeira");
+  ok(true, "escolher a versão salva volta a planilha a ela");
+  await p.getByRole("button", { name: "Revisão", exact: true }).click();
+  await p.getByRole("button", { name: "Histórico de versões" }).click();
+  ok((await p.getByRole("alertdialog").getByRole("button", { name: /Antes de restaurar$/ }).count()) === 1, "a planilha de antes de voltar também ficou guardada");
+  await p.getByRole("alertdialog").getByRole("button", { name: "Cancelar" }).click();
+  // o armazém do navegador (IndexedDB) de verdade
+  const idb = await p.evaluate(async () => {
+    const m = await import("/@fs/var/www/html/barbosasw/planilha/src/versoes.ts");
+    const a = new m.ArmazemIndexedDB("u2-teste-" + Math.random());
+    const v = await a.gravar("x.xlsx", new Uint8Array([7, 8]), "Salva");
+    const lista = await a.listar("x.xlsx");
+    const bytes = await a.ler("x.xlsx", v.id);
+    await a.apagar("x.xlsx", v.id);
+    return [lista.length, Array.from(bytes), (await a.listar("x.xlsx")).length];
+  });
+  ok(JSON.stringify(idb) === "[1,[7,8],0]", `IndexedDB grava, lista, lê e apaga (${JSON.stringify(idb)})`);
+  ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
+  await p.close();
+});
+
+await secao("Cores do tema do documento", async () => {
+  const p = await abrir();
+  // uma célula com o destaque 1 do tema Office
+  await p.evaluate(() => {
+    const v = window.__v;
+    const pl = v.planilha;
+    pl.tema = ["#FFFFFF", "#000000", "#E7E6E6", "#44546A", "#4472C4", "#ED7D31", "#A5A5A5", "#FFC000", "#5B9BD5", "#70AD47", "#0563C1", "#954F72"];
+    pl.estilos.push({ ...pl.estilos[0], fundo: "#4472C4", bordas: {} });
+    pl.abas[0].celulas.set("16,3", { valor: "x", texto: "x", estilo: pl.estilos.length - 1 });
+  });
+  const fundo = () => p.evaluate(() => { const pl = window.__v.planilha; return pl.estilos[pl.abas[0].celulas.get("16,3").estilo].fundo; });
+  await clicar(p, 18, 4);
+  await p.getByRole("button", { name: "Layout", exact: true }).click();
+  await p.getByRole("button", { name: "Cores", exact: true }).click();
+  await p.getByRole("button", { name: "Verde", exact: true }).click();
+  ok((await fundo()) === "#549E39", `Layout → Cores → Verde troca a cor que vinha do tema (${await fundo()})`);
+  ok((await p.evaluate(() => window.__v.planilha.tema[4])) === "#549E39", "o tema do documento passa a ser o novo");
+  await p.keyboard.press("Control+z");
+  ok((await fundo()) === "#4472C4", "Ctrl+Z volta as cores");
+  ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
+  await p.close();
+});
+
+await secao("Tabela dinâmica: campo calculado, recolher e segmentação", async () => {
+  const p = await abrir();
+  // dados próprios: Setor, Item, Valor, Qtd; e a tabela dinâmica numa aba nova
+  await p.evaluate(async () => {
+    const csv = "Setor;Item;Valor;Qtd\nPS;a;10;1\nPS;b;20;2\nPG;a;30;3\nPG;b;40;4\nPS;a;5;5";
+    await window.__v.abrir(new TextEncoder().encode(csv).buffer, "dados.csv");
+    window.__v.novaAba();
+    const aba = window.__v.planilha.abas[1];
+    aba.dinamica = { origem: window.__v.planilha.abas[0].nome, intervalo: { l1: 0, c1: 0, l2: 5, c2: 3 }, linhas: [{ coluna: 0 }, { coluna: 1 }], valores: [{ coluna: 2, resumo: "soma" }] };
+    window.__v.atualizarDinamica();
+  });
+  const col = (c, n = 9) => p.evaluate(([c, n]) => Array.from({ length: n }, (_, l) => window.__v.planilha.abas[1].celulas.get(`${l},${c}`)?.valor ?? null), [c, n]);
+  ok(JSON.stringify(await col(0, 6)) === JSON.stringify(["Setor", "PG", null, "PS", null, "Total geral"]), "a tabela dinâmica de teste está montada");
+  // campo calculado pelo menu
+  await clicar(p, 1, 0);
+  await p.mouse.click(...(await p.evaluate(() => { const r = document.querySelector("canvas").getBoundingClientRect(); return [r.left + 46 + 30, r.top + 24 + 30]; })), { button: "right" });
+  await p.getByRole("menuitem", { name: "Inserir campo calculado…" }).click();
+  await p.getByRole("dialog").locator("input").fill("Médio");
+  await p.keyboard.press("Enter");
+  await p.getByRole("dialog").locator("input").fill("=Valor/Qtd");
+  await p.keyboard.press("Enter");
+  await p.waitForFunction(() => window.__v.planilha.abas[1].celulas.get("0,3")?.valor === "Médio");
+  ok(JSON.stringify(await col(3, 6)) === JSON.stringify(["Médio", 30 / 3, 40 / 4, 15 / 6, 20 / 2, 105 / 15]), `o campo calculado faz a conta sobre as somas (${await col(3, 6)})`);
+  // dois cliques no grupo PG recolhem
+  const [gx, gy] = await p.evaluate(() => { const a = window.__v.planilha.abas[1]; const r = document.querySelector("canvas").getBoundingClientRect(); return [r.left + 46 + (a.largurasColunas.get(0) ?? 64) / 2, r.top + 24 + (a.alturasLinhas.get(0) ?? a.alturaPadrao) + (a.alturasLinhas.get(1) ?? a.alturaPadrao) / 2]; });
+  await p.mouse.dblclick(gx, gy);
+  await p.waitForFunction(() => window.__v.planilha.abas[1].celulas.get("2,0")?.valor === "PS");
+  ok(JSON.stringify(await col(0, 5)) === JSON.stringify(["Setor", "PG", "PS", null, "Total geral"]), "dois cliques no rótulo do grupo recolhem (fica a linha com o total)");
+  await p.mouse.dblclick(gx, gy);
+  await p.waitForFunction(() => window.__v.planilha.abas[1].celulas.get("3,0")?.valor === "PS");
+  ok(true, "dois cliques de novo expandem");
+  // segmentação por Item
+  await p.mouse.click(gx, gy, { button: "right" });
+  await p.getByRole("menuitem", { name: "Inserir segmentação de dados…" }).click();
+  await p.getByRole("button", { name: "Item", exact: true }).click();
+  const painel = p.locator("[data-u2-segmentacao]");
+  await painel.waitFor();
+  ok((await painel.getByRole("button", { name: "a", exact: true }).count()) === 1 && (await painel.getByRole("button", { name: "b", exact: true }).count()) === 1, "a segmentação mostra um botão por valor");
+  await painel.getByRole("button", { name: "b", exact: true }).click();
+  await p.waitForFunction(() => window.__v.planilha.abas[1].celulas.get("3,2")?.valor === 60);
+  ok(JSON.stringify(await col(2, 4)) === JSON.stringify(["Soma de Valor", 40, 20, 60]), `clicar em "b" deixa só o b (${await col(2, 4)})`);
+  await p.keyboard.press("Control+z");
+  await p.waitForFunction(() => window.__v.planilha.abas[1].celulas.get("5,2")?.valor === 105);
+  ok(true, "Ctrl+Z desfaz o filtro da segmentação");
+  await painel.getByRole("button", { name: /Tirar a segmentação/ }).click();
+  await p.waitForFunction(() => !document.querySelector("[data-u2-segmentacao]"));
+  ok(true, "o ✕ tira a segmentação");
+  ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
+  await p.close();
+});
+
+await secao("Agrupar e desagrupar formas", async () => {
+  const p = await abrir();
+  const formas = () => p.evaluate(() => window.__v.planilha.abas[0].preservado?.formas ?? []);
+  const inicio = (await formas()).length;
+  /** Centro, na tela, de um retângulo da planilha (px, sem cabeçalhos). */
+  const tela = (x, y) => p.evaluate(([x, y]) => { const r = document.querySelector("canvas").getBoundingClientRect(); return [r.left + 46 + x, r.top + 24 + y]; }, [x, y]);
+  const pos = (l, c) => p.evaluate(([l, c]) => { const a = window.__v.planilha.abas[0]; let x = 0; let y = 0; for (let i = 0; i < c; i++) x += a.largurasColunas.get(i) ?? a.larguraPadrao; for (let i = 0; i < l; i++) y += a.alturasLinhas.get(i) ?? a.alturaPadrao; return [x, y]; }, [l, c]);
+  await clicar(p, 16, 3);
+  await p.evaluate(() => window.__v.inserirForma("rect"));
+  await clicar(p, 16, 6);
+  await p.evaluate(() => window.__v.inserirForma("ellipse"));
+  const [ax, ay] = await pos(16, 3);
+  const [bx, by] = await pos(16, 6);
+  // Ctrl+clique nas duas e botão direito → Agrupar
+  await p.mouse.click(...(await tela(ax + 75, ay + 45)));
+  await p.keyboard.down("Control");
+  await p.mouse.click(...(await tela(bx + 75, by + 45)));
+  await p.keyboard.up("Control");
+  await p.mouse.click(...(await tela(bx + 75, by + 45)), { button: "right" });
+  await p.getByRole("menuitem", { name: /^Agrupar \(2 formas\)$/ }).click();
+  let lista = await formas();
+  ok(lista.length === inicio + 1 && /grpSp/.test(lista.at(-1)), "Ctrl+clique em duas formas e Agrupar viram um grupo só");
+  ok((await p.evaluate(() => window.__v.formaSelecionada?.grupo)) === true, "o grupo fica selecionado");
+  // arrastar pelo meio de uma das partes move o grupo todo
+  await p.mouse.move(...(await tela(ax + 75, ay + 45)));
+  await p.mouse.down();
+  await p.mouse.move(...(await tela(ax + 75, ay + 105)), { steps: 4 });
+  await p.mouse.up();
+  const ys = await p.evaluate(() => { const a = window.__v.planilha.abas[0]; return [...a.preservado.formas.at(-1).matchAll(/<a:off x="\d+" y="(\d+)"/g)].map((m) => Math.round(Number(m[1]) / 9525)); });
+  // o grupo desce 60 px; as partes ficam com as mesmas coordenadas de dentro (chOff), então descem junto
+  ok(ys.length === 3 && Math.abs(ys[0] - ay - 60) <= 2 && ys[1] === ys[2] && Math.abs(ys[1] - ay) <= 2, `arrastar move o grupo com as partes (${ys})`);
+  await p.keyboard.press("Control+z");
+  ok(/grpSp/.test((await formas()).at(-1)), "Ctrl+Z volta o grupo para onde estava");
+  await p.mouse.click(...(await tela(ax + 75, ay + 45)), { button: "right" });
+  await p.getByRole("menuitem", { name: "Desagrupar" }).click();
+  lista = await formas();
+  ok(lista.length === inicio + 2 && !lista.some((x) => /grpSp/.test(x)), "Desagrupar volta às duas formas soltas");
+  await p.keyboard.press("Control+z");
+  await p.keyboard.press("Control+z");
+  ok((await formas()).length === inicio + 2, "Ctrl+Z desfaz o agrupar");
+  ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
+  await p.close();
+});
+
+await secao("Imagem dentro da célula", async () => {
+  const p = await abrir();
+  const soltas = () => p.evaluate(() => window.__v.planilha.abas[0].imagens?.length ?? 0);
+  const antes = await soltas();
+  await clicar(p, 17, 4);
+  await p.getByRole("button", { name: "Inserir", exact: true }).first().click();
+  const escolha = p.waitForEvent("filechooser");
+  await p.getByRole("button", { name: "Colocar na célula" }).click();
+  await (await escolha).setFiles(process.env.FOTO ?? new URL("../fixtures/foto.png", import.meta.url).pathname);
+  await p.waitForFunction(() => !!window.__v.planilha.abas[0].celulas.get("17,4")?.imagem);
+  ok((await soltas()) === antes, "não vira imagem solta por cima das células");
+  // a imagem aparece dentro da célula: o meio dela deixa de ser branco
+  await clicar(p, 19, 6);
+  await p.waitForTimeout(150);
+  const meio = await p.evaluate(() => {
+    const a = window.__v.planilha.abas[0];
+    let x = 46; let y = 24;
+    for (let k = 0; k < 4; k++) x += a.largurasColunas.get(k) ?? a.larguraPadrao;
+    for (let k = 0; k < 17; k++) y += a.alturasLinhas.get(k) ?? a.alturaPadrao;
+    x += (a.largurasColunas.get(4) ?? a.larguraPadrao) / 2; y += (a.alturasLinhas.get(17) ?? a.alturaPadrao) / 2;
+    const cv = document.querySelector("canvas"); const r = window.devicePixelRatio || 1;
+    return Array.from(cv.getContext("2d").getImageData(Math.round(x * r), Math.round(y * r), 1, 1).data.slice(0, 3)).join(",");
+  });
+  ok(meio !== "255,255,255", `a imagem aparece dentro da célula (${meio})`);
+  const salvo = await p.evaluate(() => { const b = window.__v.exportar("xlsx"); return window.__lib.lerXlsx(b).abas[0].celulas.get("17,4")?.imagem?.dados.length ?? 0; });
+  ok(salvo > 0, "salva no .xlsx e volta ao abrir");
+  await p.keyboard.press("Control+z");
+  ok(!(await p.evaluate(() => window.__v.planilha.abas[0].celulas.get("17,4")?.imagem)), "Ctrl+Z tira a imagem da célula");
+  ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
+  await p.close();
+});
+
+await secao("Assistente de IA (servidor de mentira)", async () => {
+  const semIa = await abrir();
+  ok((await semIa.getByRole("button", { name: "Assistente", exact: true }).count()) === 0, "sem servidor configurado, não há botão de assistente");
+  await semIa.close();
+  const p = await abrir("&ia=http://ia.teste");
+  // servidor de IA de mentira: 1º pede para escrever; depois de autorizado, responde
+  let rodada = 0;
+  await p.route("http://ia.teste/**", async (rota) => {
+    const url = rota.request().url();
+    if (url.endsWith("/v1/models")) return rota.fulfill({ json: { data: [{ id: "falso" }] }, headers: { "access-control-allow-origin": "*" } });
+    if (rota.request().method() === "OPTIONS") return rota.fulfill({ status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" } });
+    rodada++;
+    const message = rodada === 1
+      ? { role: "assistant", content: null, tool_calls: [{ id: "1", type: "function", function: { name: "escrever", arguments: JSON.stringify({ celulas: { D17: "=2+3" } }) } }] }
+      : { role: "assistant", content: "Pronto: **D17** tem `=2+3`.\n- resultado 5" };
+    return rota.fulfill({ json: { choices: [{ message }] }, headers: { "access-control-allow-origin": "*" } });
+  });
+  await p.getByRole("button", { name: "Assistente", exact: true }).click();
+  const painel = p.locator("[data-u2-assistente]");
+  ok(await painel.isVisible(), "o botão Assistente abre o painel à direita");
+  const campo = p.getByLabel("Pedido ao assistente");
+  await campo.fill("x".repeat(300));
+  ok((await campo.inputValue()).length === 255 && (await painel.innerText()).includes("255/255"), "o pedido para em 255 caracteres, com contador");
+  await campo.fill("ponha 2+3 em D17");
+  await campo.press("Enter");
+  const cartao = painel.locator("[data-confirmar]");
+  await cartao.waitFor();
+  ok((await cartao.innerText()).includes("D17 ← =2+3") && ((await celula(p, 16, 3))?.valor ?? null) === null, "antes de mudar, mostra o que vai fazer e espera");
+  await cartao.getByRole("button", { name: "Fazer", exact: true }).click();
+  await painel.getByText("resultado 5").waitFor();
+  ok((await celula(p, 16, 3))?.valor === 5, "autorizado: a célula muda na hora");
+  ok((await painel.locator("strong", { hasText: "D17" }).count()) === 1 && (await painel.locator("li").count()) === 1, "a resposta mostra negrito e lista (sem HTML do modelo)");
+  await clicar(p, 18, 4); // na grade (no campo do painel, Ctrl+Z desfaz o texto, como no Excel)
+  await p.keyboard.press("Control+z");
+  ok(((await celula(p, 16, 3))?.valor ?? null) === null, "Ctrl+Z desfaz o que o assistente fez");
+  await campo.press("Escape");
+  ok(!(await painel.isVisible()), "Esc fecha o painel");
+  ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
+  await p.close();
+});
+
 await b.close();
 console.log(`\n${total - falhas}/${total} verificações ok`);
 process.exit(falhas ? 1 : 0);

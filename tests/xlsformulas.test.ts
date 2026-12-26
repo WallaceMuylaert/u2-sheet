@@ -66,3 +66,64 @@ describe("xls: fórmulas", () => {
     expect(f(pn, 0, 2)).toBeUndefined();
   });
 });
+
+describe("xls: formatação condicional e validação de dados", () => {
+  const sq = (l1: number, l2: number, c1: number, c2: number): number[] => [...u16(1), ...u16(l1), ...u16(l2), ...u16(c1), ...u16(c2)];
+  const condfmt = rec(0x01b0, [...u16(2), ...u16(0), ...u16(0), ...u16(9), ...u16(0), ...u16(0), ...sq(0, 9, 0, 0)]);
+  // fonte (118 bytes): negrito (bls 700, blsNinch 0), cor 10 (vermelho da paleta); itálico e sublinhado "não mexe"
+  const fonte = (): number[] => {
+    const b = new Array(118).fill(0);
+    const pos = (o: number, bytes: number[]) => bytes.forEach((x, i) => (b[o + i] = x));
+    pos(72, u16(700));
+    pos(80, u32(10));
+    pos(88, u32(0x82)); // itálico e tachado: sem mudança
+    pos(96, u32(1)); // sublinhado: sem mudança
+    pos(100, u32(0));
+    return b;
+  };
+  const padrao = (fundo: number): number[] => [...u16(1 << 10), ...u16((fundo << 7) | 64)];
+  const cf = (tipo: number, op: number, f1: number[], comFonte: boolean, fundo?: number): number[] => {
+    const flags = (comFonte ? 1 << 26 : 0) | (fundo !== undefined ? 1 << 29 : 0);
+    return rec(0x01b1, [tipo, op, ...u16(f1.length), ...u16(0), ...u32(flags), ...u16(0), ...(comFonte ? fonte() : []), ...(fundo !== undefined ? padrao(fundo) : []), ...f1]);
+  };
+  const texto = (t: string): number[] => [...u16(t.length), 0, ...[...t].map((c) => c.charCodeAt(0))];
+  const dv = (f: number, f1: number[], intervalo: number[], textos = ["\u0000", "\u0000", "\u0000", "\u0000"]): number[] =>
+    rec(0x01be, [...u32(f), ...textos.flatMap(texto), ...u16(f1.length), ...u16(0), ...f1, ...u16(0), ...u16(0), ...intervalo]);
+  const lista = [0x17, 7, 0, ..."Sim\u0000Não".split("").map((c) => c.charCodeAt(0))];
+  const p = ler([
+    num(0, 0, 1),
+    condfmt,
+    cf(1, 5, [0x1e, ...u16(5)], true, 13), // maior que 5: negrito, vermelho, fundo amarelo
+    cf(2, 0, [0x44, ...ref(0, 0), 0x1e, ...u16(3), 0x0d], false, 13), // fórmula A1>3
+    dv(3 | 0x100 | 0x80000, lista, sq(1, 9, 1, 1), ["\u0000", "Ops", "\u0000", "Escolha"]),
+    dv(1 | 0x40000 | (6 << 20), [0x1e, ...u16(10)], sq(1, 9, 2, 2), ["Idade", "\u0000", "Maior ou igual a 10", "\u0000"]),
+  ]);
+  const aba = p.abas[0]!;
+
+  it("regras por valor e por fórmula, com o estilo (negrito, cor, fundo)", () => {
+    expect(aba.condicionais!.map((r) => [r.tipo, r.operador ?? null, r.formulas])).toEqual([["cellIs", "greaterThan", ["5"]], ["expression", null, ["A1>3"]]]);
+    expect(aba.condicionais![0]!.estilo).toEqual({ negrito: true, cor: "#FF0000", fundo: "#FFFF00" });
+    expect(aba.condicionais![0]!.intervalos).toEqual([{ l1: 0, l2: 9, c1: 0, c2: 0 }]);
+  });
+
+  it("validação: lista digitada e número inteiro com operador e mensagens", () => {
+    expect(aba.validacoes![0]).toMatchObject({ tipo: "list", formula1: '"Sim,Não"', permitirVazio: true, mostrarErro: true, tituloErro: "Ops", mensagemErro: "Escolha", intervalos: [{ l1: 1, l2: 9, c1: 1, c2: 1 }] });
+    expect(aba.validacoes![1]).toMatchObject({ tipo: "whole", operador: "greaterThanOrEqual", formula1: "10", mostrarEntrada: true, tituloEntrada: "Idade", mensagemEntrada: "Maior ou igual a 10" });
+  });
+
+  it("registro cortado não impede abrir", () => {
+    const q = ler([num(0, 0, 1), rec(0x01b0, [1]), rec(0x01b1, [1, 2, 3]), rec(0x01be, [1, 2])]);
+    expect(q.abas[0]!.condicionais).toBeUndefined();
+    expect(q.abas[0]!.validacoes).toBeUndefined();
+    expect(q.abas[0]!.celulas.get("0,0")?.valor).toBe(1);
+  });
+});
+
+describe("xls mal formado", () => {
+  it("PALETTE curto não impede abrir (lê só as cores inteiras)", () => {
+    // diz que tem 56 cores, mas só traz uma e meia
+    const paletaCurta = rec(0x0092, [...u16(56), 255, 0, 0, 0, 0, 255]);
+    const p = lerArquivo(ole(workbookComFormulas([num(0, 0, 7)], [paletaCurta])), { nome: "p.xls" });
+    expect(p.abas[0]!.celulas.get("0,0")?.valor).toBe(7);
+  });
+});

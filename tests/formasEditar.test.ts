@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { lerFormas, retanguloDaForma } from "../src/formas";
-import { comAparencia, comPosicao, comTexto, copiaDaForma, FORMAS, LINHAS, textoDaForma, xmlDaForma } from "../src/formasEditar";
+import { agruparFormas, comAparencia, comPosicao, comTexto, copiaDaForma, desagruparForma, ehGrupo, FORMAS, LINHAS, textoDaForma, xmlDaForma } from "../src/formasEditar";
 import { htmlDeImpressao, intervaloDeImpressao } from "../src/impressao";
 import { lerCsv } from "../src/csv";
 import { escreverXlsx } from "../src/escrever";
@@ -150,5 +150,65 @@ describe("girar formas", () => {
     expect(g.fundo).toBe("#FF0000");
     expect(retanguloDaForma(aba, g)).toEqual(retanguloDaForma(aba, uma(virada)));
     expect(comAparencia(virada, { rotacao: 90 })).toMatch(/flipH="1"/);
+  });
+});
+
+describe("agrupar e desagrupar formas", () => {
+  const perto = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }) =>
+    expect([a.x, a.y, a.w, a.h].map((v) => Math.round(v))).toEqual([b.x, b.y, b.w, b.h].map((v) => Math.round(v)));
+  const A = { x: 100, y: 50, w: 150, h: 90 };
+  const B = { x: 300, y: 120, w: 60, h: 60 };
+
+  it("agrupa: uma moldura que cobre as duas e as partes no mesmo lugar", () => {
+    const aba = nova().abas[0]!;
+    const g = agruparFormas(aba, [{ xml: xmlDaForma(aba, "ellipse", A), r: A }, { xml: xmlDaForma(aba, "rect", B), r: B }]);
+    expect(bemFormado(g)).toBe(true);
+    expect(ehGrupo(g)).toBe(true);
+    const fs = lerFormas([g], []);
+    expect(fs.map((f) => (f.grupo ? "moldura" : f.geometria))).toEqual(["ellipse", "rect", "moldura"]);
+    perto(retanguloDaForma(aba, fs[0]!), A);
+    perto(retanguloDaForma(aba, fs[1]!), B);
+    perto(retanguloDaForma(aba, fs[2]!), { x: 100, y: 50, w: 260, h: 130 });
+  });
+
+  it("mover e redimensionar o grupo leva as partes junto", () => {
+    const aba = nova().abas[0]!;
+    const g = agruparFormas(aba, [{ xml: xmlDaForma(aba, "ellipse", A), r: A }, { xml: xmlDaForma(aba, "rect", B), r: B }]);
+    const movido = comPosicao(g, aba, { x: 200, y: 100, w: 520, h: 130 }); // 40 px para a direita, 50 para baixo, o dobro da largura
+    const fs = lerFormas([movido], []);
+    perto(retanguloDaForma(aba, fs[0]!), { x: 200, y: 100, w: 300, h: 90 });
+    perto(retanguloDaForma(aba, fs[1]!), { x: 600, y: 170, w: 120, h: 60 });
+  });
+
+  it("desagrupa no mesmo lugar, e grupo dentro de grupo continua grupo", () => {
+    const aba = nova().abas[0]!;
+    const C = { x: 400, y: 300, w: 50, h: 40 };
+    const dentro = agruparFormas(aba, [{ xml: xmlDaForma(aba, "ellipse", A), r: A }, { xml: xmlDaForma(aba, "rect", B), r: B }]);
+    const fora = agruparFormas(aba, [{ xml: dentro, r: { x: 100, y: 50, w: 260, h: 130 } }, { xml: xmlDaForma(aba, "triangle", C), r: C }]);
+    const soltas = desagruparForma(aba, fora, { x: 100, y: 50, w: 350, h: 290 });
+    expect(soltas.length).toBe(2);
+    expect(soltas.every(bemFormado)).toBe(true);
+    expect(ehGrupo(soltas[0]!)).toBe(true);
+    perto(retanguloDaForma(aba, lerFormas([soltas[1]!], [])[0]!), C);
+    const partes = desagruparForma(aba, soltas[0]!, { x: 100, y: 50, w: 260, h: 130 });
+    perto(retanguloDaForma(aba, lerFormas([partes[0]!], [])[0]!), A);
+    perto(retanguloDaForma(aba, lerFormas([partes[1]!], [])[0]!), B);
+  });
+
+  it("duplicar não repete o número de nenhuma forma do grupo", () => {
+    const aba = nova().abas[0]!;
+    const g = agruparFormas(aba, [{ xml: xmlDaForma(aba, "ellipse", A), r: A }, { xml: xmlDaForma(aba, "rect", B), r: B }]);
+    aba.preservado = { formas: [g] };
+    const copia = copiaDaForma(aba, g, { x: 10, y: 10, w: 260, h: 130 });
+    const ids = (x: string) => [...x.matchAll(/cNvPr id="(\d+)"/g)].map((m) => m[1]);
+    expect(ids(copia).filter((i) => ids(g).includes(i))).toEqual([]);
+  });
+
+  it("o grupo vai para o arquivo e volta", () => {
+    const p = nova();
+    const aba = p.abas[0]!;
+    aba.preservado = { formas: [agruparFormas(aba, [{ xml: xmlDaForma(aba, "ellipse", A), r: A }, { xml: xmlDaForma(aba, "rect", B), r: B }])] };
+    const lida = lerXlsx(escreverXlsx(p)).abas[0]!;
+    expect(lerFormas(lida.preservado!.formas!, []).filter((f) => f.noGrupo).length).toBe(2);
   });
 });

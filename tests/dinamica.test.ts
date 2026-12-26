@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { lerCsv } from "../src/csv";
 import { comandoRenomearAba, abaVazia } from "../src/abas";
-import { calcularDinamica, campoEhData, definicaoDeTexto, preencherAba, rotulosDoCampo, type DefinicaoDinamica } from "../src/dinamica";
+import { calcularDinamica, campoEhData, compilarCalculado, definicaoDeTexto, preencherAba, rotulosDoCampo, type DefinicaoDinamica } from "../src/dinamica";
 import { excluirColunas, inserirColunas, inserirLinhas } from "../src/edicao";
 import { escreverXlsx } from "../src/escrever";
 import { lerXlsx } from "../src/xlsx";
@@ -147,5 +147,56 @@ describe("tabela dinâmica completa", () => {
     const p = lerCsv(["k;v", ...Array.from({ length: 900 }, (_, i) => `${i};1`)].join("\n"));
     const d: DefinicaoDinamica = { origem: p.abas[0]!.nome, intervalo: { l1: 0, c1: 0, l2: 900, c2: 1 }, linhas: [{ coluna: 0 }], colunas: [{ coluna: 0 }], valores: [{ coluna: 1, resumo: "soma" }] };
     expect(() => calcularDinamica(p, d)).toThrow(/grande demais/);
+  });
+});
+
+describe("tabela dinâmica: campo calculado, recolher e segmentação", () => {
+  const vendas = () => lerCsv(["Data;Setor;Item;Valor;Qtd", "10/01/2025;PS;a;10;1", "15/02/2025;PS;b;20;2", "20/02/2026;PG;a;30;3", "05/05/2026;PG;b;40;4", "06/05/2026;PS;a;;5"].join("\n"));
+  const def = (p: ReturnType<typeof vendas>, x: Partial<DefinicaoDinamica>): DefinicaoDinamica => ({ origem: p.abas[0]!.nome, intervalo: { l1: 0, c1: 0, l2: 5, c2: 4 }, linhas: [{ coluna: 1 }], valores: [{ coluna: 3, resumo: "soma" }], ...x });
+
+  it("campo calculado faz a conta sobre as somas do grupo (como o Excel), inclusive no total", () => {
+    const p = vendas();
+    const r = calcularDinamica(p, def(p, { calculados: [{ nome: "Preço médio", formula: "=Valor/Qtd" }] }))!;
+    expect(r.celulas[0]).toEqual(["Setor", "Soma de Valor", "Preço médio"]);
+    expect(r.celulas.slice(1)).toEqual([["PG", 70, 10], ["PS", 30, 3.75], ["Total geral", 100, 100 / 15]]);
+  });
+
+  it("campo calculado sozinho, com número, parênteses, potência e nome entre aspas", () => {
+    const p = vendas();
+    const r = calcularDinamica(p, def(p, { valores: [], calculados: [{ nome: "Conta", formula: "=('Valor' + Qtd*2) * 0,5 - 2^2" }] }))!;
+    expect(r.celulas.slice(1)).toEqual([["PG", (70 + 14) * 0.5 - 4], ["PS", (30 + 16) * 0.5 - 4], ["Total geral", (100 + 30) * 0.5 - 4]]);
+  });
+
+  it("divisão por zero mostra #DIV/0!; fórmula errada explica em português", () => {
+    const p = vendas();
+    const r = calcularDinamica(p, def(p, { calculados: [{ nome: "x", formula: "=Valor/(Qtd-Qtd)" }] }))!;
+    expect(r.celulas[1]![2]).toBe("#DIV/0!");
+    const campos = [{ nome: "Valor", coluna: 3 }, { nome: "Preço unitário", coluna: 4 }];
+    expect(compilarCalculado("=Valor*", campos)).toMatch(/Não entendi/);
+    expect(compilarCalculado("=Custo-1", campos)).toMatch(/Não há campo chamado "Custo"/);
+    expect(compilarCalculado("=(Valor", campos)).toMatch(/parêntese/);
+    expect(compilarCalculado("=2+2", campos)).toMatch(/pelo menos um campo/);
+    expect(compilarCalculado("=Preço unitário*2", campos)).not.toBeTypeOf("string"); // o nome com espaço também é achado sem aspas
+  });
+
+  it("recolher um grupo mostra só a linha com o total dele", () => {
+    const p = vendas();
+    const d = def(p, { linhas: [{ coluna: 1 }, { coluna: 2 }] });
+    const aberto = calcularDinamica(p, d)!;
+    expect(aberto.grupos!.map((g) => [g.l, g.c, g.recolhido])).toEqual([[1, 0, false], [3, 0, false]]);
+    const pg = aberto.grupos![0]!.chave;
+    const fechado = calcularDinamica(p, { ...d, recolhidos: [pg] })!;
+    expect(fechado.celulas.slice(1)).toEqual([["PG", null, 70], ["PS", "a", 10], [null, "b", 20], ["Total geral", null, 100]]);
+    expect(fechado.grupos![0]!.recolhido).toBe(true);
+  });
+
+  it("segmentação, recolhidos e calculados vão para o arquivo e voltam; lixo é recusado", () => {
+    const p = vendas();
+    const d = def(p, { calculados: [{ nome: "Médio", formula: "=Valor/Qtd" }], recolhidos: ["\u0000ps"], segmentacoes: [1, 2] });
+    expect(definicaoDeTexto(JSON.stringify(d))).toEqual({ ...d, colunas: [] });
+    const lixo = definicaoDeTexto(JSON.stringify({ ...d, calculados: [{ nome: 1 }], segmentacoes: [-1, "a", 99999], recolhidos: [5] }))!;
+    expect(lixo.calculados).toBeUndefined();
+    expect(lixo.segmentacoes).toBeUndefined();
+    expect(lixo.recolhidos).toBeUndefined();
   });
 });

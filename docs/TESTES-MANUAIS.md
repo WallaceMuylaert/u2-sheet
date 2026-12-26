@@ -1,0 +1,56 @@
+# Testes manuais pendentes
+
+O que os testes automáticos não cobrem: Excel de verdade, servidor de IA de verdade, outros navegadores e celular.
+Marque `[x]` ao conferir e anote o que deu errado logo abaixo do item.
+
+Para abrir o demo: `npx vite demo --port 5199`, e depois `http://localhost:5199/`.
+Com o assistente: `http://localhost:5199/?ia=http://10.120.191.20:8000`.
+
+## 1. Arquivos gravados pelo U2 abertos no Excel 365
+
+- [ ] Fórmulas novas: `=LAMBDA(a;[b];SE(ÉOMITIDO(b);a;a+b))(2)`, `=SOMA(F1#)`, `=@A1:A9`, `=AGRUPARPOR(...)`, `=PIVOTBY(...)` com várias colunas de valores e dois níveis de coluna. Salvar em .xlsx e abrir no Excel: mesmo resultado, sem "reparar arquivo".
+- [ ] Dados → Subtotal: salvar e abrir no Excel. Os totais por grupo e o geral batem; o geral não soma em dobro.
+- [ ] Forma girada (pela bolinha, pelo menu 90° e pelo diálogo, ex.: 30°): no Excel, o mesmo ângulo.
+- [ ] Arquivo do Excel com **formas agrupadas** (e grupo dentro de grupo): no U2 aparecem no lugar certo; salvar no U2 e reabrir no Excel: o grupo continua igual.
+- [ ] Arquivo do Excel com matriz dinâmica + LAMBDA gravado pelo U2 (pendência antiga).
+- [ ] **Senha:** Revisão → Criptografar com senha; abrir no Excel 365 com a senha certa (abre) e a errada (recusa). Também um arquivo grande (mais de 7 MB).
+- [ ] **Imagem na célula:** inserir no U2, salvar e abrir no Excel (a imagem está na célula, não flutuando); e o contrário: arquivo do Excel com "Colocar na célula" aberto no U2.
+- [ ] **Grupos:** agrupar no U2, salvar e abrir no Excel (é um grupo só, as partes no lugar); desagrupar no Excel.
+- [ ] **Excel 95:** abrir um .xls salvo pelo Excel 95 (ou "Pasta de trabalho do Microsoft Excel 5.0/95" num Excel novo): acentos, números, datas, cores e bordas.
+
+- [ ] **.ods no LibreOffice:** salvar como .ods uma planilha com validação (lista e número), formatação condicional, filtro, tabela, imagem e link; abrir no LibreOffice Calc e conferir cada um.
+- [ ] **.xls e .xlsb reais do Excel** com formatação condicional, validação e tabelas (hoje só arquivos montados pela especificação).
+
+## 2. Edição na tela
+
+- [ ] Ctrl+E (relâmpago) com nomes, e-mails, datas e números formatados (R$, %, datas).
+- [ ] Montar fórmula clicando: arrastar um intervalo, clicar em outra aba no meio da fórmula, usar a barra de fórmula em vez da célula.
+- [ ] Alt e F10: letras das guias e dos botões em todas as guias; Esc volta; clicar fora some.
+- [ ] Girar forma pela bolinha com zoom de 50% e de 200%; com Shift (15 em 15°); Ctrl+Z.
+- [ ] Guias Fórmulas e Revisão: cada botão faz o que diz.
+
+- [ ] **Tabela dinâmica:** campo calculado com nome que tem espaço e acento; recolher/expandir com três campos nas linhas; segmentação com muitos valores (rolagem do painel) e em tema escuro; salvar, fechar e reabrir: tudo volta.
+
+## 3. Assistente de IA (servidor real)
+
+- [ ] Sem `?ia=`, não aparece botão nenhum.
+- [ ] "Resuma esta planilha": só lê, não pede confirmação.
+- [ ] "Some a coluna Total e ponha embaixo": mostra o cartão com a célula e a fórmula; **Fazer** muda, **Não fazer** não muda nada e ele pergunta o que você prefere.
+- [ ] "Exclua a linha 7": o cartão diz EXCLUIR; conferir que as fórmulas que usavam a linha se ajustam.
+- [ ] Ctrl+Z na grade desfaz o que ele fez; no campo do painel, desfaz o texto digitado.
+- [ ] **Parar** no meio de uma resposta longa e com um cartão esperando: nada mais muda.
+- [ ] Pedido com mais de 255 caracteres: o campo não aceita; o contador fica vermelho.
+- [ ] Tema escuro (`?tema=escuro`): o painel fica legível.
+- [ ] Planilha protegida: ele tenta escrever, a proteção barra e ele avisa.
+- [ ] Servidor desligado ou endereço errado: aparece a mensagem de erro, sem travar a tela.
+- [ ] Celular (tela estreita): o painel cabe e dá para usar.
+
+## 4. MCP e linha de comando
+
+- [ ] `npx u2-sheet ajuda`, `abas`, `ler --json`, `escrever` e `converter` (.xls → .xlsx, .xlsx → .ods e .csv).
+- [ ] MCP num cliente de verdade (Claude Desktop, Claude Code ou Cursor), com `"command": "npx", "args": ["u2-sheet", "mcp"]`: abrir, ler, escrever, salvar, e o arquivo abre no Excel.
+- [ ] Arquivo com senha: `--senha` na linha de comando e `"senha"` no `abrir` do MCP.
+
+## 5. Navegadores
+
+- [ ] Firefox e Safari: tudo da seção 2 e o painel do assistente.

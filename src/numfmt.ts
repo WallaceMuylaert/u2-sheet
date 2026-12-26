@@ -9,6 +9,8 @@ export interface Regiao {
   diasCurtos: string[];
   am: string;
   pm: string;
+  /** Idioma dos nomes das funções ao editar (padrão: português com vírgula decimal, inglês com ponto). */
+  funcoes?: "pt" | "es" | "en" | undefined;
 }
 
 export const PT_BR: Regiao = {
@@ -31,6 +33,18 @@ export const EN_US: Regiao = {
   diasCurtos: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
   am: "AM",
   pm: "PM",
+};
+
+export const ES_ES: Regiao = {
+  decimal: ",",
+  milhar: ".",
+  meses: ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"],
+  mesesCurtos: ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sept", "oct", "nov", "dic"],
+  dias: ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"],
+  diasCurtos: ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"],
+  am: "a. m.",
+  pm: "p. m.",
+  funcoes: "es",
 };
 
 /** Formatos embutidos do Excel (ids sem definição no arquivo). */
@@ -262,7 +276,7 @@ function geral(v: number, r: Regiao): string {
 
 export function formatarValor(valor: number | string | boolean | null, codigo: string, r: Regiao = PT_BR): string {
   if (valor === null) return "";
-  if (typeof valor === "boolean") return valor ? "VERDADEIRO" : "FALSO";
+  if (typeof valor === "boolean") return r.funcoes === "es" ? (valor ? "VERDADERO" : "FALSO") : valor ? "VERDADEIRO" : "FALSO";
   const secs = secoes(codigo || "General");
   if (typeof valor === "string") {
     const sTexto = secs[3] ?? (secs.length === 1 && /@/.test(secs[0] ?? "") ? secs[0] : null);

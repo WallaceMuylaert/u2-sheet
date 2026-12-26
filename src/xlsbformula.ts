@@ -8,7 +8,7 @@ import { indiceParaColuna } from "./xlsx";
  */
 
 /** [nome, nº fixo de argumentos | -1 = variável]. Só índices conferidos; os demais desistem. */
-const FUNCOES: Record<number, [string, number]> = {
+export const FUNCOES_BIFF: Record<number, [string, number]> = {
   0: ["COUNT", -1], 1: ["IF", -1], 2: ["ISNA", 1], 3: ["ISERROR", 1], 4: ["SUM", -1], 5: ["AVERAGE", -1], 6: ["MIN", -1], 7: ["MAX", -1],
   8: ["ROW", -1], 9: ["COLUMN", -1], 10: ["NA", 0], 15: ["SIN", 1], 16: ["COS", 1], 17: ["TAN", 1], 18: ["ATAN", 1], 19: ["PI", 0],
   20: ["SQRT", 1], 21: ["EXP", 1], 22: ["LN", 1], 23: ["LOG10", 1], 24: ["ABS", 1], 25: ["INT", 1], 26: ["SIGN", 1], 27: ["ROUND", 2],
@@ -154,7 +154,7 @@ function decodificar(rgce: Uint8Array, ctx: ContextoFormula): string {
         if (classe === 0x21) {
           idx = d.getUint16(o, true);
           o += 2;
-          n = FUNCOES[idx]?.[1] ?? -2;
+          n = FUNCOES_BIFF[idx]?.[1] ?? -2;
           if (n < 0) throw new Desiste();
         } else {
           n = rgce[o]! & 0x7f;
@@ -163,7 +163,7 @@ function decodificar(rgce: Uint8Array, ctx: ContextoFormula): string {
           if (b8) idx &= 0x7fff;
           else if (idx & 0x8000) throw new Desiste(); // função do usuário
         }
-        const f = FUNCOES[idx];
+        const f = FUNCOES_BIFF[idx];
         if (!f) throw new Desiste();
         if (classe === 0x21 && f[1] !== n) throw new Desiste();
         if (pilha.length < n) throw new Desiste();

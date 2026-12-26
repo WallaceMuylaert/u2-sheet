@@ -43,6 +43,8 @@ const PT: Record<string, string> = {
   MARRED: "MROUND", PAR: "EVEN", "ÍMPAR": "ODD", QUOCIENTE: "QUOTIENT", MDC: "GCD", MMC: "LCM", FATORIAL: "FACT", RADIANOS: "RADIANS", GRAUS: "DEGREES",
   SEN: "SIN", COS: "COS", TAN: "TAN", ASEN: "ASIN", ACOS: "ACOS", ATAN: "ATAN", ATAN2: "ATAN2", "ALEATÓRIO": "RAND", "ALEATÓRIOENTRE": "RANDBETWEEN", SOMAQUAD: "SUMSQ",
   LIN: "ROW", COL: "COLUMN", LINS: "ROWS", COLS: "COLUMNS", PROC: "LOOKUP", "ÉERROS": "ISERR", "ÉLÓGICO": "ISLOGICAL", "ÉNÃOTEXTO": "ISNONTEXT", "ÉPAR": "ISEVEN", "ÉIMPAR": "ISODD", N: "N", T: "T",
+  // as novas (estatística, engenharia, banco de dados, títulos…), como no Excel em português
+  "DIST.NORM.N": "NORM.DIST", "DIST.NORMP.N": "NORM.S.DIST", "INV.NORM.N": "NORM.INV", "INV.NORMP.N": "NORM.S.INV", "DIST.NORM": "NORMDIST", "DIST.NORMP": "NORMSDIST", "INV.NORM": "NORMINV", "INV.NORMP": "NORMSINV", "PADRONIZAR": "STANDARDIZE", "DIST.LOGNORMAL.N": "LOGNORM.DIST", "INV.LOGNORMAL": "LOGNORM.INV", "DIST.LOGNORMAL": "LOGNORMDIST", "INV.LOG": "LOGINV", "DISTR.EXPON": "EXPON.DIST", "DISTEXPON": "EXPONDIST", "DIST.POISSON": "POISSON.DIST", "DISTR.BINOM": "BINOM.DIST", "DISTRBINOM": "BINOMDIST", "INV.BINOM": "BINOM.INV", "CRIT.BINOM": "CRITBINOM", "DIST.BIN.NEG.N": "NEGBINOM.DIST", "DIST.BIN.NEG": "NEGBINOMDIST", "DIST.HIPERGEOM.N": "HYPGEOM.DIST", "DIST.HIPERGEOM": "HYPGEOMDIST", "DIST.GAMA": "GAMMA.DIST", "DISTGAMA": "GAMMADIST", "INV.GAMA": "GAMMA.INV", "INVGAMA": "GAMMAINV", "LNGAMA": "GAMMALN", "LNGAMA.PRECISO": "GAMMALN.PRECISE", "GAMA": "GAMMA", "DIST.BETA": "BETA.DIST", "DISTBETA": "BETADIST", "INV.BETA": "BETA.INV", "BETA.ACUM.INV": "BETAINV", "DIST.QUIQUA": "CHISQ.DIST", "DIST.QUIQUA.CD": "CHISQ.DIST.RT", "DIST.QUI": "CHIDIST", "INV.QUIQUA": "CHISQ.INV", "INV.QUIQUA.CD": "CHISQ.INV.RT", "INV.QUI": "CHIINV", "TESTE.QUIQUA": "CHISQ.TEST", "TESTE.QUI": "CHITEST", "DIST.T": "T.DIST", "DIST.T.BC": "T.DIST.2T", "DIST.T.CD": "T.DIST.RT", "DISTT": "TDIST", "INV.T": "T.INV", "INV.T.BC": "T.INV.2T", "INVT": "TINV", "TESTE.T": "T.TEST", "TESTET": "TTEST", "DIST.F": "F.DIST", "DIST.F.CD": "F.DIST.RT", "DISTF": "FDIST", "INV.F": "F.INV", "INV.F.CD": "F.INV.RT", "INVF": "FINV", "TESTE.F": "F.TEST", "TESTEF": "FTEST", "TESTE.Z": "Z.TEST", "TESTEZ": "ZTEST", "DIST.WEIBULL": "WEIBULL.DIST", "INT.CONFIANÇA.NORM": "CONFIDENCE.NORM", "INT.CONFIANÇA": "CONFIDENCE", "INT.CONFIANÇA.T": "CONFIDENCE.T", "DISTORÇÃO": "SKEW", "DISTORÇÃO.P": "SKEW.P", "CURT": "KURT", "MÉDIA.INTERNA": "TRIMMEAN", "EPADYX": "STEYX", "ORDEM.PORCENTUAL": "PERCENTRANK", "ORDEM.PORCENTUAL.INC": "PERCENTRANK.INC", "ORDEM.PORCENTUAL.EXC": "PERCENTRANK.EXC", "MÉDIAA": "AVERAGEA", "MÁXIMOA": "MAXA", "MÍNIMOA": "MINA", "DESVPADA": "STDEVA", "DESVPADPA": "STDEVPA", "MODO.MULT": "MODE.MULT", "FREQÜÊNCIA": "FREQUENCY", "FREQUÊNCIA": "FREQUENCY", "TENDÊNCIA": "TREND", "CRESCIMENTO": "GROWTH", "PROJ.LIN": "LINEST", "PROJ.LOG": "LOGEST", "COSEC": "CSC", "COSECH": "CSCH", "RAIZPI": "SQRTPI", "FATDUPLO": "FACTDOUBLE", "SOMASEQÜÊNCIA": "SERIESSUM", "SOMASEQUENCIA": "SERIESSUM", "SOMAX2DY2": "SUMX2MY2", "SOMAX2SY2": "SUMX2PY2", "SOMAXMY2": "SUMXMY2", "ROMANO": "ROMAN", "ARÁBICO": "ARABIC", "MATRIZ.DETERM": "MDETERM", "MATRIZ.INVERSO": "MINVERSE", "TETO.MAT": "CEILING.MATH", "ARREDMULTB.MAT": "FLOOR.MATH", "TETO.PRECISO": "CEILING.PRECISE", "ARREDMULTB.PRECISO": "FLOOR.PRECISE", "PERMUTAS": "PERMUTATIONA", "AGREGAR": "AGGREGATE", "BINADEC": "BIN2DEC", "BINAHEX": "BIN2HEX", "BINAOCT": "BIN2OCT", "DECABIN": "DEC2BIN", "DECAHEX": "DEC2HEX", "DECAOCT": "DEC2OCT", "HEXABIN": "HEX2BIN", "HEXADEC": "HEX2DEC", "HEXAOCT": "HEX2OCT", "OCTABIN": "OCT2BIN", "OCTADEC": "OCT2DEC", "OCTAHEX": "OCT2HEX", "DEGRAU": "GESTEP", "FUNERRO": "ERF", "FUNERROCOMPL": "ERFC", "FUNERRO.PRECISO": "ERF.PRECISE", "FUNERROCOMPL.PRECISO": "ERFC.PRECISE", "COMPLEXO": "COMPLEX", "IMAGINÁRIO": "IMAGINARY", "IMARG": "IMARGUMENT", "IMCONJ": "IMCONJUGATE", "IMSOMA": "IMSUM", "IMSUBTR": "IMSUB", "IMPROD": "IMPRODUCT", "IMPOT": "IMPOWER", "IMRAIZ": "IMSQRT", "IMSENO": "IMSIN", "IMSENH": "IMSINH", "CONVERTER": "CONVERT", "BDSOMA": "DSUM", "BDMÉDIA": "DAVERAGE", "BDCONTAR": "DCOUNT", "BDCONTARA": "DCOUNTA", "BDMÁX": "DMAX", "BDMÍN": "DMIN", "BDEXTRAIR": "DGET", "BDMULTIPL": "DPRODUCT", "BDEST": "DSTDEV", "BDDESVPA": "DSTDEVP", "BDVAREST": "DVAR", "BDVARP": "DVARP", "MOEDA": "DOLLAR", "VALORPARATEXTO": "VALUETOTEXT", "MATRIZPARATEXTO": "ARRAYTOTEXT", "CODIFURL": "ENCODEURL", "FILTROXML": "FILTERXML", "NÚM.CARACTB": "LENB", "ESQUERDAB": "LEFTB", "DIREITAB": "RIGHTB", "EXT.TEXTOB": "MIDB", "PROCURARB": "FINDB", "LOCALIZARB": "SEARCHB", "MUDARB": "REPLACEB", "FONÉTICA": "PHONETIC", "DIAS360": "DAYS360", "FRAÇÃOANO": "YEARFRAC", "VALOR.TEMPO": "TIMEVALUE", "DIATRABALHOTOTAL.INTL": "NETWORKDAYS.INTL", "DIATRABALHO.INTL": "WORKDAY.INTL", "ÉFÓRMULA": "ISFORMULA", "FÓRMULATEXTO": "FORMULATEXT", "ÉREF": "ISREF", "TIPO.ERRO": "ERROR.TYPE", "TIPO": "TYPE", "PLAN": "SHEET", "PLANS": "SHEETS", "ÁREAS": "AREAS", "ENDEREÇO": "ADDRESS", "HIPERLINK": "HYPERLINK", "INFORMAÇÃO": "INFO", "CÉL": "CELL", "VFPLANO": "FVSCHEDULE", "ÉPGTO": "ISPMT", "MTIR": "MIRR", "XVPL": "XNPV", "XTIR": "XIRR", "PDURAÇÃO": "PDURATION", "BD": "DB", "BDD": "DDB", "BDV": "VDB", "PGTOJURACUM": "CUMIPMT", "PGTOCAPACUM": "CUMPRINC", "MOEDADEC": "DOLLARDE", "MOEDAFRA": "DOLLARFR", "OTNVALOR": "TBILLPRICE", "OTNLUCRO": "TBILLYIELD", "OTN": "TBILLEQ", "JUROSACUM": "ACCRINT", "JUROSACUMV": "ACCRINTM", "DESC": "DISC", "TAXAJUROS": "INTRATE", "RECEBER": "RECEIVED", "PREÇODESC": "PRICEDISC", "LUCRODESC": "YIELDDISC", "PREÇOVENC": "PRICEMAT", "LUCROVENC": "YIELDMAT", "CUPNÚM": "COUPNUM", "CUPDATAANT": "COUPPCD", "CUPDATAPRÓX": "COUPNCD", "CUPDIASINLIQ": "COUPDAYBS", "CUPDIAS": "COUPDAYS", "CUPDIASPRÓX": "COUPDAYSNC", "PREÇO": "PRICE", "LUCRO": "YIELD", "DURAÇÃO": "DURATION", "MDURAÇÃO": "MDURATION",
   PGTO: "PMT", VF: "FV", VP: "PV", NPER: "NPER", VPL: "NPV", TIR: "IRR", TAXA: "RATE", "DESVPAD.A": "STDEV.S", "DESVPAD.P": "STDEV.P", "VAR.A": "VAR.S", DESVPAD: "STDEV", DESVPADP: "STDEVP", "CONT.NÚM": "COUNT", VERDADEIRO: "TRUE", FALSO: "FALSE",
 };
 const semAcento = (s: string): string => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
@@ -52,14 +54,47 @@ for (const [pt, en] of Object.entries(PT)) if (!(en in EN_PARA_PT) && !pt.includ
 // nomes com acento, como o Excel em português mostra
 Object.assign(EN_PARA_PT, { AVERAGE: "MÉDIA", MIN: "MÍNIMO", MAX: "MÁXIMO", NOT: "NÃO", POWER: "POTÊNCIA", SQRT: "RAIZ", INDEX: "ÍNDICE", MATCH: "CORRESP", MID: "EXT.TEXTO", LEN: "NÚM.CARACT", UPPER: "MAIÚSCULA", LOWER: "MINÚSCULA", PROPER: "PRI.MAIÚSCULA", VALUE: "VALOR", ISNUMBER: "ÉNÚM", ISTEXT: "ÉTEXTO", ISBLANK: "ÉCÉL.VAZIA", ISERROR: "ÉERRO", ISNA: "É.NÃO.DISP", NA: "NÃO.DISP", MONTH: "MÊS", COUNT: "CONT.NÚM", COUNTBLANK: "CONTAR.VAZIO", ROUNDUP: "ARREDONDAR.PARA.CIMA", ROUNDDOWN: "ARREDONDAR.PARA.BAIXO" });
 
+/** Nomes das funções em espanhol (Excel em espanhol) -> inglês. Nenhum coincide com um nome em português de outra função. */
+const ES: Record<string, string> = {
+  SUMA: "SUM", PROMEDIO: "AVERAGE", MIN: "MIN", MAX: "MAX", CONTAR: "COUNT", CONTARA: "COUNTA", "CONTAR.BLANCO": "COUNTBLANK", SI: "IF", "SI.ERROR": "IFERROR", "SI.CONJUNTO": "IFS",
+  "SI.ND": "IFNA", Y: "AND", O: "OR", NO: "NOT", XO: "XOR", REDONDEAR: "ROUND", "REDONDEAR.MAS": "ROUNDUP", "REDONDEAR.MENOS": "ROUNDDOWN", POTENCIA: "POWER", RAIZ: "SQRT",
+  "SUMAR.SI": "SUMIF", "SUMAR.SI.CONJUNTO": "SUMIFS", "CONTAR.SI": "COUNTIF", "CONTAR.SI.CONJUNTO": "COUNTIFS", "PROMEDIO.SI": "AVERAGEIF", "PROMEDIO.SI.CONJUNTO": "AVERAGEIFS",
+  "MAX.SI.CONJUNTO": "MAXIFS", "MIN.SI.CONJUNTO": "MINIFS", SUMAPRODUCTO: "SUMPRODUCT", BUSCARV: "VLOOKUP", BUSCARH: "HLOOKUP", BUSCARX: "XLOOKUP", BUSCAR: "LOOKUP", INDICE: "INDEX",
+  COINCIDIR: "MATCH", "COINCIDIRX": "XMATCH", ELEGIR: "CHOOSE", IZQUIERDA: "LEFT", DERECHA: "RIGHT", EXTRAE: "MID", LARGO: "LEN", MAYUSC: "UPPER", MINUSC: "LOWER", NOMPROPIO: "PROPER",
+  ESPACIOS: "TRIM", CONCATENAR: "CONCATENATE", CONCAT: "CONCAT", TEXTO: "TEXT", VALOR: "VALUE", IGUAL: "EXACT", ESNUMERO: "ISNUMBER", ESTEXTO: "ISTEXT", ESBLANCO: "ISBLANK",
+  ESERROR: "ISERROR", ESERR: "ISERR", ESNOD: "ISNA", ESLOGICO: "ISLOGICAL", ESNOTEXTO: "ISNONTEXT", "ES.PAR": "ISEVEN", "ES.IMPAR": "ISODD", NOD: "NA", HOY: "TODAY", AHORA: "NOW",
+  FECHA: "DATE", "AÑO": "YEAR", MES: "MONTH", DIA: "DAY", DIASEM: "WEEKDAY", HORA: "HOUR", MINUTO: "MINUTE", SEGUNDO: "SECOND", NSHORA: "TIME", FECHANUMERO: "DATEVALUE",
+  "FECHA.MES": "EDATE", "FIN.MES": "EOMONTH", SIFECHA: "DATEDIF", DIAS: "DAYS", "DIAS.LAB": "NETWORKDAYS", "DIA.LAB": "WORKDAY", "NUM.DE.SEMANA": "WEEKNUM", "ISO.NUM.DE.SEMANA": "ISOWEEKNUM",
+  MEDIANA: "MEDIAN", "K.ESIMO.MAYOR": "LARGE", "K.ESIMO.MENOR": "SMALL", SUSTITUIR: "SUBSTITUTE", HALLAR: "SEARCH", ENCONTRAR: "FIND", REEMPLAZAR: "REPLACE", ENTERO: "INT", RESIDUO: "MOD",
+  ABS: "ABS", PI: "PI", REPETIR: "REPT", UNIRCADENAS: "TEXTJOIN", "MULTIPLO.SUPERIOR": "CEILING", "MULTIPLO.INFERIOR": "FLOOR", TRUNCAR: "TRUNC", ORDENAR: "SORT", ORDENARPOR: "SORTBY",
+  FILTRAR: "FILTER", UNICOS: "UNIQUE", SECUENCIA: "SEQUENCE", TRANSPONER: "TRANSPOSE", PERCENTIL: "PERCENTILE", "PERCENTIL.INC": "PERCENTILE.INC", "PERCENTIL.EXC": "PERCENTILE.EXC",
+  CUARTIL: "QUARTILE", "CUARTIL.INC": "QUARTILE.INC", "CUARTIL.EXC": "QUARTILE.EXC", JERARQUIA: "RANK", "JERARQUIA.EQV": "RANK.EQ", "JERARQUIA.MEDIA": "RANK.AVG", MODA: "MODE", "MODA.UNO": "MODE.SNGL",
+  "COEF.DE.CORREL": "CORREL", PENDIENTE: "SLOPE", "INTERSECCION.EJE": "INTERCEPT", PRONOSTICO: "FORECAST", DESVEST: "STDEV", "DESVEST.M": "STDEV.S", "DESVEST.P": "STDEV.P", DESVESTP: "STDEVP",
+  VAR: "VAR", "VAR.S": "VAR.S", "VAR.P": "VAR.P", VARP: "VARP", PRODUCTO: "PRODUCT", "SUMA.CUADRADOS": "SUMSQ", COMBINAT: "COMBIN", FACT: "FACT", "M.C.D": "GCD", "M.C.M": "LCM",
+  SIGNO: "SIGN", LN: "LN", LOG: "LOG", LOG10: "LOG10", EXP: "EXP", SENO: "SIN", COS: "COS", TAN: "TAN", ASENO: "ASIN", ACOS: "ACOS", ATAN: "ATAN", ATAN2: "ATAN2", GRADOS: "DEGREES", RADIANES: "RADIANS",
+  ALEATORIO: "RAND", "ALEATORIO.ENTRE": "RANDBETWEEN", MATRIZALEAT: "RANDARRAY", "REDOND.MULT": "MROUND", "REDONDEA.PAR": "EVEN", "REDONDEA.IMPAR": "ODD", COCIENTE: "QUOTIENT",
+  FILA: "ROW", COLUMNA: "COLUMN", FILAS: "ROWS", COLUMNAS: "COLUMNS", DESREF: "OFFSET", INDIRECTO: "INDIRECT", CARACTER: "CHAR", UNICAR: "UNICHAR", CODIGO: "CODE", LIMPIAR: "CLEAN",
+  "VALOR.NUMERO": "NUMBERVALUE", TEXTOANTES: "TEXTBEFORE", TEXTODESPUES: "TEXTAFTER", DIVIDIRTEXTO: "TEXTSPLIT", APILARV: "VSTACK", APILARH: "HSTACK", TOMAR: "TAKE",
+  EXCLUIR: "DROP", ELEGIRCOLS: "CHOOSECOLS", ELEGIRFILAS: "CHOOSEROWS", ENFILA: "TOROW", ENCOL: "TOCOL", AJUSTARFILAS: "WRAPROWS", AJUSTARCOLS: "WRAPCOLS", EXPANDIR: "EXPAND", "MMULT": "MMULT",
+  PAGO: "PMT", VF: "FV", VA: "PV", NPER: "NPER", VNA: "NPV", TIR: "IRR", TASA: "RATE", PAGOINT: "IPMT", PAGOPRIN: "PPMT", SUBTOTALES: "SUBTOTAL", AGREGAR: "AGGREGATE", CAMBIAR: "SWITCH",
+  VERDADERO: "TRUE", FALSO: "FALSE", AGRUPARPOR: "GROUPBY", PIVOTARPOR: "PIVOTBY", LET: "LET", LAMBDA: "LAMBDA", MAP: "MAP", REDUCE: "REDUCE", SCAN: "SCAN", BYROW: "BYROW", BYCOL: "BYCOL",
+  "ISOMITTED": "ISOMITTED", N: "N", T: "T",
+};
+const ES_NORM: Record<string, string> = Object.fromEntries(Object.entries(ES).map(([k, v]) => [semAcento(k), v]));
+const EN_PARA_ES: Record<string, string> = {};
+for (const [es, en] of Object.entries(ES)) if (!(en in EN_PARA_ES) && true) EN_PARA_ES[en] = es;
+
 export function nomeEmIngles(nome: string): string {
   // o Excel grava as funções criadas depois de 2007 com prefixo: _xlfn.XLOOKUP, _xlfn._xlws.SORT
   const n = semAcento(nome).replace(/^(_XLFN\.)?(_XLWS\.)?/, "");
-  return PT_NORM[n] ?? n;
+  // português primeiro (é a região padrão); o espanhol só quando o nome não é de função em português
+  return PT_NORM[n] ?? ES_NORM[n] ?? n;
 }
 
 /** Funções que o Excel só reconhece no arquivo com o prefixo "_xlfn." (sem ele, viram #NOME?). */
-const COM_PREFIXO = new Set(["STDEV.S", "STDEV.P", "VAR.S", "VAR.P", "IFS", "IFNA", "SWITCH", "XOR", "MAXIFS", "MINIFS", "CONCAT", "TEXTJOIN", "XLOOKUP", "DAYS", "ISOWEEKNUM", "NUMBERVALUE", "UNICHAR", "UNICODE", "TEXTBEFORE", "TEXTAFTER", "UNIQUE", "SEQUENCE", "SORTBY", "XMATCH", "TAKE", "DROP", "CHOOSECOLS", "CHOOSEROWS", "HSTACK", "VSTACK", "TOCOL", "TOROW", "TEXTSPLIT", "PERCENTILE.INC", "PERCENTILE.EXC", "QUARTILE.INC", "QUARTILE.EXC", "RANK.EQ", "RANK.AVG", "MODE.SNGL", "COVARIANCE.P", "COVARIANCE.S", "FORECAST.LINEAR", "LET", "LAMBDA", "MAP", "REDUCE", "SCAN", "BYROW", "BYCOL", "MAKEARRAY", "EXPAND", "WRAPROWS", "WRAPCOLS", "RANDARRAY", "ISOMITTED", "ANCHORARRAY", "SINGLE", "GROUPBY", "PIVOTBY"]);
+const COM_PREFIXO = new Set(["STDEV.S", "STDEV.P", "VAR.S", "VAR.P", "IFS", "IFNA", "SWITCH", "XOR", "MAXIFS", "MINIFS", "CONCAT", "TEXTJOIN", "XLOOKUP", "DAYS", "ISOWEEKNUM", "NUMBERVALUE", "UNICHAR", "UNICODE", "TEXTBEFORE", "TEXTAFTER", "UNIQUE", "SEQUENCE", "SORTBY", "XMATCH", "TAKE", "DROP", "CHOOSECOLS", "CHOOSEROWS", "HSTACK", "VSTACK", "TOCOL", "TOROW", "TEXTSPLIT", "PERCENTILE.INC", "PERCENTILE.EXC", "QUARTILE.INC", "QUARTILE.EXC", "RANK.EQ", "RANK.AVG", "MODE.SNGL", "COVARIANCE.P", "COVARIANCE.S", "FORECAST.LINEAR", "LET", "LAMBDA", "MAP", "REDUCE", "SCAN", "BYROW", "BYCOL", "MAKEARRAY", "EXPAND", "WRAPROWS", "WRAPCOLS", "RANDARRAY", "ISOMITTED", "ANCHORARRAY", "SINGLE", "GROUPBY", "PIVOTBY",
+  // as do Excel 2010 em diante (sem o prefixo, o Excel mostra #NOME?)
+  "NORM.DIST", "NORM.S.DIST", "NORM.INV", "NORM.S.INV", "LOGNORM.DIST", "LOGNORM.INV", "EXPON.DIST", "POISSON.DIST", "BINOM.DIST", "BINOM.DIST.RANGE", "BINOM.INV", "NEGBINOM.DIST", "HYPGEOM.DIST", "GAMMA.DIST", "GAMMA.INV", "BETA.DIST", "BETA.INV", "CHISQ.DIST", "CHISQ.DIST.RT", "CHISQ.INV", "CHISQ.INV.RT", "CHISQ.TEST", "T.DIST", "T.DIST.2T", "T.DIST.RT", "T.INV", "T.INV.2T", "T.TEST", "F.DIST", "F.DIST.RT", "F.INV", "F.INV.RT", "F.TEST", "Z.TEST", "WEIBULL.DIST", "CONFIDENCE.NORM", "CONFIDENCE.T", "PERCENTRANK.INC", "PERCENTRANK.EXC", "MODE.MULT", "GAMMA", "GAMMALN.PRECISE", "PHI", "GAUSS", "SKEW.P", "CEILING.MATH", "CEILING.PRECISE", "FLOOR.MATH", "FLOOR.PRECISE", "ISO.CEILING", "ECMA.CEILING", "COMBINA", "PERMUTATIONA", "ACOT", "ACOTH", "COT", "COTH", "CSC", "CSCH", "SEC", "SECH", "ARABIC", "BASE", "DECIMAL", "MUNIT", "BITAND", "BITOR", "BITXOR", "BITLSHIFT", "BITRSHIFT", "ERF.PRECISE", "ERFC.PRECISE", "IMCOSH", "IMCOT", "IMCSC", "IMCSCH", "IMSEC", "IMSECH", "IMSINH", "IMTAN", "NETWORKDAYS.INTL", "WORKDAY.INTL", "AGGREGATE", "FORMULATEXT", "ISFORMULA", "SHEET", "SHEETS", "PDURATION", "RRI", "ENCODEURL", "FILTERXML", "VALUETOTEXT", "ARRAYTOTEXT", "REGEXTEST", "REGEXEXTRACT", "REGEXREPLACE", "TRIMRANGE", "PERCENTOF"]);
 /** SORT e FILTER levem também o "_xlws.": _xlfn._xlws.SORT. */
 const COM_XLWS = new Set(["SORT", "FILTER"]);
 
@@ -690,17 +725,17 @@ function refTexto(p: Ponto): string {
 const abaTexto = (a: string | null): string => (a === null ? "" : /^[A-Za-z_][\w.]*$/.test(a) ? `${a}!` : `'${a.replace(/'/g, "''")}'!`);
 
 /** `nomes`: "en" é a forma do arquivo (com os prefixos _xlfn. e _xlpm.); "pt" e "tela" são o que a pessoa vê. */
-export function paraTexto(n: Nodo, modo: Modo = MODO_ARQUIVO, nomes: "en" | "pt" | "tela" = "en", pai = -1): string {
+export function paraTexto(n: Nodo, modo: Modo = MODO_ARQUIVO, nomes: "en" | "pt" | "es" | "tela" = "en", pai = -1): string {
   const rec = (x: Nodo, p = -1): string => paraTexto(x, modo, nomes, p);
   switch (n.t) {
     case "num": return String(n.v).replace(".", modo.decimal);
     case "str": return `"${n.v.replace(/"/g, '""')}"`;
-    case "bool": return nomes === "pt" ? (n.v ? "VERDADEIRO" : "FALSO") : n.v ? "TRUE" : "FALSE";
+    case "bool": return nomes === "pt" ? (n.v ? "VERDADEIRO" : "FALSO") : nomes === "es" ? (n.v ? "VERDADERO" : "FALSO") : n.v ? "TRUE" : "FALSE";
     case "err": return n.v;
     case "vazio": return "";
     case "tabelaRef": return textoTabelaRef(n, modo.sep);
     case "nome":
-      if (n.eta) return nomes === "pt" ? (EN_PARA_PT[n.eta] ?? n.eta) : nomes === "en" ? `_xleta.${n.eta}` : n.eta;
+      if (n.eta) return nomes === "pt" ? (EN_PARA_PT[n.eta] ?? n.eta) : nomes === "es" ? (EN_PARA_ES[n.eta] ?? n.eta) : nomes === "en" ? `_xleta.${n.eta}` : n.eta;
       if (n.opcional) return `[${n.local && nomes === "en" ? `_xlpm.${n.nome}` : n.nome}]`;
       return n.local && nomes === "en" ? `_xlpm.${n.nome}` : n.nome;
     case "valor": throw new Error("valor de cálculo não tem texto");
@@ -727,7 +762,7 @@ export function paraTexto(n: Nodo, modo: Modo = MODO_ARQUIVO, nomes: "en" | "pt"
       }
       const nome = n.local
         ? `${nomes === "en" ? "_xlpm." : ""}${n.orig}`
-        : (n.orig ?? (nomes === "pt" ? (EN_PARA_PT[n.nome] ?? n.nome) : nomes === "tela" ? n.nome : COM_XLWS.has(n.nome) ? `_xlfn._xlws.${n.nome}` : COM_PREFIXO.has(n.nome) ? `_xlfn.${n.nome}` : n.nome));
+        : (n.orig ?? (nomes === "pt" ? (EN_PARA_PT[n.nome] ?? n.nome) : nomes === "es" ? (EN_PARA_ES[n.nome] ?? n.nome) : nomes === "tela" ? n.nome : COM_XLWS.has(n.nome) ? `_xlfn._xlws.${n.nome}` : COM_PREFIXO.has(n.nome) ? `_xlfn.${n.nome}` : n.nome));
       return `${nome}(${n.args.map((a) => rec(a)).join(modo.sep)})`;
     }
     case "bin": {
@@ -741,7 +776,7 @@ export function paraTexto(n: Nodo, modo: Modo = MODO_ARQUIVO, nomes: "en" | "pt"
 /** Fórmula guardada no arquivo (inglês) -> o que se mostra ao editar (idioma da região). */
 export function formulaParaTela(formula: string, r: Regiao): string {
   try {
-    return paraTexto(analisar(formula), modoDaRegiao(r), r.decimal === "," ? "pt" : "tela");
+    return paraTexto(analisar(formula), modoDaRegiao(r), r.funcoes ?? (r.decimal === "," ? "pt" : "tela"));
   } catch {
     return formula;
   }
@@ -933,7 +968,7 @@ function paraTextoV(x: V, r: Regiao): string | ErroF {
   if (ehErro(v)) return v;
   if (v === null) return "";
   if (typeof v === "number") return formatarValor(v, "General", r);
-  if (typeof v === "boolean") return r.decimal === "," ? (v ? "VERDADEIRO" : "FALSO") : v ? "TRUE" : "FALSE";
+  if (typeof v === "boolean") return r.funcoes === "es" ? (v ? "VERDADERO" : "FALSO") : r.decimal === "," ? (v ? "VERDADEIRO" : "FALSO") : v ? "TRUE" : "FALSE";
   return v;
 }
 
@@ -944,7 +979,7 @@ function paraBool(x: V): boolean | ErroF {
   if (typeof v === "boolean") return v;
   if (typeof v === "number") return v !== 0;
   const u = semAcento(v);
-  if (u === "TRUE" || u === "VERDADEIRO") return true;
+  if (u === "TRUE" || u === "VERDADEIRO" || u === "VERDADERO") return true;
   if (u === "FALSE" || u === "FALSO") return false;
   return E.VALUE;
 }
@@ -2992,6 +3027,1724 @@ const FUNCOES: Record<string, Fn> = {
     newton((r) => (r === 0 ? pv! + pmt! * n! + fv : pv! * (1 + r) ** n! + (pmt! * (1 + r * tipo) * ((1 + r) ** n! - 1)) / r + fv), palpite))),
 };
 
+
+// ------------------------------------------------------------------ mais funções (matemática, engenharia, banco de dados, texto, datas, informação, financeiras)
+
+const umInt = (f: (x: number) => number | ErroF): Fn => um((x) => f(Math.trunc(x)));
+const ehNum = (x: Escalar): x is number => typeof x === "number";
+/** Lista de números de um argumento, sem texto nem vazio (como SOMA). */
+const nums = (x: V | undefined): number[] => (x === undefined ? [] : achatar(x).filter(ehNum));
+
+// ---- bases (binário, octal, hexadecimal) com complemento de dois em 10 dígitos, como o Excel
+function deBase(t: string, base: number, nome: string): number | ErroF {
+  const s = t.trim().toUpperCase();
+  const valido = base === 2 ? /^[01]{1,10}$/ : base === 8 ? /^[0-7]{1,10}$/ : /^[0-9A-F]{1,10}$/;
+  if (!valido.test(s)) return E.NUM;
+  const n = parseInt(s, base);
+  const total = base ** 10;
+  void nome;
+  return s.length === 10 && n >= total / 2 ? n - total : n;
+}
+function paraBase(n: number, base: number, casas: number | undefined): string | ErroF {
+  const lim = base === 2 ? 512 : base === 8 ? 536870912 : 549755813888;
+  if (!Number.isFinite(n) || n < -lim || n >= lim) return E.NUM;
+  const v = Math.trunc(n);
+  if (v < 0) return (base ** 10 + v).toString(base).toUpperCase();
+  const t = v.toString(base).toUpperCase();
+  if (casas === undefined) return t;
+  if (casas < t.length || casas > 10) return E.NUM;
+  return t.padStart(Math.trunc(casas), "0");
+}
+const conversaoDeBase = (de: number, para: number | null): Fn => forte(([a, k]) => {
+  const t = paraTextoV(a ?? null, PT_BR);
+  if (ehErro(t)) return t;
+  const n = de === 10 ? paraNumero(a ?? null) : deBase(t, de, "");
+  if (ehErro(n)) return n;
+  if (para === null) return n;
+  const casas = k === undefined || k === null ? undefined : paraNumero(k);
+  if (ehErro(casas)) return casas;
+  return paraBase(n, para, casas);
+});
+
+// ---- números complexos em texto ("3+4i"), como o Excel
+type Cx = [number, number, string];
+function lerComplexo(x: Escalar): Cx | ErroF {
+  if (typeof x === "number") return [x, 0, "i"];
+  const t = String(x ?? "").replace(/\s/g, "");
+  if (t === "") return [0, 0, "i"];
+  const m = /^([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)?(?:([+-](?:\d+\.?\d*|\.\d+)?(?:[eE][+-]?\d+)?)?([ij]))?$/.exec(t);
+  if (!m || (m[1] === undefined && m[3] === undefined)) return E.NUM;
+  const re = m[1] !== undefined && m[3] === undefined ? Number(m[1]) : m[3] !== undefined && m[2] === undefined && m[1] !== undefined ? 0 : Number(m[1] ?? 0);
+  let im = 0;
+  if (m[3] !== undefined) {
+    const coef = m[2] ?? (m[1] !== undefined && m[2] === undefined ? m[1] : "+");
+    im = coef === "+" || coef === "" ? 1 : coef === "-" ? -1 : Number(coef);
+    if (m[2] === undefined && m[1] !== undefined) return [0, Number(m[1]), m[3]];
+  }
+  return [re, im, m[3] ?? "i"];
+}
+function textoComplexo(re: number, im: number, suf = "i"): string | ErroF {
+  if (!Number.isFinite(re) || !Number.isFinite(im)) return E.NUM;
+  const f = (n: number): string => String(Math.round(n * 1e15) / 1e15);
+  if (im === 0) return f(re);
+  const i = im === 1 ? "" : im === -1 ? "-" : f(im);
+  if (re === 0) return `${i}${suf}`;
+  return `${f(re)}${im > 0 ? "+" : ""}${i}${suf}`;
+}
+const cx1 = (f: (a: number, b: number) => [number, number] | number | ErroF): Fn => forte(([x]) => {
+  const z = lerComplexo(primeiro(x ?? null));
+  if (ehErro(z)) return z;
+  const r = f(z[0], z[1]);
+  return ehErro(r) ? r : typeof r === "number" ? r : textoComplexo(r[0], r[1], z[2]);
+});
+const cxMul = (a: number, b: number, c: number, d: number): [number, number] => [a * c - b * d, a * d + b * c];
+const cxExp = (a: number, b: number): [number, number] => [Math.exp(a) * Math.cos(b), Math.exp(a) * Math.sin(b)];
+const cxLn = (a: number, b: number): [number, number] | ErroF => (a === 0 && b === 0 ? E.NUM : [Math.log(Math.hypot(a, b)), Math.atan2(b, a)]);
+const cxDiv = (a: number, b: number, c: number, d: number): [number, number] | ErroF => {
+  const q = c * c + d * d;
+  return q === 0 ? E.NUM : [(a * c + b * d) / q, (b * c - a * d) / q];
+};
+
+// ---- romanos
+const ROMANOS: Array<[number, string]> = [[1000, "M"], [900, "CM"], [500, "D"], [400, "CD"], [100, "C"], [90, "XC"], [50, "L"], [40, "XL"], [10, "X"], [9, "IX"], [5, "V"], [4, "IV"], [1, "I"]];
+
+// ---- banco de dados (BDSOMA…): banco com cabeçalho, campo (nome ou número) e critérios (cabeçalho + linhas: linha = OU, colunas = E)
+function linhasDoBanco(banco: V, campo: V, crit: V): { valores: Escalar[] } | ErroF {
+  const b = matriz(banco);
+  const k = matriz(crit);
+  if (b.length < 1 || k.length < 1) return E.VALUE;
+  const cab = b[0]!.map((x) => String(x ?? "").trim().toLowerCase());
+  const f = primeiro(campo);
+  let col: number;
+  if (typeof f === "number") col = Math.trunc(f) - 1;
+  else col = cab.indexOf(String(f ?? "").trim().toLowerCase());
+  if (col < 0 || col >= cab.length) return E.VALUE;
+  const kcab = k[0]!.map((x) => cab.indexOf(String(x ?? "").trim().toLowerCase()));
+  const regras = k.slice(1).map((linha) => linha.map((v, j) => (v === null || v === "" || kcab[j]! < 0 ? null : { c: kcab[j]!, f: criterio(v) })).filter((x): x is { c: number; f: (v: Escalar) => boolean } => x !== null));
+  const valores: Escalar[] = [];
+  for (const linha of b.slice(1)) {
+    const passa = !regras.length || regras.some((r) => r.every(({ c, f: teste }) => teste(linha[c] ?? null)));
+    if (passa) valores.push(linha[col] ?? null);
+  }
+  return { valores };
+}
+const bd = (f: (valores: Escalar[]) => V): Fn => forte(([b, campo, crit]) => {
+  const r = linhasDoBanco(b ?? null, campo ?? null, crit ?? null);
+  return ehErro(r) ? r : f(r.valores);
+});
+const media = (n: number[]): number => n.reduce((s, x) => s + x, 0) / n.length;
+const varianciaDe = (n: number[], amostra: boolean): number | ErroF => {
+  if (n.length < (amostra ? 2 : 1)) return E.DIV0;
+  const m = media(n);
+  return n.reduce((s, x) => s + (x - m) ** 2, 0) / (n.length - (amostra ? 1 : 0));
+};
+
+// ---- datas
+const dias360 = (ini: number, fim: number, europeu: boolean): number => {
+  const a = dataDeSerial(Math.floor(ini));
+  const b = dataDeSerial(Math.floor(fim));
+  let [d1, m1, y1] = [a.getUTCDate(), a.getUTCMonth() + 1, a.getUTCFullYear()];
+  let [d2, m2, y2] = [b.getUTCDate(), b.getUTCMonth() + 1, b.getUTCFullYear()];
+  const ultimoDia = (d: Date): boolean => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate() === d.getUTCDate();
+  if (europeu) {
+    if (d1 === 31) d1 = 30;
+    if (d2 === 31) d2 = 30;
+  } else {
+    const fev = (d: Date): boolean => d.getUTCMonth() === 1 && ultimoDia(d);
+    if (fev(a) && fev(b)) d2 = 30;
+    if (fev(a)) d1 = 30;
+    if (d2 === 31 && d1 >= 30) d2 = 30;
+    if (d1 === 31) d1 = 30;
+  }
+  void m1, y1, m2, y2;
+  return (y2 - y1) * 360 + (m2 - m1) * 30 + (d2 - d1);
+};
+/** Fim de semana do .INTL: número (1 = sábado e domingo…) ou "0000011". */
+function fimDeSemana(x: V | undefined): boolean[] | ErroF {
+  const v = x === undefined ? 1 : primeiro(x);
+  const dias = [false, false, false, false, false, false, false]; // segunda … domingo
+  if (typeof v === "string") {
+    if (!/^[01]{7}$/.test(v) || v === "1111111") return E.VALUE;
+    return [...v].map((ch) => ch === "1");
+  }
+  const n = v === null ? 1 : paraNumero(v);
+  if (ehErro(n)) return n;
+  const pares: Record<number, [number, number]> = { 1: [5, 6], 2: [6, 0], 3: [0, 1], 4: [1, 2], 5: [2, 3], 6: [3, 4], 7: [4, 5] };
+  if (pares[n]) for (const i of pares[n]!) dias[i] = true;
+  else if (n >= 11 && n <= 17) dias[(n - 11 + 6) % 7] = true;
+  else return E.NUM;
+  return dias;
+}
+const ehDiaUtilIntl = (serial: number, fim: boolean[], feriados: Set<number>): boolean => !fim[(dataDeSerial(serial).getUTCDay() + 6) % 7] && !feriados.has(serial);
+
+const MAIS_FUNCOES: Record<string, Fn> = {
+  // matemática e trigonometria
+  ACOT: um((x) => Math.PI / 2 - Math.atan(x)),
+  ACOTH: um((x) => (Math.abs(x) <= 1 ? E.NUM : 0.5 * Math.log((x + 1) / (x - 1)))),
+  COT: um((x) => (x === 0 ? E.DIV0 : 1 / Math.tan(x))),
+  COTH: um((x) => (x === 0 ? E.DIV0 : 1 / Math.tanh(x))),
+  CSC: um((x) => (Math.sin(x) === 0 ? E.DIV0 : 1 / Math.sin(x))),
+  CSCH: um((x) => (x === 0 ? E.DIV0 : 1 / Math.sinh(x))),
+  SEC: um((x) => 1 / Math.cos(x)),
+  SECH: um((x) => 1 / Math.cosh(x)),
+  SQRTPI: um((x) => (x < 0 ? E.NUM : Math.sqrt(x * Math.PI))),
+  FACTDOUBLE: um((x) => {
+    const n = Math.trunc(x);
+    if (n < -1) return E.NUM;
+    let r = 1;
+    for (let k = n; k > 1; k -= 2) r *= k;
+    return r;
+  }),
+  MULTINOMIAL: comNum((n) => {
+    if (n.some((x) => x < 0)) return E.NUM;
+    const ks = n.map(Math.trunc);
+    const fat = (k: number): number => { let r = 1; for (let i = 2; i <= k; i++) r *= i; return r; };
+    return fat(ks.reduce((s, x) => s + x, 0)) / ks.reduce((s, x) => s * fat(x), 1);
+  }, false),
+  SERIESSUM: forte(([x, n, m, coef]) => {
+    const [a, b, c] = [paraNumero(x ?? null), paraNumero(n ?? null), paraNumero(m ?? null)];
+    if (ehErro(a)) return a;
+    if (ehErro(b)) return b;
+    if (ehErro(c)) return c;
+    const cs = achatar(coef ?? null);
+    let s = 0;
+    for (const [i, k] of cs.entries()) {
+      const v = paraNumero(k);
+      if (ehErro(v)) return v;
+      s += v * a ** (b + i * c);
+    }
+    return s;
+  }),
+  SUMX2MY2: forte(([a, b]) => somaDePares(a, b, (x, y) => x * x - y * y)),
+  SUMX2PY2: forte(([a, b]) => somaDePares(a, b, (x, y) => x * x + y * y)),
+  SUMXMY2: forte(([a, b]) => somaDePares(a, b, (x, y) => (x - y) ** 2)),
+  BASE: forte(([n, b, k]) => {
+    const [x, base] = [paraNumero(n ?? null), paraNumero(b ?? null)];
+    if (ehErro(x)) return x;
+    if (ehErro(base)) return base;
+    if (x < 0 || x >= 2 ** 53 || base < 2 || base > 36) return E.NUM;
+    const t = Math.trunc(x).toString(Math.trunc(base)).toUpperCase();
+    const casas = k === undefined || k === null ? 0 : paraNumero(k);
+    if (ehErro(casas)) return casas;
+    return t.padStart(Math.trunc(casas), "0");
+  }),
+  DECIMAL: forte(([t, b]) => {
+    const texto = paraTextoV(t ?? null, PT_BR);
+    const base = paraNumero(b ?? null);
+    if (ehErro(texto)) return texto;
+    if (ehErro(base)) return base;
+    const k = Math.trunc(base);
+    if (k < 2 || k > 36 || !texto.trim()) return E.NUM;
+    let r = 0;
+    for (const ch of texto.trim().toUpperCase()) {
+      const d = parseInt(ch, 36);
+      if (Number.isNaN(d) || d >= k) return E.NUM;
+      r = r * k + d;
+    }
+    return r;
+  }),
+  ROMAN: forte(([n]) => {
+    const x = paraNumero(n ?? null);
+    if (ehErro(x)) return x;
+    let v = Math.trunc(x);
+    if (v < 0 || v > 3999) return E.VALUE;
+    let r = "";
+    for (const [k, s] of ROMANOS) while (v >= k) { r += s; v -= k; }
+    return r;
+  }),
+  ARABIC: texto1((t) => {
+    const s = t.trim().toUpperCase();
+    const neg = s.startsWith("-");
+    const corpo = neg ? s.slice(1) : s;
+    if (!/^[MDCLXVI]*$/.test(corpo)) return E.VALUE;
+    const val: Record<string, number> = { M: 1000, D: 500, C: 100, L: 50, X: 10, V: 5, I: 1 };
+    let r = 0;
+    for (let i = 0; i < corpo.length; i++) {
+      const a = val[corpo[i]!]!;
+      const b = val[corpo[i + 1] ?? ""] ?? 0;
+      r += a < b ? -a : a;
+    }
+    return neg ? -r : r;
+  }),
+  MDETERM: forte(([a]) => {
+    const m = matriz(a ?? null);
+    const n = m.length;
+    if (!n || m.some((l) => l.length !== n)) return E.VALUE;
+    const x = m.map((l) => l.map((v) => (typeof v === "number" ? v : NaN)));
+    if (x.flat().some(Number.isNaN)) return E.VALUE;
+    let det = 1;
+    for (let i = 0; i < n; i++) {
+      let p = i;
+      for (let k = i + 1; k < n; k++) if (Math.abs(x[k]![i]!) > Math.abs(x[p]![i]!)) p = k;
+      if (x[p]![i] === 0) return 0;
+      if (p !== i) { [x[p], x[i]] = [x[i]!, x[p]!]; det = -det; }
+      det *= x[i]![i]!;
+      for (let k = i + 1; k < n; k++) {
+        const f = x[k]![i]! / x[i]![i]!;
+        for (let j = i; j < n; j++) x[k]![j]! -= f * x[i]![j]!;
+      }
+    }
+    return det;
+  }),
+  MINVERSE: forte(([a]) => {
+    const m = matriz(a ?? null);
+    const n = m.length;
+    if (!n || m.some((l) => l.length !== n)) return E.VALUE;
+    const x = m.map((l, i) => [...l.map((v) => (typeof v === "number" ? v : NaN)), ...Array.from({ length: n }, (_, j) => (i === j ? 1 : 0))]);
+    if (x.flat().some(Number.isNaN)) return E.VALUE;
+    for (let i = 0; i < n; i++) {
+      let p = i;
+      for (let k = i + 1; k < n; k++) if (Math.abs(x[k]![i]!) > Math.abs(x[p]![i]!)) p = k;
+      if (Math.abs(x[p]![i]!) < 1e-15) return E.NUM;
+      [x[p], x[i]] = [x[i]!, x[p]!];
+      const piv = x[i]![i]!;
+      for (let j = 0; j < 2 * n; j++) x[i]![j]! /= piv;
+      for (let k = 0; k < n; k++) {
+        if (k === i) continue;
+        const f = x[k]![i]!;
+        for (let j = 0; j < 2 * n; j++) x[k]![j]! -= f * x[i]![j]!;
+      }
+    }
+    return x.map((l) => l.slice(n));
+  }),
+  MUNIT: forte(([a]) => {
+    const n = paraNumero(a ?? null);
+    if (ehErro(n)) return n;
+    const k = Math.trunc(n);
+    if (k < 1 || k > 1000) return E.VALUE;
+    return Array.from({ length: k }, (_, i) => Array.from({ length: k }, (_, j) => (i === j ? 1 : 0)));
+  }),
+  "CEILING.MATH": forte(([x, s, modo]) => arredondarMultiplo(x, s, modo, "cima")),
+  "CEILING.PRECISE": forte(([x, s]) => arredondarMultiplo(x, s === undefined ? null : [[Math.abs(Number(primeiro(s) ?? 1))]], undefined, "cimaPreciso")),
+  "ISO.CEILING": forte(([x, s]) => arredondarMultiplo(x, s === undefined ? null : [[Math.abs(Number(primeiro(s) ?? 1))]], undefined, "cimaPreciso")),
+  "FLOOR.MATH": forte(([x, s, modo]) => arredondarMultiplo(x, s, modo, "baixo")),
+  "FLOOR.PRECISE": forte(([x, s]) => arredondarMultiplo(x, s === undefined ? null : [[Math.abs(Number(primeiro(s) ?? 1))]], undefined, "baixoPreciso")),
+  COMBINA: dois((n, k) => {
+    const [a, b] = [Math.trunc(n), Math.trunc(k)];
+    if (a < 0 || b < 0 || (a === 0 && b > 0)) return E.NUM;
+    let r = 1;
+    for (let i = 1; i <= b; i++) r = (r * (a + b - i)) / i;
+    return Math.round(r);
+  }),
+  PERMUTATIONA: dois((n, k) => (n < 0 || k < 0 ? E.NUM : Math.trunc(n) ** Math.trunc(k))),
+  GAMMA: um((x) => (x <= 0 && Number.isInteger(x) ? E.NUM : gama(x))),
+  GAMMALN: um((x) => (x <= 0 ? E.NUM : lnGama(x))),
+  "GAMMALN.PRECISE": um((x) => (x <= 0 ? E.NUM : lnGama(x))),
+
+  // engenharia
+  BIN2DEC: conversaoDeBase(2, null),
+  BIN2HEX: conversaoDeBase(2, 16),
+  BIN2OCT: conversaoDeBase(2, 8),
+  DEC2BIN: conversaoDeBase(10, 2),
+  DEC2HEX: conversaoDeBase(10, 16),
+  DEC2OCT: conversaoDeBase(10, 8),
+  HEX2BIN: conversaoDeBase(16, 2),
+  HEX2DEC: conversaoDeBase(16, null),
+  HEX2OCT: conversaoDeBase(16, 8),
+  OCT2BIN: conversaoDeBase(8, 2),
+  OCT2DEC: conversaoDeBase(8, null),
+  OCT2HEX: conversaoDeBase(8, 16),
+  BITAND: dois((a, b) => bits(a, b, (x, y) => x & y)),
+  BITOR: dois((a, b) => bits(a, b, (x, y) => x | y)),
+  BITXOR: dois((a, b) => bits(a, b, (x, y) => x ^ y)),
+  BITLSHIFT: dois((a, k) => (a < 0 || a >= 2 ** 48 || Math.abs(k) > 53 || !Number.isInteger(a) ? E.NUM : ((r) => (r >= 2 ** 48 ? E.NUM : r))(k >= 0 ? a * 2 ** Math.trunc(k) : Math.floor(a / 2 ** -Math.trunc(k))))),
+  BITRSHIFT: dois((a, k) => (a < 0 || a >= 2 ** 48 || Math.abs(k) > 53 || !Number.isInteger(a) ? E.NUM : ((r) => (r >= 2 ** 48 ? E.NUM : r))(k >= 0 ? Math.floor(a / 2 ** Math.trunc(k)) : a * 2 ** -Math.trunc(k)))),
+  DELTA: forte(([a, b]) => {
+    const x = paraNumero(a ?? null);
+    const y = b === undefined || b === null ? 0 : paraNumero(b);
+    if (ehErro(x)) return x;
+    if (ehErro(y)) return y;
+    return x === y ? 1 : 0;
+  }),
+  GESTEP: forte(([a, b]) => {
+    const x = paraNumero(a ?? null);
+    const y = b === undefined || b === null ? 0 : paraNumero(b);
+    if (ehErro(x)) return x;
+    if (ehErro(y)) return y;
+    return x >= y ? 1 : 0;
+  }),
+  ERF: forte(([a, b]) => {
+    const x = paraNumero(a ?? null);
+    if (ehErro(x)) return x;
+    if (b === undefined || b === null) return erf(x);
+    const y = paraNumero(b);
+    return ehErro(y) ? y : erf(y) - erf(x);
+  }),
+  "ERF.PRECISE": um(erf),
+  ERFC: um((x) => 1 - erf(x)),
+  "ERFC.PRECISE": um((x) => 1 - erf(x)),
+  COMPLEX: forte(([a, b, suf]) => {
+    const [re, im] = [paraNumero(a ?? null), paraNumero(b ?? null)];
+    if (ehErro(re)) return re;
+    if (ehErro(im)) return im;
+    const s = suf === undefined || suf === null ? "i" : String(primeiro(suf));
+    if (s !== "i" && s !== "j") return E.VALUE;
+    return textoComplexo(re, im, s);
+  }),
+  IMREAL: cx1((a) => a),
+  IMAGINARY: cx1((_, b) => b),
+  IMABS: cx1((a, b) => Math.hypot(a, b)),
+  IMARGUMENT: cx1((a, b) => (a === 0 && b === 0 ? E.DIV0 : Math.atan2(b, a))),
+  IMCONJUGATE: cx1((a, b) => [a, -b]),
+  IMSQRT: cx1((a, b) => { const r = Math.sqrt(Math.hypot(a, b)); const t = Math.atan2(b, a) / 2; return [r * Math.cos(t), r * Math.sin(t)]; }),
+  IMEXP: cx1(cxExp),
+  IMLN: cx1(cxLn),
+  IMLOG10: cx1((a, b) => { const l = cxLn(a, b); return ehErro(l) ? l : [l[0] / Math.LN10, l[1] / Math.LN10]; }),
+  IMLOG2: cx1((a, b) => { const l = cxLn(a, b); return ehErro(l) ? l : [l[0] / Math.LN2, l[1] / Math.LN2]; }),
+  IMSIN: cx1((a, b) => [Math.sin(a) * Math.cosh(b), Math.cos(a) * Math.sinh(b)]),
+  IMCOS: cx1((a, b) => [Math.cos(a) * Math.cosh(b), -Math.sin(a) * Math.sinh(b)]),
+  IMTAN: cx1((a, b) => cxDiv(Math.sin(a) * Math.cosh(b), Math.cos(a) * Math.sinh(b), Math.cos(a) * Math.cosh(b), -Math.sin(a) * Math.sinh(b))),
+  IMSINH: cx1((a, b) => [Math.sinh(a) * Math.cos(b), Math.cosh(a) * Math.sin(b)]),
+  IMCOSH: cx1((a, b) => [Math.cosh(a) * Math.cos(b), Math.sinh(a) * Math.sin(b)]),
+  IMSEC: cx1((a, b) => cxDiv(1, 0, Math.cos(a) * Math.cosh(b), -Math.sin(a) * Math.sinh(b))),
+  IMCSC: cx1((a, b) => cxDiv(1, 0, Math.sin(a) * Math.cosh(b), Math.cos(a) * Math.sinh(b))),
+  IMCOT: cx1((a, b) => cxDiv(Math.cos(a) * Math.cosh(b), -Math.sin(a) * Math.sinh(b), Math.sin(a) * Math.cosh(b), Math.cos(a) * Math.sinh(b))),
+  IMSECH: cx1((a, b) => cxDiv(1, 0, Math.cosh(a) * Math.cos(b), Math.sinh(a) * Math.sin(b))),
+  IMCSCH: cx1((a, b) => cxDiv(1, 0, Math.sinh(a) * Math.cos(b), Math.cosh(a) * Math.sin(b))),
+  IMPOWER: forte(([z, n]) => {
+    const c = lerComplexo(primeiro(z ?? null));
+    const k = paraNumero(n ?? null);
+    if (ehErro(c)) return c;
+    if (ehErro(k)) return k;
+    if (c[0] === 0 && c[1] === 0) return k > 0 ? "0" : E.NUM;
+    const r = Math.hypot(c[0], c[1]) ** k;
+    const t = Math.atan2(c[1], c[0]) * k;
+    return textoComplexo(r * Math.cos(t), r * Math.sin(t), c[2]);
+  }),
+  IMSUM: forte((vs) => imVarios(vs, (a, b) => [a[0] + b[0], a[1] + b[1]])),
+  IMPRODUCT: forte((vs) => imVarios(vs, (a, b) => cxMul(a[0], a[1], b[0], b[1]))),
+  IMSUB: forte(([x, y]) => imVarios([x ?? null, y ?? null], (a, b) => [a[0] - b[0], a[1] - b[1]])),
+  IMDIV: forte(([x, y]) => imVarios([x ?? null, y ?? null], (a, b) => cxDiv(a[0], a[1], b[0], b[1]))),
+
+  // banco de dados
+  DSUM: bd((v) => v.filter(ehNum).reduce((s, x) => s + x, 0)),
+  DAVERAGE: bd((v) => { const n = v.filter(ehNum); return n.length ? media(n) : E.DIV0; }),
+  DCOUNT: bd((v) => v.filter(ehNum).length),
+  DCOUNTA: bd((v) => v.filter((x) => x !== null && x !== "").length),
+  DMAX: bd((v) => { const n = v.filter(ehNum); return n.length ? Math.max(...n) : 0; }),
+  DMIN: bd((v) => { const n = v.filter(ehNum); return n.length ? Math.min(...n) : 0; }),
+  DPRODUCT: bd((v) => v.filter(ehNum).reduce((s, x) => s * x, 1)),
+  DGET: bd((v) => (v.length === 0 ? E.VALUE : v.length > 1 ? E.NUM : (v[0] ?? null))),
+  DSTDEV: bd((v) => { const r = varianciaDe(v.filter(ehNum), true); return ehErro(r) ? r : Math.sqrt(r); }),
+  DSTDEVP: bd((v) => { const r = varianciaDe(v.filter(ehNum), false); return ehErro(r) ? r : Math.sqrt(r); }),
+  DVAR: bd((v) => varianciaDe(v.filter(ehNum), true)),
+  DVARP: bd((v) => varianciaDe(v.filter(ehNum), false)),
+
+  // texto
+  DOLLAR: forte(([n, d], c) => {
+    const x = paraNumero(n ?? null);
+    const casas = d === undefined || d === null ? 2 : paraNumero(d);
+    if (ehErro(x)) return x;
+    if (ehErro(casas)) return casas;
+    const k = Math.trunc(casas);
+    const v = k >= 0 ? x : Math.round(x / 10 ** -k) * 10 ** -k;
+    const cod = `"R$ "#,##0${k > 0 ? `.${"0".repeat(k)}` : ""}`;
+    return formatarValor(v, `${cod};-${cod}`, c.regiao);
+  }),
+  LENB: texto1((t) => new TextEncoder().encode(t).length),
+  LEFTB: forte(([t, n], c) => { const s = paraTextoV(t ?? null, c.regiao); const k = n === undefined ? 1 : paraNumero(n); return ehErro(s) ? s : ehErro(k) ? k : s.slice(0, Math.max(0, k)); }),
+  RIGHTB: forte(([t, n], c) => { const s = paraTextoV(t ?? null, c.regiao); const k = n === undefined ? 1 : paraNumero(n); return ehErro(s) ? s : ehErro(k) ? k : k <= 0 ? "" : s.slice(-k); }),
+  MIDB: forte(([t, i, n], c) => { const s = paraTextoV(t ?? null, c.regiao); const a = paraNumero(i ?? null); const k = paraNumero(n ?? null); return ehErro(s) ? s : ehErro(a) ? a : ehErro(k) ? k : a < 1 || k < 0 ? E.VALUE : s.substr(a - 1, k); }),
+  VALUETOTEXT: forte(([v, f], c) => {
+    const x = primeiro(v ?? null);
+    const estrito = f !== undefined && paraNumero(f) === 1;
+    if (ehErro(x)) return x.codigo;
+    if (typeof x === "string") return estrito ? `"${x.replace(/"/g, '""')}"` : x;
+    return paraTextoV(x, c.regiao);
+  }),
+  ARRAYTOTEXT: forte(([v, f], c) => {
+    const m = matriz(v ?? null);
+    const estrito = f !== undefined && paraNumero(f) === 1;
+    const t = (x: Escalar): string => (ehErro(x) ? x.codigo : typeof x === "string" ? (estrito ? `"${x}"` : x) : (paraTextoV(x, c.regiao) as string));
+    if (!estrito) return m.flat().map(t).join(", ");
+    const sep = c.regiao.decimal === "," ? ";" : ",";
+    return `{${m.map((l) => l.map(t).join(sep)).join(c.regiao.decimal === "," ? "\\" : ";")}}`;
+  }),
+  ENCODEURL: texto1((t) => encodeURIComponent(t)),
+  REGEXTEST: forte(([t, p, m], c) => {
+    const s = paraTextoV(t ?? null, c.regiao);
+    const re = regex(p, m);
+    return ehErro(s) ? s : ehErro(re) ? re : re.test(s);
+  }),
+  REGEXEXTRACT: forte(([t, p, modo, m], c) => {
+    const s = paraTextoV(t ?? null, c.regiao);
+    const k = modo === undefined || modo === null ? 0 : paraNumero(modo);
+    if (ehErro(s)) return s;
+    if (ehErro(k)) return k;
+    const re = regex(p, m, k === 1);
+    if (ehErro(re)) return re;
+    if (k === 1) {
+      const todos = [...s.matchAll(re)].map((x) => [x[0]]);
+      return todos.length ? todos : E.NA;
+    }
+    const x = re.exec(s);
+    if (!x) return E.NA;
+    return k === 2 ? [x.slice(1).map((g) => g ?? "")] : x[0];
+  }),
+  REGEXREPLACE: forte(([t, p, troca, ocorr, m], c) => {
+    const s = paraTextoV(t ?? null, c.regiao);
+    const r = paraTextoV(troca ?? null, c.regiao);
+    const n = ocorr === undefined || ocorr === null ? 0 : paraNumero(ocorr);
+    if (ehErro(s)) return s;
+    if (ehErro(r)) return r;
+    if (ehErro(n)) return n;
+    const re = regex(p, m, true);
+    if (ehErro(re)) return re;
+    if (n === 0) return s.replace(re, r);
+    let i = 0;
+    const alvo = n > 0 ? n : [...s.matchAll(re)].length + n + 1;
+    return s.replace(re, (x) => (++i === alvo ? x.replace(new RegExp(re.source, re.flags.replace("g", "")), r) : x));
+  }),
+
+  // datas
+  DAYS360: forte(([a, b, m]) => {
+    const x = paraNumero(a ?? null);
+    const y = paraNumero(b ?? null);
+    if (ehErro(x)) return x;
+    if (ehErro(y)) return y;
+    return dias360(x, y, m !== undefined && !!primeiro(m));
+  }),
+  YEARFRAC: forte(([a, b, base]) => {
+    let x = paraNumero(a ?? null);
+    let y = paraNumero(b ?? null);
+    const k = base === undefined || base === null ? 0 : paraNumero(base);
+    if (ehErro(x)) return x;
+    if (ehErro(y)) return y;
+    if (ehErro(k)) return k;
+    [x, y] = [Math.floor(Math.min(x, y)), Math.floor(Math.max(x, y))];
+    switch (Math.trunc(k)) {
+      case 0: return dias360(x, y, false) / 360;
+      case 1: {
+        const a1 = dataDeSerial(x).getUTCFullYear();
+        const a2 = dataDeSerial(y).getUTCFullYear();
+        const bis = (ano: number): boolean => (ano % 4 === 0 && ano % 100 !== 0) || ano % 400 === 0;
+        let dias: number;
+        if (a1 === a2) dias = bis(a1) ? 366 : 365;
+        else if (y - x <= 366 && a2 === a1 + 1) {
+          const d1 = dataDeSerial(x);
+          const d2 = dataDeSerial(y);
+          const fev29 = (ano: number): number => serialDeData(ano, 2, 29) ?? -1;
+          const temBis = (bis(a1) && x <= fev29(a1)) || (bis(a2) && y >= fev29(a2) && (d2.getUTCMonth() > 1 || (d2.getUTCMonth() === 1 && d2.getUTCDate() === 29)));
+          void d1;
+          dias = temBis ? 366 : 365;
+        } else {
+          let total = 0;
+          for (let ano = a1; ano <= a2; ano++) total += bis(ano) ? 366 : 365;
+          dias = total / (a2 - a1 + 1);
+        }
+        return (y - x) / dias;
+      }
+      case 2: return (y - x) / 360;
+      case 3: return (y - x) / 365;
+      case 4: return dias360(x, y, true) / 360;
+      default: return E.NUM;
+    }
+  }),
+  TIMEVALUE: texto1((t) => {
+    const m = /(\d{1,2}):(\d{2})(?::(\d{2}(?:[.,]\d+)?))?\s*(AM|PM|a\.?\s?m\.?|p\.?\s?m\.?)?/i.exec(t);
+    if (!m) return E.VALUE;
+    let h = +m[1]!;
+    const mi = +m[2]!;
+    const se = m[3] ? Number(m[3].replace(",", ".")) : 0;
+    const ap = m[4]?.toLowerCase().replace(/[.\s]/g, "");
+    if (ap === "pm" && h < 12) h += 12;
+    if (ap === "am" && h === 12) h = 0;
+    if (h > 23 || mi > 59 || se >= 60) return E.VALUE;
+    return (h * 3600 + mi * 60 + se) / 86400;
+  }),
+  "NETWORKDAYS.INTL": forte(([a, b, fds, f]) => {
+    const x = paraNumero(a ?? null);
+    const y = paraNumero(b ?? null);
+    if (ehErro(x)) return x;
+    if (ehErro(y)) return y;
+    const fim = fimDeSemana(fds === null ? undefined : fds);
+    if (ehErro(fim)) return fim;
+    const feriados = feriadosDe(f);
+    if (ehErro(feriados)) return feriados;
+    const [ini, fi, sinal] = x <= y ? [Math.floor(x), Math.floor(y), 1] : [Math.floor(y), Math.floor(x), -1];
+    let n = 0;
+    for (let d = ini; d <= fi; d++) if (ehDiaUtilIntl(d, fim, feriados)) n++;
+    return n * sinal;
+  }),
+  "WORKDAY.INTL": forte(([a, b, fds, f]) => {
+    const x = paraNumero(a ?? null);
+    const dias = paraNumero(b ?? null);
+    if (ehErro(x)) return x;
+    if (ehErro(dias)) return dias;
+    const fim = fimDeSemana(fds === null ? undefined : fds);
+    if (ehErro(fim)) return fim;
+    const feriados = feriadosDe(f);
+    if (ehErro(feriados)) return feriados;
+    let d = Math.floor(x);
+    let falta = Math.trunc(dias);
+    const passo = falta >= 0 ? 1 : -1;
+    for (let guarda = 0; falta !== 0 && guarda < 1e6; guarda++) {
+      d += passo;
+      if (ehDiaUtilIntl(d, fim, feriados)) falta -= passo;
+    }
+    return d;
+  }),
+
+  // informação e procura
+  ISFORMULA: (a, c) => {
+    const n = a[0];
+    if (!n || n.t !== "ref") return E.VALUE;
+    const i = abaIndice(c, n.aba);
+    return i >= 0 && c.p.abas[i]!.celulas.get(chave(n.p.l, n.p.c))?.formula !== undefined;
+  },
+  FORMULATEXT: (a, c) => {
+    const n = a[0];
+    if (!n || (n.t !== "ref" && n.t !== "range")) return E.NA;
+    const p = n.t === "ref" ? n.p : n.a;
+    const i = abaIndice(c, n.aba);
+    const f = i >= 0 ? c.p.abas[i]!.celulas.get(chave(p.l, p.c))?.formula : undefined;
+    return f === undefined ? E.NA : `=${formulaParaTela(f, c.regiao)}`;
+  },
+  ISREF: (a) => !!a[0] && (a[0].t === "ref" || a[0].t === "range"),
+  "ERROR.TYPE": forte(([x]) => {
+    const v = primeiro(x ?? null);
+    if (!ehErro(v)) return E.NA;
+    const tipos: Record<string, number> = { "#NULL!": 1, "#DIV/0!": 2, "#VALUE!": 3, "#REF!": 4, "#NAME?": 5, "#NUM!": 6, "#N/A": 7, "#GETTING_DATA": 8, "#SPILL!": 9, "#CALC!": 14 };
+    return tipos[v.codigo] ?? E.NA;
+  }),
+  TYPE: forte(([x]) => (x !== undefined && ehMatriz(x) ? 64 : typeof x === "number" || x === null || x === undefined ? 1 : typeof x === "string" ? 2 : typeof x === "boolean" ? 4 : ehErro(x) ? 16 : 1)),
+  SHEET: (a, c) => {
+    const n = a[0];
+    if (!n) return c.aba + 1;
+    if (n.t === "ref" || n.t === "range") { const i = abaIndice(c, n.aba); return i >= 0 ? i + 1 : E.REF; }
+    const nome = avaliar(n, c);
+    const i = c.p.abas.findIndex((x) => x.nome.toLowerCase() === String(primeiro(nome) ?? "").toLowerCase());
+    return i >= 0 ? i + 1 : E.NA;
+  },
+  SHEETS: (a, c) => (a[0] ? 1 : c.p.abas.length),
+  AREAS: (a) => (!a[0] ? E.VALUE : a[0].t === "ref" || a[0].t === "range" ? 1 : E.VALUE),
+  ADDRESS: forte(([l, col, abs, a1, aba], c) => {
+    const [r, k] = [paraNumero(l ?? null), paraNumero(col ?? null)];
+    if (ehErro(r)) return r;
+    if (ehErro(k)) return k;
+    const tipo = abs === undefined || abs === null ? 1 : paraNumero(abs);
+    if (ehErro(tipo)) return tipo;
+    if (r < 1 || k < 1 || tipo < 1 || tipo > 4) return E.VALUE;
+    const estiloA1 = a1 === undefined || a1 === null ? true : !!primeiro(a1);
+    const [absL, absC] = [tipo === 1 || tipo === 2, tipo === 1 || tipo === 3];
+    const ref = estiloA1 ? `${absC ? "$" : ""}${indiceParaColuna(Math.trunc(k) - 1)}${absL ? "$" : ""}${Math.trunc(r)}` : `R${absL ? Math.trunc(r) : `[${Math.trunc(r)}]`}C${absC ? Math.trunc(k) : `[${Math.trunc(k)}]`}`;
+    const nomeAba = aba === undefined || aba === null ? "" : String(primeiro(aba));
+    void c;
+    return nomeAba ? `${/^[A-Za-z_][\w.]*$/.test(nomeAba) ? nomeAba : `'${nomeAba.replace(/'/g, "''")}'`}!${ref}` : ref;
+  }),
+  HYPERLINK: forte(([url, nome]) => (nome === undefined || nome === null ? primeiro(url ?? null) : primeiro(nome))),
+
+  // financeiras
+  FVSCHEDULE: forte(([pv, taxas]) => {
+    const x = paraNumero(pv ?? null);
+    if (ehErro(x)) return x;
+    let r = x;
+    for (const t of achatar(taxas ?? null)) {
+      const k = t === null ? 0 : paraNumero(t);
+      if (ehErro(k)) return k;
+      r *= 1 + k;
+    }
+    return r;
+  }),
+  ISPMT: forte((vs) => financeira(vs, 4, ([r, per, n, pv]) => (n === 0 ? E.DIV0 : pv! * r! * (per! / n! - 1)))),
+  MIRR: forte(([vs, fin, re]) => {
+    const n = nums(vs);
+    const [f, r] = [paraNumero(fin ?? null), paraNumero(re ?? null)];
+    if (ehErro(f)) return f;
+    if (ehErro(r)) return r;
+    const k = n.length;
+    const pos = n.reduce((s, x, i) => s + (x > 0 ? x * (1 + r) ** (k - 1 - i) : 0), 0);
+    const neg = n.reduce((s, x, i) => s + (x < 0 ? x / (1 + f) ** i : 0), 0);
+    if (pos === 0 || neg === 0) return E.DIV0;
+    return (-pos / neg) ** (1 / (k - 1)) - 1;
+  }),
+  XNPV: forte(([taxa, vs, ds]) => {
+    const r = paraNumero(taxa ?? null);
+    if (ehErro(r)) return r;
+    const v = achatar(vs ?? null);
+    const d = achatar(ds ?? null);
+    if (v.length !== d.length || !v.length) return E.NUM;
+    if (v.some((x) => !ehNum(x)) || d.some((x) => !ehNum(x))) return E.VALUE;
+    const d0 = d[0] as number;
+    return v.reduce<number>((s, x, i) => s + (x as number) / (1 + r) ** (((d[i] as number) - d0) / 365), 0);
+  }),
+  XIRR: forte(([vs, ds, palpite]) => {
+    const v = achatar(vs ?? null);
+    const d = achatar(ds ?? null);
+    if (v.length !== d.length || v.length < 2) return E.NUM;
+    if (v.some((x) => !ehNum(x)) || d.some((x) => !ehNum(x))) return E.VALUE;
+    const g = palpite === undefined || palpite === null ? 0.1 : paraNumero(palpite);
+    if (ehErro(g)) return g;
+    const d0 = d[0] as number;
+    if (!v.some((x) => (x as number) > 0) || !v.some((x) => (x as number) < 0)) return E.NUM;
+    return newton((r) => v.reduce<number>((s, x, i) => s + (x as number) / (1 + r) ** (((d[i] as number) - d0) / 365), 0), g);
+  }),
+  RRI: forte((vs) => financeira(vs, 3, ([n, pv, fv]) => (n! <= 0 || pv === 0 ? E.NUM : (fv! / pv!) ** (1 / n!) - 1))),
+  PDURATION: forte((vs) => financeira(vs, 3, ([r, pv, fv]) => (r! <= 0 || pv! <= 0 || fv! <= 0 ? E.NUM : (Math.log(fv!) - Math.log(pv!)) / Math.log(1 + r!)))),
+  DB: forte((vs) => financeira(vs, 4, ([custo, residual, vida, per, mes = 12]) => {
+    if (custo! < 0 || vida! <= 0 || per! <= 0 || mes! < 1 || mes! > 12 || per! > vida! + 1) return E.NUM;
+    const taxa = Math.round((1 - (residual! / custo!) ** (1 / vida!)) * 1000) / 1000;
+    let total = 0;
+    let dep = 0;
+    for (let p = 1; p <= Math.trunc(per!); p++) {
+      dep = p === 1 ? (custo! * taxa * mes!) / 12 : p === Math.trunc(vida!) + 1 ? ((custo! - total) * taxa * (12 - mes!)) / 12 : (custo! - total) * taxa;
+      total += dep;
+    }
+    return dep;
+  })),
+  DDB: forte((vs) => financeira(vs, 4, ([custo, residual, vida, per, fator = 2]) => {
+    if (custo! < 0 || residual! < 0 || vida! <= 0 || per! <= 0 || per! > vida! || fator <= 0) return E.NUM;
+    let valor = custo!;
+    let dep = 0;
+    for (let p = 1; p <= Math.ceil(per!); p++) {
+      dep = Math.min(valor * (fator / vida!), Math.max(0, valor - residual!));
+      valor -= dep;
+    }
+    return dep;
+  })),
+  VDB: forte((vs) => financeira(vs, 5, ([custo, residual, vida, ini, fim, fator = 2, semTroca = 0]) => {
+    if (ini! < 0 || fim! < ini! || fim! > vida!) return E.NUM;
+    let valor = custo!;
+    let total = 0;
+    for (let p = 0; p < Math.ceil(fim!); p++) {
+      const ddb = valor * (fator / vida!);
+      const linear = (valor - residual!) / (vida! - p);
+      const dep = Math.max(0, Math.min(valor - residual!, semTroca ? ddb : Math.max(ddb, linear)));
+      const ini0 = Math.max(p, ini!);
+      const fim0 = Math.min(p + 1, fim!);
+      if (fim0 > ini0) total += dep * (fim0 - ini0);
+      valor -= dep;
+    }
+    return total;
+  })),
+  CUMIPMT: forte((vs) => financeira(vs, 6, ([r, n, pv, ini, fim, tipo]) => {
+    if (r! <= 0 || n! <= 0 || pv! <= 0 || ini! < 1 || fim! < ini! || fim! > n! || (tipo !== 0 && tipo !== 1)) return E.NUM;
+    let s = 0;
+    for (let p = Math.trunc(ini!); p <= Math.trunc(fim!); p++) s += jurosDoPeriodo(r!, p, n!, pv!, tipo!);
+    return s;
+  })),
+  CUMPRINC: forte((vs) => financeira(vs, 6, ([r, n, pv, ini, fim, tipo]) => {
+    if (r! <= 0 || n! <= 0 || pv! <= 0 || ini! < 1 || fim! < ini! || fim! > n! || (tipo !== 0 && tipo !== 1)) return E.NUM;
+    const pmt = (-pv! * r! * (1 + r!) ** n!) / (((1 + r!) ** n! - 1) * (1 + r! * tipo!));
+    let s = 0;
+    for (let p = Math.trunc(ini!); p <= Math.trunc(fim!); p++) s += pmt - jurosDoPeriodo(r!, p, n!, pv!, tipo!);
+    return s;
+  })),
+  DOLLARDE: dois((x, f) => { const k = Math.trunc(f); if (k < 0) return E.NUM; if (k === 0) return E.DIV0; const i = Math.trunc(x); const d = 10 ** Math.ceil(Math.log10(k)); return i + ((x - i) * d) / k; }),
+  DOLLARFR: dois((x, f) => { const k = Math.trunc(f); if (k < 0) return E.NUM; if (k === 0) return E.DIV0; const i = Math.trunc(x); const d = 10 ** Math.ceil(Math.log10(k)); return i + ((x - i) * k) / d; }),
+  TBILLPRICE: forte((vs) => financeira(vs, 3, ([liq, venc, desc]) => (venc! <= liq! || venc! - liq! > 366 || desc! <= 0 ? E.NUM : 100 * (1 - (desc! * (venc! - liq!)) / 360)))),
+  TBILLYIELD: forte((vs) => financeira(vs, 3, ([liq, venc, preco]) => (venc! <= liq! || venc! - liq! > 366 || preco! <= 0 ? E.NUM : ((100 - preco!) / preco!) * (360 / (venc! - liq!))))),
+  TBILLEQ: forte((vs) => financeira(vs, 3, ([liq, venc, desc]) => (venc! <= liq! || venc! - liq! > 366 || desc! <= 0 ? E.NUM : (365 * desc!) / (360 - desc! * (venc! - liq!))))),
+};
+Object.assign(FUNCOES, MAIS_FUNCOES);
+
+function somaDePares(a: V | undefined, b: V | undefined, f: (x: number, y: number) => number): V {
+  const x = achatar(a ?? null);
+  const y = achatar(b ?? null);
+  if (x.length !== y.length) return E.NA;
+  let s = 0;
+  for (let i = 0; i < x.length; i++) if (ehNum(x[i]!) && ehNum(y[i]!)) s += f(x[i] as number, y[i] as number);
+  return s;
+}
+function bits(a: number, b: number, f: (x: bigint, y: bigint) => bigint): number | ErroF {
+  if (a < 0 || b < 0 || a >= 2 ** 48 || b >= 2 ** 48 || !Number.isInteger(a) || !Number.isInteger(b)) return E.NUM;
+  return Number(f(BigInt(a), BigInt(b)));
+}
+function imVarios(vs: V[], f: (a: [number, number], b: [number, number]) => [number, number] | ErroF): V {
+  let acc: [number, number] | null = null;
+  let suf = "i";
+  for (const v of vs) for (const x of achatar(v)) {
+    if (x === null || x === "") continue;
+    const z = lerComplexo(x);
+    if (ehErro(z)) return z;
+    suf = z[2];
+    if (acc === null) acc = [z[0], z[1]];
+    else {
+      const r = f(acc, [z[0], z[1]]);
+      if (ehErro(r)) return r;
+      acc = r;
+    }
+  }
+  return acc === null ? E.VALUE : textoComplexo(acc[0], acc[1], suf);
+}
+function arredondarMultiplo(x: V | undefined, s: V | null | undefined, modo: V | undefined, tipo: "cima" | "baixo" | "cimaPreciso" | "baixoPreciso"): V {
+  const n = paraNumero(x ?? null);
+  if (ehErro(n)) return n;
+  const sig = s === undefined || s === null ? 1 : paraNumero(primeiro(s));
+  if (ehErro(sig)) return sig;
+  const k = Math.abs(sig);
+  if (k === 0) return 0;
+  const m = modo === undefined || modo === null ? 0 : paraNumero(primeiro(modo));
+  if (ehErro(m)) return m;
+  if (tipo === "cimaPreciso") return Math.ceil(n / k) * k;
+  if (tipo === "baixoPreciso") return Math.floor(n / k) * k;
+  // .MATH: negativos vão para o zero, a menos que o modo seja diferente de zero
+  if (tipo === "cima") return n < 0 && m !== 0 ? Math.floor(n / k) * k : Math.ceil(n / k) * k;
+  return n < 0 && m !== 0 ? Math.ceil(n / k) * k : Math.floor(n / k) * k;
+}
+function regex(p: V | undefined, m: V | undefined, global = false): RegExp | ErroF {
+  const padrao = String(primeiro(p ?? null) ?? "");
+  const maiusculas = m === undefined || m === null ? 0 : paraNumero(primeiro(m));
+  if (ehErro(maiusculas)) return maiusculas;
+  try {
+    return new RegExp(padrao, `${global ? "g" : ""}${maiusculas === 1 ? "i" : ""}u`);
+  } catch {
+    return E.VALUE;
+  }
+}
+/** Juros do período `per` (como IPGTO), para PGTOJURACUM e PGTOCAPACUM. */
+function jurosDoPeriodo(r: number, per: number, n: number, pv: number, tipo: number): number {
+  if (tipo === 1 && per === 1) return 0;
+  const pmt = (-pv * r * (1 + r) ** n) / (((1 + r) ** n - 1) * (1 + r * tipo));
+  const k = per - 1;
+  const juros = -(pv * (1 + r) ** k + (pmt * (1 + r * tipo) * ((1 + r) ** k - 1)) / r) * r;
+  return tipo === 1 ? juros / (1 + r) : juros;
+}
+
+// ---- funções especiais: gama, erro (para as distribuições)
+const LANCZOS = [676.5203681218851, -1259.1392167224028, 771.32342877765313, -176.61502916214059, 12.507343278686905, -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7];
+function lnGama(x: number): number {
+  if (x < 0.5) return Math.log(Math.PI / Math.abs(Math.sin(Math.PI * x))) - lnGama(1 - x);
+  const z = x - 1;
+  let a = 0.99999999999980993;
+  const t = z + 7.5;
+  for (let i = 0; i < 8; i++) a += LANCZOS[i]! / (z + i + 1);
+  return 0.5 * Math.log(2 * Math.PI) + (z + 0.5) * Math.log(t) - t + Math.log(a);
+}
+function gama(x: number): number {
+  if (x < 0.5) return Math.PI / (Math.sin(Math.PI * x) * gama(1 - x));
+  return Math.exp(lnGama(x));
+}
+/** P(a, x): gama incompleta regularizada (série e fração contínua). */
+function gamaInc(a: number, x: number): number {
+  if (x <= 0) return 0;
+  const gln = lnGama(a);
+  if (x < a + 1) {
+    let ap = a;
+    let soma = 1 / a;
+    let del = soma;
+    for (let n = 0; n < 1000; n++) {
+      ap++;
+      del *= x / ap;
+      soma += del;
+      if (Math.abs(del) < Math.abs(soma) * 1e-16) break;
+    }
+    return soma * Math.exp(-x + a * Math.log(x) - gln);
+  }
+  let b = x + 1 - a;
+  let c = 1e300;
+  let d = 1 / b;
+  let h = d;
+  for (let i = 1; i < 1000; i++) {
+    const an = -i * (i - a);
+    b += 2;
+    d = an * d + b;
+    if (Math.abs(d) < 1e-300) d = 1e-300;
+    c = b + an / c;
+    if (Math.abs(c) < 1e-300) c = 1e-300;
+    d = 1 / d;
+    const del = d * c;
+    h *= del;
+    if (Math.abs(del - 1) < 1e-16) break;
+  }
+  return 1 - Math.exp(-x + a * Math.log(x) - gln) * h;
+}
+function erf(x: number): number {
+  return x >= 0 ? gamaInc(0.5, x * x) : -gamaInc(0.5, x * x);
+}
+
+
+// ------------------------------------------------------------------ estatística: distribuições, inversas e testes
+
+/** I_x(a, b): beta incompleta regularizada (fração contínua de Lentz). */
+function betaInc(x: number, a: number, b: number): number {
+  if (x <= 0) return 0;
+  if (x >= 1) return 1;
+  const bt = Math.exp(lnGama(a + b) - lnGama(a) - lnGama(b) + a * Math.log(x) + b * Math.log(1 - x));
+  const fc = (x: number, a: number, b: number): number => {
+    const [qab, qap, qam] = [a + b, a + 1, a - 1];
+    let c = 1;
+    let d = 1 - (qab * x) / qap;
+    if (Math.abs(d) < 1e-300) d = 1e-300;
+    d = 1 / d;
+    let h = d;
+    for (let m = 1; m <= 1000; m++) {
+      const m2 = 2 * m;
+      let aa = (m * (b - m) * x) / ((qam + m2) * (a + m2));
+      d = 1 + aa * d; if (Math.abs(d) < 1e-300) d = 1e-300;
+      c = 1 + aa / c; if (Math.abs(c) < 1e-300) c = 1e-300;
+      d = 1 / d; h *= d * c;
+      aa = (-(a + m) * (qab + m) * x) / ((a + m2) * (qap + m2));
+      d = 1 + aa * d; if (Math.abs(d) < 1e-300) d = 1e-300;
+      c = 1 + aa / c; if (Math.abs(c) < 1e-300) c = 1e-300;
+      d = 1 / d;
+      const del = d * c;
+      h *= del;
+      if (Math.abs(del - 1) < 1e-16) break;
+    }
+    return h;
+  };
+  return x < (a + 1) / (a + b + 2) ? (bt * fc(x, a, b)) / a : 1 - (bt * fc(1 - x, b, a)) / b;
+}
+const normalPadrao = (z: number): number => 0.5 * (1 + erf(z / Math.SQRT2));
+const densidadeNormal = (z: number): number => Math.exp(-0.5 * z * z) / Math.sqrt(2 * Math.PI);
+/** Inversa da normal padrão (Acklam) com um passo de Halley: precisão perto de 1e-15. */
+function normalInv(p: number): number {
+  const a = [-3.969683028665376e1, 2.209460984245205e2, -2.759285104469687e2, 1.38357751867269e2, -3.066479806614716e1, 2.506628277459239];
+  const b = [-5.447609879822406e1, 1.615858368580409e2, -1.556989798598866e2, 6.680131188771972e1, -1.328068155288572e1];
+  const c = [-7.784894002430293e-3, -3.223964580411365e-1, -2.400758277161838, -2.549732539343734, 4.374664141464968, 2.938163982698783];
+  const d = [7.784695709041462e-3, 3.224671290700398e-1, 2.445134137142996, 3.754408661907416];
+  let x: number;
+  if (p < 0.02425) {
+    const q = Math.sqrt(-2 * Math.log(p));
+    x = (((((c[0]! * q + c[1]!) * q + c[2]!) * q + c[3]!) * q + c[4]!) * q + c[5]!) / ((((d[0]! * q + d[1]!) * q + d[2]!) * q + d[3]!) * q + 1);
+  } else if (p <= 1 - 0.02425) {
+    const q = p - 0.5;
+    const r = q * q;
+    x = ((((((a[0]! * r + a[1]!) * r + a[2]!) * r + a[3]!) * r + a[4]!) * r + a[5]!) * q) / (((((b[0]! * r + b[1]!) * r + b[2]!) * r + b[3]!) * r + b[4]!) * r + 1);
+  } else {
+    const q = Math.sqrt(-2 * Math.log(1 - p));
+    x = -(((((c[0]! * q + c[1]!) * q + c[2]!) * q + c[3]!) * q + c[4]!) * q + c[5]!) / ((((d[0]! * q + d[1]!) * q + d[2]!) * q + d[3]!) * q + 1);
+  }
+  const e = normalPadrao(x) - p;
+  const u = e * Math.sqrt(2 * Math.PI) * Math.exp((x * x) / 2);
+  return x - u / (1 + (x * u) / 2);
+}
+/** Inversa de uma distribuição contínua crescente por bisseção (precisa e segura), entre `lo` e `hi`. */
+function inversa(cdf: (x: number) => number, p: number, lo: number, hi: number): number | ErroF {
+  if (!(p >= 0 && p <= 1)) return E.NUM;
+  let [a, b] = [lo, hi];
+  while (cdf(b) < p && b < 1e300) b *= 2;
+  for (let i = 0; i < 300; i++) {
+    const m = (a + b) / 2;
+    if (cdf(m) < p) a = m; else b = m;
+    if (b - a <= 1e-15 * Math.max(1, Math.abs(m))) break;
+  }
+  return (a + b) / 2;
+}
+const cdfT = (t: number, n: number): number => { const x = n / (n + t * t); const p = 0.5 * betaInc(x, n / 2, 0.5); return t >= 0 ? 1 - p : p; };
+const cdfF = (x: number, d1: number, d2: number): number => (x <= 0 ? 0 : betaInc((d1 * x) / (d1 * x + d2), d1 / 2, d2 / 2));
+const cdfQui = (x: number, k: number): number => (x <= 0 ? 0 : gamaInc(k / 2, x / 2));
+const lnComb = (n: number, k: number): number => lnGama(n + 1) - lnGama(k + 1) - lnGama(n - k + 1);
+const pmfBinom = (k: number, n: number, p: number): number => (k < 0 || k > n ? 0 : p === 0 ? (k === 0 ? 1 : 0) : p === 1 ? (k === n ? 1 : 0) : Math.exp(lnComb(n, k) + k * Math.log(p) + (n - k) * Math.log(1 - p)));
+const acumulada = (x: V | undefined): boolean | ErroF => { const v = primeiro(x ?? null); if (typeof v === "boolean") return v; const n = paraNumero(v); return ehErro(n) ? n : n !== 0; };
+/** Lê os n primeiros argumentos como números; `f` recebe já sem erros. */
+const nArgs = (n: number, f: (x: number[], resto: V[]) => V): Fn => forte((vs) => {
+  if (vs.length < n) return E.VALUE;
+  const x: number[] = [];
+  for (let i = 0; i < n; i++) { const v = paraNumero(vs[i]!); if (ehErro(v)) return v; x.push(v); }
+  const r = f(x, vs.slice(n));
+  return typeof r === "number" && !Number.isFinite(r) ? E.NUM : r;
+});
+const comCumul = (n: number, f: (x: number[], cumul: boolean) => number | ErroF): Fn => nArgs(n, (x, resto) => { const c = acumulada(resto[0]); return ehErro(c) ? c : f(x, c); });
+/** Valores com texto e lógicos contando (MÉDIAA, MÁXIMOA…): texto = 0, VERDADEIRO = 1. */
+const valoresA = (vs: V[]): number[] => vs.flatMap((v) => achatar(v)).flatMap((x) => (typeof x === "number" ? [x] : typeof x === "boolean" ? [x ? 1 : 0] : typeof x === "string" ? [0] : []));
+const pares = (a: V | undefined, b: V | undefined): [number[], number[]] | ErroF => {
+  const x = achatar(a ?? null);
+  const y = achatar(b ?? null);
+  if (x.length !== y.length) return E.NA;
+  const xs: number[] = [];
+  const ys: number[] = [];
+  for (let i = 0; i < x.length; i++) if (ehNum(x[i]!) && ehNum(y[i]!)) { xs.push(x[i] as number); ys.push(y[i] as number); }
+  return [xs, ys];
+};
+const desvioDe = (n: number[], amostra: boolean): number | ErroF => { const v = varianciaDe(n, amostra); return ehErro(v) ? v : Math.sqrt(v); };
+function retaDeAjuste(ys: number[], xs: number[]): { a: number; b: number } | ErroF {
+  const n = ys.length;
+  if (n < 1 || xs.length !== n) return E.REF;
+  const mx = media(xs);
+  const my = media(ys);
+  let sxx = 0;
+  let sxy = 0;
+  for (let i = 0; i < n; i++) { sxx += (xs[i]! - mx) ** 2; sxy += (xs[i]! - mx) * (ys[i]! - my); }
+  if (sxx === 0) return E.DIV0;
+  const b = sxy / sxx;
+  return { a: my - b * mx, b };
+}
+function testeT(a: V | undefined, b: V | undefined, caudas: number, tipo: number): number | ErroF {
+  if (tipo === 1) {
+    const p = pares(a, b);
+    if (ehErro(p)) return p;
+    const d = p[0].map((x, i) => x - p[1][i]!);
+    const n = d.length;
+    const s = desvioDe(d, true);
+    if (ehErro(s)) return s;
+    if (s === 0) return E.DIV0;
+    const t = media(d) / (s / Math.sqrt(n));
+    return caudas * (1 - cdfT(Math.abs(t), n - 1));
+  }
+  const x = nums(a);
+  const y = nums(b);
+  if (x.length < 2 || y.length < 2) return E.DIV0;
+  const [vx, vy] = [varianciaDe(x, true) as number, varianciaDe(y, true) as number];
+  let t: number;
+  let gl: number;
+  if (tipo === 2) {
+    const sp = ((x.length - 1) * vx + (y.length - 1) * vy) / (x.length + y.length - 2);
+    t = (media(x) - media(y)) / Math.sqrt(sp * (1 / x.length + 1 / y.length));
+    gl = x.length + y.length - 2;
+  } else {
+    const [qx, qy] = [vx / x.length, vy / y.length];
+    t = (media(x) - media(y)) / Math.sqrt(qx + qy);
+    gl = (qx + qy) ** 2 / (qx ** 2 / (x.length - 1) + qy ** 2 / (y.length - 1));
+  }
+  return caudas * (1 - cdfT(Math.abs(t), gl));
+}
+
+const ESTATISTICA: Record<string, Fn> = {
+  "NORM.DIST": comCumul(3, ([x, m, s], c) => (s! <= 0 ? E.NUM : c ? normalPadrao((x! - m!) / s!) : densidadeNormal((x! - m!) / s!) / s!)),
+  NORMDIST: comCumul(3, ([x, m, s], c) => (s! <= 0 ? E.NUM : c ? normalPadrao((x! - m!) / s!) : densidadeNormal((x! - m!) / s!) / s!)),
+  "NORM.S.DIST": comCumul(1, ([z], c) => (c ? normalPadrao(z!) : densidadeNormal(z!))),
+  NORMSDIST: nArgs(1, ([z]) => normalPadrao(z!)),
+  "NORM.INV": nArgs(3, ([p, m, s]) => (p! <= 0 || p! >= 1 || s! <= 0 ? E.NUM : m! + s! * normalInv(p!))),
+  NORMINV: nArgs(3, ([p, m, s]) => (p! <= 0 || p! >= 1 || s! <= 0 ? E.NUM : m! + s! * normalInv(p!))),
+  "NORM.S.INV": nArgs(1, ([p]) => (p! <= 0 || p! >= 1 ? E.NUM : normalInv(p!))),
+  NORMSINV: nArgs(1, ([p]) => (p! <= 0 || p! >= 1 ? E.NUM : normalInv(p!))),
+  STANDARDIZE: nArgs(3, ([x, m, s]) => (s! <= 0 ? E.NUM : (x! - m!) / s!)),
+  PHI: nArgs(1, ([x]) => densidadeNormal(x!)),
+  GAUSS: nArgs(1, ([x]) => normalPadrao(x!) - 0.5),
+  "LOGNORM.DIST": comCumul(3, ([x, m, s], c) => (x! <= 0 || s! <= 0 ? E.NUM : c ? normalPadrao((Math.log(x!) - m!) / s!) : densidadeNormal((Math.log(x!) - m!) / s!) / (x! * s!))),
+  LOGNORMDIST: nArgs(3, ([x, m, s]) => (x! <= 0 || s! <= 0 ? E.NUM : normalPadrao((Math.log(x!) - m!) / s!))),
+  "LOGNORM.INV": nArgs(3, ([p, m, s]) => (p! <= 0 || p! >= 1 || s! <= 0 ? E.NUM : Math.exp(m! + s! * normalInv(p!)))),
+  LOGINV: nArgs(3, ([p, m, s]) => (p! <= 0 || p! >= 1 || s! <= 0 ? E.NUM : Math.exp(m! + s! * normalInv(p!)))),
+  "EXPON.DIST": comCumul(2, ([x, l], c) => (x! < 0 || l! <= 0 ? E.NUM : c ? 1 - Math.exp(-l! * x!) : l! * Math.exp(-l! * x!))),
+  EXPONDIST: comCumul(2, ([x, l], c) => (x! < 0 || l! <= 0 ? E.NUM : c ? 1 - Math.exp(-l! * x!) : l! * Math.exp(-l! * x!))),
+  "POISSON.DIST": comCumul(2, ([x, m], c) => {
+    const k = Math.trunc(x!);
+    if (k < 0 || m! < 0) return E.NUM;
+    const pmf = (i: number): number => Math.exp(i * Math.log(m!) - m! - lnGama(i + 1));
+    if (!c) return pmf(k);
+    return 1 - gamaInc(k + 1, m!);
+  }),
+  POISSON: comCumul(2, ([x, m], c) => { const k = Math.trunc(x!); if (k < 0 || m! < 0) return E.NUM; return c ? 1 - gamaInc(k + 1, m!) : Math.exp(k * Math.log(m!) - m! - lnGama(k + 1)); }),
+  "BINOM.DIST": comCumul(3, ([x, n, p], c) => {
+    const [k, t] = [Math.trunc(x!), Math.trunc(n!)];
+    if (k < 0 || k > t || p! < 0 || p! > 1) return E.NUM;
+    if (!c) return pmfBinom(k, t, p!);
+    return k === t ? 1 : 1 - betaInc(p!, k + 1, t - k);
+  }),
+  BINOMDIST: comCumul(3, ([x, n, p], c) => { const [k, t] = [Math.trunc(x!), Math.trunc(n!)]; if (k < 0 || k > t || p! < 0 || p! > 1) return E.NUM; return c ? (k === t ? 1 : 1 - betaInc(p!, k + 1, t - k)) : pmfBinom(k, t, p!); }),
+  "BINOM.DIST.RANGE": forte((vs) => {
+    const n = vs.map((v) => paraNumero(v));
+    for (const x of n) if (ehErro(x)) return x;
+    const [t, p, s1, s2 = s1] = (n as number[]).map((x, i) => (i === 1 ? x : Math.trunc(x)));
+    if (t! < 0 || p! < 0 || p! > 1 || s1! < 0 || s2! < s1! || s2! > t!) return E.NUM;
+    let r = 0;
+    for (let k = s1!; k <= s2!; k++) r += pmfBinom(k, t!, p!);
+    return r;
+  }),
+  "BINOM.INV": nArgs(3, ([n, p, a]) => {
+    const t = Math.trunc(n!);
+    if (t < 0 || p! < 0 || p! > 1 || a! < 0 || a! > 1) return E.NUM;
+    let acum = 0;
+    for (let k = 0; k <= t; k++) { acum += pmfBinom(k, t, p!); if (acum >= a! - 1e-14) return k; }
+    return t;
+  }),
+  CRITBINOM: nArgs(3, ([n, p, a]) => {
+    const t = Math.trunc(n!);
+    if (t < 0 || p! < 0 || p! > 1 || a! < 0 || a! > 1) return E.NUM;
+    let acum = 0;
+    for (let k = 0; k <= t; k++) { acum += pmfBinom(k, t, p!); if (acum >= a! - 1e-14) return k; }
+    return t;
+  }),
+  "NEGBINOM.DIST": comCumul(3, ([f, s, p], c) => {
+    const [k, r] = [Math.trunc(f!), Math.trunc(s!)];
+    if (k < 0 || r < 1 || p! <= 0 || p! >= 1) return E.NUM;
+    return c ? betaInc(p!, r, k + 1) : Math.exp(lnComb(k + r - 1, r - 1) + r * Math.log(p!) + k * Math.log(1 - p!));
+  }),
+  NEGBINOMDIST: nArgs(3, ([f, s, p]) => { const [k, r] = [Math.trunc(f!), Math.trunc(s!)]; if (k < 0 || r < 1 || p! <= 0 || p! >= 1) return E.NUM; return Math.exp(lnComb(k + r - 1, r - 1) + r * Math.log(p!) + k * Math.log(1 - p!)); }),
+  "HYPGEOM.DIST": comCumul(4, ([x, n, M, N], c) => {
+    const [k, a, b, t] = [x!, n!, M!, N!].map(Math.trunc) as [number, number, number, number];
+    if (k < 0 || k > a || k > b || a > t || b > t || a - k > t - b) return E.NUM;
+    const pmf = (i: number): number => Math.exp(lnComb(b, i) + lnComb(t - b, a - i) - lnComb(t, a));
+    if (!c) return pmf(k);
+    let s = 0;
+    for (let i = Math.max(0, a - (t - b)); i <= k; i++) s += pmf(i);
+    return s;
+  }),
+  HYPGEOMDIST: nArgs(4, ([x, n, M, N]) => { const [k, a, b, t] = [x!, n!, M!, N!].map(Math.trunc) as [number, number, number, number]; if (k < 0 || k > a || k > b || a > t || b > t) return E.NUM; return Math.exp(lnComb(b, k) + lnComb(t - b, a - k) - lnComb(t, a)); }),
+  "GAMMA.DIST": comCumul(3, ([x, a, b], c) => (x! < 0 || a! <= 0 || b! <= 0 ? E.NUM : c ? gamaInc(a!, x! / b!) : Math.exp((a! - 1) * Math.log(x!) - x! / b! - lnGama(a!) - a! * Math.log(b!)))),
+  GAMMADIST: comCumul(3, ([x, a, b], c) => (x! < 0 || a! <= 0 || b! <= 0 ? E.NUM : c ? gamaInc(a!, x! / b!) : Math.exp((a! - 1) * Math.log(x!) - x! / b! - lnGama(a!) - a! * Math.log(b!)))),
+  "GAMMA.INV": nArgs(3, ([p, a, b]) => (p! < 0 || p! >= 1 || a! <= 0 || b! <= 0 ? E.NUM : inversa((x) => gamaInc(a!, x / b!), p!, 0, Math.max(1, a! * b! * 4)))),
+  GAMMAINV: nArgs(3, ([p, a, b]) => (p! < 0 || p! >= 1 || a! <= 0 || b! <= 0 ? E.NUM : inversa((x) => gamaInc(a!, x / b!), p!, 0, Math.max(1, a! * b! * 4)))),
+  "BETA.DIST": forte((vs) => {
+    const n: number[] = [];
+    for (const [i, v] of vs.entries()) { if (i === 3) continue; const x = paraNumero(v); if (ehErro(x)) return x; n.push(x); }
+    const c = acumulada(vs[3]);
+    if (ehErro(c)) return c;
+    const [x, a, b, A = 0, B = 1] = n;
+    if (a! <= 0 || b! <= 0 || x! < A || x! > B || A === B) return E.NUM;
+    const z = (x! - A) / (B - A);
+    return c ? betaInc(z, a!, b!) : Math.exp((a! - 1) * Math.log(z) + (b! - 1) * Math.log(1 - z) - (lnGama(a!) + lnGama(b!) - lnGama(a! + b!))) / (B - A);
+  }),
+  BETADIST: forte((vs) => {
+    const n: number[] = [];
+    for (const v of vs) { const x = paraNumero(v); if (ehErro(x)) return x; n.push(x); }
+    const [x, a, b, A = 0, B = 1] = n;
+    if (a! <= 0 || b! <= 0 || x! < A || x! > B || A === B) return E.NUM;
+    return betaInc((x! - A) / (B - A), a!, b!);
+  }),
+  "BETA.INV": forte((vs) => {
+    const n: number[] = [];
+    for (const v of vs) { const x = paraNumero(v); if (ehErro(x)) return x; n.push(x); }
+    const [p, a, b, A = 0, B = 1] = n;
+    if (p! < 0 || p! > 1 || a! <= 0 || b! <= 0 || A >= B) return E.NUM;
+    const z = inversa((x) => betaInc(Math.min(1, x), a!, b!), p!, 0, 1);
+    return ehErro(z) ? z : A + z * (B - A);
+  }),
+  BETAINV: forte((vs) => {
+    const n: number[] = [];
+    for (const v of vs) { const x = paraNumero(v); if (ehErro(x)) return x; n.push(x); }
+    const [p, a, b, A = 0, B = 1] = n;
+    if (p! < 0 || p! > 1 || a! <= 0 || b! <= 0 || A >= B) return E.NUM;
+    const z = inversa((x) => betaInc(Math.min(1, x), a!, b!), p!, 0, 1);
+    return ehErro(z) ? z : A + z * (B - A);
+  }),
+  "CHISQ.DIST": comCumul(2, ([x, k], c) => (x! < 0 || k! < 1 ? E.NUM : c ? cdfQui(x!, Math.trunc(k!)) : x === 0 && k === 2 ? 0.5 : Math.exp((k! / 2 - 1) * Math.log(x!) - x! / 2 - lnGama(k! / 2) - (k! / 2) * Math.LN2))),
+  "CHISQ.DIST.RT": nArgs(2, ([x, k]) => (x! < 0 || k! < 1 ? E.NUM : 1 - cdfQui(x!, Math.trunc(k!)))),
+  CHIDIST: nArgs(2, ([x, k]) => (x! < 0 || k! < 1 ? E.NUM : 1 - cdfQui(x!, Math.trunc(k!)))),
+  "CHISQ.INV": nArgs(2, ([p, k]) => (p! < 0 || p! >= 1 || k! < 1 ? E.NUM : inversa((x) => cdfQui(x, Math.trunc(k!)), p!, 0, Math.max(1, k! * 4)))),
+  "CHISQ.INV.RT": nArgs(2, ([p, k]) => (p! <= 0 || p! > 1 || k! < 1 ? E.NUM : inversa((x) => cdfQui(x, Math.trunc(k!)), 1 - p!, 0, Math.max(1, k! * 4)))),
+  CHIINV: nArgs(2, ([p, k]) => (p! <= 0 || p! > 1 || k! < 1 ? E.NUM : inversa((x) => cdfQui(x, Math.trunc(k!)), 1 - p!, 0, Math.max(1, k! * 4)))),
+  "CHISQ.TEST": forte(([o, e]) => {
+    const ob = matriz(o ?? null);
+    const es = matriz(e ?? null);
+    if (ob.length !== es.length || ob[0]?.length !== es[0]?.length) return E.NA;
+    let x2 = 0;
+    for (let i = 0; i < ob.length; i++) for (let j = 0; j < ob[0]!.length; j++) {
+      const [a, b] = [ob[i]![j], es[i]![j]];
+      if (!ehNum(a ?? null) || !ehNum(b ?? null)) continue;
+      if (b === 0) return E.DIV0;
+      x2 += ((a as number) - (b as number)) ** 2 / (b as number);
+    }
+    const [r, c] = [ob.length, ob[0]!.length];
+    const gl = r > 1 && c > 1 ? (r - 1) * (c - 1) : r * c - 1;
+    return 1 - cdfQui(x2, gl);
+  }),
+  "T.DIST": comCumul(2, ([t, n], c) => (n! < 1 ? E.NUM : c ? cdfT(t!, n!) : Math.exp(lnGama((n! + 1) / 2) - lnGama(n! / 2)) / Math.sqrt(n! * Math.PI) * (1 + t! * t! / n!) ** (-(n! + 1) / 2))),
+  "T.DIST.2T": nArgs(2, ([t, n]) => (t! < 0 || n! < 1 ? E.NUM : 2 * (1 - cdfT(t!, n!)))),
+  "T.DIST.RT": nArgs(2, ([t, n]) => (n! < 1 ? E.NUM : 1 - cdfT(t!, n!))),
+  TDIST: nArgs(3, ([t, n, k]) => (t! < 0 || n! < 1 || (k !== 1 && k !== 2) ? E.NUM : Math.trunc(k!) * (1 - cdfT(t!, Math.trunc(n!))))),
+  "T.INV": nArgs(2, ([p, n]) => (p! <= 0 || p! >= 1 || n! < 1 ? E.NUM : ((x) => (ehErro(x) ? x : p! < 0.5 ? -x : x))(inversa((t) => cdfT(t, n!), p! < 0.5 ? 1 - p! : p!, 0, 10)))),
+  "T.INV.2T": nArgs(2, ([p, n]) => (p! <= 0 || p! > 1 || n! < 1 ? E.NUM : inversa((t) => cdfT(t, n!), 1 - p! / 2, 0, 10))),
+  TINV: nArgs(2, ([p, n]) => (p! <= 0 || p! > 1 || n! < 1 ? E.NUM : inversa((t) => cdfT(t, Math.trunc(n!)), 1 - p! / 2, 0, 10))),
+  "T.TEST": forte(([a, b, k, t]) => { const [c, tp] = [paraNumero(k ?? null), paraNumero(t ?? null)]; if (ehErro(c)) return c; if (ehErro(tp)) return tp; if ((c !== 1 && c !== 2) || tp < 1 || tp > 3) return E.NUM; return testeT(a, b, c, Math.trunc(tp)); }),
+  TTEST: forte(([a, b, k, t]) => { const [c, tp] = [paraNumero(k ?? null), paraNumero(t ?? null)]; if (ehErro(c)) return c; if (ehErro(tp)) return tp; if ((c !== 1 && c !== 2) || tp < 1 || tp > 3) return E.NUM; return testeT(a, b, c, Math.trunc(tp)); }),
+  "F.DIST": comCumul(3, ([x, a, b], c) => {
+    if (x! < 0 || a! < 1 || b! < 1) return E.NUM;
+    const [d1, d2] = [Math.trunc(a!), Math.trunc(b!)];
+    if (c) return cdfF(x!, d1, d2);
+    return Math.exp(0.5 * (d1 * Math.log(d1 * x!) + d2 * Math.log(d2) - (d1 + d2) * Math.log(d1 * x! + d2)) - Math.log(x!) - (lnGama(d1 / 2) + lnGama(d2 / 2) - lnGama((d1 + d2) / 2)));
+  }),
+  "F.DIST.RT": nArgs(3, ([x, a, b]) => (x! < 0 || a! < 1 || b! < 1 ? E.NUM : 1 - cdfF(x!, Math.trunc(a!), Math.trunc(b!)))),
+  FDIST: nArgs(3, ([x, a, b]) => (x! < 0 || a! < 1 || b! < 1 ? E.NUM : 1 - cdfF(x!, Math.trunc(a!), Math.trunc(b!)))),
+  "F.INV": nArgs(3, ([p, a, b]) => (p! < 0 || p! >= 1 || a! < 1 || b! < 1 ? E.NUM : inversa((x) => cdfF(x, Math.trunc(a!), Math.trunc(b!)), p!, 0, 10))),
+  "F.INV.RT": nArgs(3, ([p, a, b]) => (p! <= 0 || p! > 1 || a! < 1 || b! < 1 ? E.NUM : inversa((x) => cdfF(x, Math.trunc(a!), Math.trunc(b!)), 1 - p!, 0, 10))),
+  FINV: nArgs(3, ([p, a, b]) => (p! <= 0 || p! > 1 || a! < 1 || b! < 1 ? E.NUM : inversa((x) => cdfF(x, Math.trunc(a!), Math.trunc(b!)), 1 - p!, 0, 10))),
+  "F.TEST": forte(([a, b]) => {
+    const [x, y] = [nums(a), nums(b)];
+    if (x.length < 2 || y.length < 2) return E.DIV0;
+    const [vx, vy] = [varianciaDe(x, true) as number, varianciaDe(y, true) as number];
+    if (vx === 0 || vy === 0) return E.DIV0;
+    const f = vx / vy;
+    const p = cdfF(f, x.length - 1, y.length - 1);
+    return 2 * Math.min(p, 1 - p);
+  }),
+  FTEST: forte(([a, b]) => {
+    const [x, y] = [nums(a), nums(b)];
+    if (x.length < 2 || y.length < 2) return E.DIV0;
+    const [vx, vy] = [varianciaDe(x, true) as number, varianciaDe(y, true) as number];
+    if (vx === 0 || vy === 0) return E.DIV0;
+    const p = cdfF(vx / vy, x.length - 1, y.length - 1);
+    return 2 * Math.min(p, 1 - p);
+  }),
+  "Z.TEST": forte(([a, x0, sg]) => {
+    const n = nums(a);
+    const m = paraNumero(x0 ?? null);
+    if (ehErro(m)) return m;
+    if (!n.length) return E.NA;
+    const s = sg === undefined || sg === null ? desvioDe(n, true) : paraNumero(sg);
+    if (ehErro(s)) return s;
+    if (s === 0) return E.DIV0;
+    return 1 - normalPadrao((media(n) - m) / (s / Math.sqrt(n.length)));
+  }),
+  ZTEST: forte(([a, x0, sg]) => {
+    const n = nums(a);
+    const m = paraNumero(x0 ?? null);
+    if (ehErro(m)) return m;
+    if (!n.length) return E.NA;
+    const s = sg === undefined || sg === null ? desvioDe(n, true) : paraNumero(sg);
+    if (ehErro(s)) return s;
+    if (s === 0) return E.DIV0;
+    return 1 - normalPadrao((media(n) - m) / (s / Math.sqrt(n.length)));
+  }),
+  "WEIBULL.DIST": comCumul(3, ([x, a, b], c) => (x! < 0 || a! <= 0 || b! <= 0 ? E.NUM : c ? 1 - Math.exp(-((x! / b!) ** a!)) : (a! / b! ** a!) * x! ** (a! - 1) * Math.exp(-((x! / b!) ** a!)))),
+  WEIBULL: comCumul(3, ([x, a, b], c) => (x! < 0 || a! <= 0 || b! <= 0 ? E.NUM : c ? 1 - Math.exp(-((x! / b!) ** a!)) : (a! / b! ** a!) * x! ** (a! - 1) * Math.exp(-((x! / b!) ** a!)))),
+  "CONFIDENCE.NORM": nArgs(3, ([a, s, n]) => (a! <= 0 || a! >= 1 || s! <= 0 || n! < 1 ? E.NUM : normalInv(1 - a! / 2) * s! / Math.sqrt(Math.trunc(n!)))),
+  CONFIDENCE: nArgs(3, ([a, s, n]) => (a! <= 0 || a! >= 1 || s! <= 0 || n! < 1 ? E.NUM : normalInv(1 - a! / 2) * s! / Math.sqrt(Math.trunc(n!)))),
+  "CONFIDENCE.T": nArgs(3, ([a, s, n]) => {
+    const k = Math.trunc(n!);
+    if (a! <= 0 || a! >= 1 || s! <= 0 || k < 1) return E.NUM;
+    if (k === 1) return E.DIV0;
+    const t = inversa((x) => cdfT(x, k - 1), 1 - a! / 2, 0, 10);
+    return ehErro(t) ? t : (t * s!) / Math.sqrt(k);
+  }),
+  FISHER: nArgs(1, ([x]) => (x! <= -1 || x! >= 1 ? E.NUM : 0.5 * Math.log((1 + x!) / (1 - x!)))),
+  FISHERINV: nArgs(1, ([y]) => Math.tanh(y!)),
+  SKEW: comNum((n) => {
+    const k = n.length;
+    if (k < 3) return E.DIV0;
+    const s = desvioDe(n, true) as number;
+    if (s === 0) return E.DIV0;
+    const m = media(n);
+    return (k / ((k - 1) * (k - 2))) * n.reduce((t, x) => t + ((x - m) / s) ** 3, 0);
+  }, false),
+  "SKEW.P": comNum((n) => {
+    if (n.length < 1) return E.DIV0;
+    const s = desvioDe(n, false) as number;
+    if (s === 0) return E.DIV0;
+    const m = media(n);
+    return n.reduce((t, x) => t + ((x - m) / s) ** 3, 0) / n.length;
+  }, false),
+  KURT: comNum((n) => {
+    const k = n.length;
+    if (k < 4) return E.DIV0;
+    const s = desvioDe(n, true) as number;
+    if (s === 0) return E.DIV0;
+    const m = media(n);
+    const soma = n.reduce((t, x) => t + ((x - m) / s) ** 4, 0);
+    return ((k * (k + 1)) / ((k - 1) * (k - 2) * (k - 3))) * soma - (3 * (k - 1) ** 2) / ((k - 2) * (k - 3));
+  }, false),
+  TRIMMEAN: forte(([a, p]) => {
+    const n = nums(a).sort((x, y) => x - y);
+    const f = paraNumero(p ?? null);
+    if (ehErro(f)) return f;
+    if (f < 0 || f >= 1 || !n.length) return E.NUM;
+    const tirar = Math.floor((n.length * f) / 2);
+    return media(n.slice(tirar, n.length - tirar));
+  }),
+  PEARSON: forte(([a, b]) => {
+    const p = pares(a, b);
+    if (ehErro(p)) return p;
+    const [x, y] = p;
+    if (x.length < 2) return E.DIV0;
+    const [mx, my] = [media(x), media(y)];
+    let [sxy, sxx, syy] = [0, 0, 0];
+    for (let i = 0; i < x.length; i++) { sxy += (x[i]! - mx) * (y[i]! - my); sxx += (x[i]! - mx) ** 2; syy += (y[i]! - my) ** 2; }
+    return sxx === 0 || syy === 0 ? E.DIV0 : sxy / Math.sqrt(sxx * syy);
+  }),
+  STEYX: forte(([ya, xa]) => {
+    const p = pares(xa, ya);
+    if (ehErro(p)) return p;
+    const [x, y] = p;
+    const n = x.length;
+    if (n < 3) return E.DIV0;
+    const [mx, my] = [media(x), media(y)];
+    let [sxy, sxx, syy] = [0, 0, 0];
+    for (let i = 0; i < n; i++) { sxy += (x[i]! - mx) * (y[i]! - my); sxx += (x[i]! - mx) ** 2; syy += (y[i]! - my) ** 2; }
+    if (sxx === 0) return E.DIV0;
+    return Math.sqrt((syy - (sxy * sxy) / sxx) / (n - 2));
+  }),
+  COVAR: forte(([a, b]) => {
+    const p = pares(a, b);
+    if (ehErro(p)) return p;
+    const [x, y] = p;
+    if (!x.length) return E.DIV0;
+    const [mx, my] = [media(x), media(y)];
+    return x.reduce((s, v, i) => s + (v - mx) * (y[i]! - my), 0) / x.length;
+  }),
+  "PERCENTRANK.INC": forte(([a, x, s]) => postoPercentual(a, x, s, false)),
+  PERCENTRANK: forte(([a, x, s]) => postoPercentual(a, x, s, false)),
+  "PERCENTRANK.EXC": forte(([a, x, s]) => postoPercentual(a, x, s, true)),
+  PROB: forte(([xa, pa, li, ls]) => {
+    const p = pares(xa, pa);
+    if (ehErro(p)) return p;
+    const [x, pr] = p;
+    if (pr.some((v) => v < 0 || v > 1) || Math.abs(pr.reduce((s, v) => s + v, 0) - 1) > 1e-9) return E.NUM;
+    const a = paraNumero(li ?? null);
+    if (ehErro(a)) return a;
+    const b = ls === undefined || ls === null ? a : paraNumero(ls);
+    if (ehErro(b)) return b;
+    return x.reduce((s, v, i) => s + (v >= a && v <= b ? pr[i]! : 0), 0);
+  }),
+  AVERAGEA: forte((vs) => { const n = valoresA(vs); return n.length ? media(n) : E.DIV0; }),
+  MAXA: forte((vs) => { const n = valoresA(vs); return n.length ? Math.max(...n) : 0; }),
+  MINA: forte((vs) => { const n = valoresA(vs); return n.length ? Math.min(...n) : 0; }),
+  STDEVA: forte((vs) => desvioDe(valoresA(vs), true)),
+  STDEVPA: forte((vs) => desvioDe(valoresA(vs), false)),
+  VARA: forte((vs) => varianciaDe(valoresA(vs), true)),
+  VARPA: forte((vs) => varianciaDe(valoresA(vs), false)),
+  "MODE.MULT": forte((vs) => {
+    const n = vs.flatMap((v) => nums(v));
+    const cont = new Map<number, number>();
+    for (const x of n) cont.set(x, (cont.get(x) ?? 0) + 1);
+    const max = Math.max(0, ...cont.values());
+    if (max < 2) return E.NA;
+    return [...cont].filter(([, k]) => k === max).map(([x]) => [x]);
+  }),
+  FREQUENCY: forte(([d, b]) => {
+    const dados = nums(d);
+    const limites = nums(b);
+    const ordem = limites.map((x, i) => [x, i] as const).sort((p, q) => p[0] - q[0]);
+    const cont = new Array<number>(limites.length + 1).fill(0);
+    for (const x of dados) {
+      const k = ordem.findIndex(([l]) => x <= l);
+      cont[k < 0 ? limites.length : ordem[k]![1]]!++;
+    }
+    return cont.map((x) => [x]);
+  }),
+  TREND: forte(([ya, xa, novos]) => tendencia(ya, xa, novos, false)),
+  GROWTH: forte(([ya, xa, novos]) => tendencia(ya, xa, novos, true)),
+};
+Object.assign(FUNCOES, ESTATISTICA);
+
+function postoPercentual(a: V | undefined, x: V | undefined, s: V | undefined, exc: boolean): V {
+  const n = nums(a).sort((p, q) => p - q);
+  const v = paraNumero(x ?? null);
+  if (ehErro(v)) return v;
+  const casas = s === undefined || s === null ? 3 : paraNumero(s);
+  if (ehErro(casas)) return casas;
+  if (!n.length || casas < 1 || v < n[0]! || v > n[n.length - 1]!) return E.NA;
+  let pos: number;
+  const i = n.findIndex((y) => y >= v);
+  if (n[i] === v) pos = i;
+  else pos = i - 1 + (v - n[i - 1]!) / (n[i]! - n[i - 1]!);
+  const r = exc ? (pos + 1) / (n.length + 1) : n.length === 1 ? 1 : pos / (n.length - 1);
+  const k = 10 ** Math.trunc(casas);
+  return Math.floor(r * k + 1e-9) / k;
+}
+function tendencia(ya: V | undefined, xa: V | undefined, novos: V | undefined, exponencial: boolean): V {
+  const y = achatar(ya ?? null).filter(ehNum);
+  const x = xa === undefined || xa === null ? y.map((_, i) => i + 1) : achatar(xa).filter(ehNum);
+  if (exponencial && y.some((v) => v <= 0)) return E.NUM;
+  const r = retaDeAjuste(exponencial ? y.map(Math.log) : y, x);
+  if (ehErro(r)) return r;
+  const alvo = novos === undefined || novos === null ? (xa === undefined || xa === null ? x.map((v) => [v]) : matriz(xa)) : matriz(novos);
+  return alvo.map((l) => l.map((v) => (ehNum(v) ? (exponencial ? Math.exp(r.a + r.b * v) : r.a + r.b * v) : E.VALUE)));
+}
+
+
+// ------------------------------------------------------------------ títulos, Bessel, regressão, conversão de unidades e o restante
+
+/** Fração do ano entre duas datas na base de contagem do Excel (0 30/360 US, 1 real, 2 real/360, 3 real/365, 4 30/360 europeu). */
+function fracAno(x: number, y: number, base: number): number | ErroF {
+  const [a, b] = [Math.floor(Math.min(x, y)), Math.floor(Math.max(x, y))];
+  switch (base) {
+    case 0: return dias360(a, b, false) / 360;
+    case 1: {
+      const bis = (ano: number): boolean => (ano % 4 === 0 && ano % 100 !== 0) || ano % 400 === 0;
+      const a1 = dataDeSerial(a).getUTCFullYear();
+      const a2 = dataDeSerial(b).getUTCFullYear();
+      if (a1 === a2) return (b - a) / (bis(a1) ? 366 : 365);
+      let total = 0;
+      for (let ano = a1; ano <= a2; ano++) total += bis(ano) ? 366 : 365;
+      return (b - a) / (total / (a2 - a1 + 1));
+    }
+    case 2: return (b - a) / 360;
+    case 3: return (b - a) / 365;
+    case 4: return dias360(a, b, true) / 360;
+    default: return E.NUM;
+  }
+}
+const diasEntre = (a: number, b: number, base: number): number => (base === 0 ? dias360(a, b, false) : base === 4 ? dias360(a, b, true) : b - a);
+/** Datas de cupom: anterior e seguinte à liquidação, andando do vencimento para trás em 12/freq meses. */
+function cupons(liq: number, venc: number, freq: number): { anterior: number; seguinte: number; quantos: number } | ErroF {
+  if (![1, 2, 4].includes(freq) || liq >= venc) return E.NUM;
+  const v = dataDeSerial(venc);
+  const meses = 12 / freq;
+  let k = 0;
+  let data = venc;
+  let anterior = venc;
+  while (data > liq) {
+    k++;
+    anterior = data;
+    const d = new Date(Date.UTC(v.getUTCFullYear(), v.getUTCMonth() - k * meses, 1));
+    const ultimo = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+    const ultimoV = new Date(Date.UTC(v.getUTCFullYear(), v.getUTCMonth() + 1, 0)).getUTCDate();
+    const dia = v.getUTCDate() === ultimoV ? ultimo : Math.min(v.getUTCDate(), ultimo);
+    data = serialDeData(d.getUTCFullYear(), d.getUTCMonth() + 1, dia) ?? 0;
+  }
+  return { anterior: data, seguinte: anterior, quantos: k };
+}
+const argsTitulo = (vs: V[], n: number): number[] | ErroF => {
+  const x: number[] = [];
+  for (let i = 0; i < vs.length; i++) {
+    const v = vs[i] === null || vs[i] === undefined ? (i >= n ? 0 : null) : paraNumero(vs[i]!);
+    if (v === null) return E.VALUE;
+    if (ehErro(v)) return v;
+    x.push(i < 2 ? Math.floor(v) : v);
+  }
+  return x;
+};
+const titulo = (n: number, f: (x: number[]) => number | ErroF): Fn => forte((vs) => {
+  const x = argsTitulo(vs, n);
+  if (ehErro(x)) return x;
+  const base = Math.trunc(x[n] ?? 0);
+  if (base < 0 || base > 4) return E.NUM;
+  const r = f(x);
+  return typeof r === "number" && !Number.isFinite(r) ? E.NUM : r;
+});
+function precoTitulo(liq: number, venc: number, taxa: number, rend: number, resgate: number, freq: number, base: number): number | ErroF {
+  const c = cupons(liq, venc, freq);
+  if (ehErro(c)) return c;
+  const E2 = base === 1 ? c.seguinte - c.anterior : base === 3 ? 365 / freq : 360 / freq;
+  const A = diasEntre(c.anterior, liq, base);
+  const DSC = base === 0 || base === 4 ? E2 - A : c.seguinte - liq;
+  const N = c.quantos;
+  const cupom = (100 * taxa) / freq;
+  if (N === 1) return (resgate + cupom) / (1 + (DSC / E2) * (rend / freq)) - (A / E2) * cupom;
+  let s = resgate / (1 + rend / freq) ** (N - 1 + DSC / E2);
+  for (let k = 1; k <= N; k++) s += cupom / (1 + rend / freq) ** (k - 1 + DSC / E2);
+  return s - (A / E2) * cupom;
+}
+function duracao(liq: number, venc: number, taxa: number, rend: number, freq: number, base: number): number | ErroF {
+  const c = cupons(liq, venc, freq);
+  if (ehErro(c)) return c;
+  const E2 = base === 1 ? c.seguinte - c.anterior : base === 3 ? 365 / freq : 360 / freq;
+  const DSC = base === 0 || base === 4 ? E2 - diasEntre(c.anterior, liq, base) : c.seguinte - liq;
+  const N = c.quantos;
+  const cupom = (100 * taxa) / freq;
+  let num = 0;
+  let den = 0;
+  for (let k = 1; k <= N; k++) {
+    const t = k - 1 + DSC / E2;
+    const fluxo = cupom + (k === N ? 100 : 0);
+    const pv = fluxo / (1 + rend / freq) ** t;
+    num += t * pv;
+    den += pv;
+  }
+  return num / den / freq;
+}
+
+// ---- Bessel (ordem inteira)
+function besselJ(x: number, n: number): number {
+  let s = 0;
+  for (let k = 0; k < 60; k++) {
+    const t = ((-1) ** k * (x / 2) ** (2 * k + n)) / Math.exp(lnGama(k + 1) + lnGama(k + n + 1));
+    s += t;
+    if (Math.abs(t) < 1e-17 * Math.abs(s) && k > 5) break;
+  }
+  return s;
+}
+function besselI(x: number, n: number): number {
+  let s = 0;
+  for (let k = 0; k < 200; k++) {
+    const t = (x / 2) ** (2 * k + n) / Math.exp(lnGama(k + 1) + lnGama(k + n + 1));
+    s += t;
+    if (t < 1e-17 * s && k > 5) break;
+  }
+  return s;
+}
+/** Y e K por integral numérica (Simpson), boas a 1e-9 para x moderado. */
+function besselY(x: number, n: number): number {
+  const passos = 2000;
+  const h = Math.PI / passos;
+  let s1 = 0;
+  for (let i = 0; i <= passos; i++) {
+    const t = i * h;
+    const f = Math.sin(x * Math.sin(t) - n * t);
+    s1 += (i === 0 || i === passos ? 1 : i % 2 ? 4 : 2) * f;
+  }
+  s1 *= h / 3 / Math.PI;
+  const lim = 20 + 40 / Math.max(x, 0.1);
+  const H = lim / passos;
+  let s2 = 0;
+  for (let i = 0; i <= passos; i++) {
+    const t = i * H;
+    const f = (Math.exp(n * t) + (-1) ** n * Math.exp(-n * t)) * Math.exp(-x * Math.sinh(t));
+    s2 += (i === 0 || i === passos ? 1 : i % 2 ? 4 : 2) * f;
+  }
+  s2 *= H / 3 / Math.PI;
+  return s1 - s2;
+}
+function besselK(x: number, n: number): number {
+  const passos = 4000;
+  const lim = Math.max(10, Math.log(1e17 / x) + 5);
+  const H = Math.min(lim, 30) / passos;
+  let s = 0;
+  for (let i = 0; i <= passos; i++) {
+    const t = i * H;
+    const f = Math.exp(-x * Math.cosh(t)) * Math.cosh(n * t);
+    s += (i === 0 || i === passos ? 1 : i % 2 ? 4 : 2) * f;
+  }
+  return (s * H) / 3;
+}
+
+// ---- CONVERTER: unidades mais usadas (fator para a unidade base de cada grupo)
+const UNIDADES: Record<string, [string, number]> = {
+  g: ["massa", 1], kg: ["massa", 1000], mg: ["massa", 1e-3], lbm: ["massa", 453.59237], ozm: ["massa", 28.349523125], ton: ["massa", 907184.74], stone: ["massa", 6350.29318],
+  m: ["dist", 1], km: ["dist", 1000], cm: ["dist", 0.01], mm: ["dist", 0.001], mi: ["dist", 1609.344], Nmi: ["dist", 1852], in: ["dist", 0.0254], ft: ["dist", 0.3048], yd: ["dist", 0.9144], ang: ["dist", 1e-10], ly: ["dist", 9460730472580800],
+  yr: ["tempo", 31557600], day: ["tempo", 86400], d: ["tempo", 86400], hr: ["tempo", 3600], mn: ["tempo", 60], min: ["tempo", 60], sec: ["tempo", 1], s: ["tempo", 1],
+  Pa: ["pressao", 1], atm: ["pressao", 101325], mmHg: ["pressao", 133.322], psi: ["pressao", 6894.757], Torr: ["pressao", 133.322368421],
+  N: ["forca", 1], dyn: ["forca", 1e-5], lbf: ["forca", 4.4482216152605],
+  J: ["energia", 1], e: ["energia", 1e-7], cal: ["energia", 4.1868], eV: ["energia", 1.602176487e-19], HPh: ["energia", 2684519.537696], Wh: ["energia", 3600], BTU: ["energia", 1055.05585262],
+  W: ["potencia", 1], HP: ["potencia", 745.69987158227], PS: ["potencia", 735.49875],
+  l: ["volume", 0.001], L: ["volume", 0.001], ml: ["volume", 1e-6], tsp: ["volume", 4.92892159375e-6], tbs: ["volume", 1.478676478125e-5], oz: ["volume", 2.95735295625e-5], cup: ["volume", 2.365882365e-4], pt: ["volume", 4.73176473e-4], qt: ["volume", 9.46352946e-4], gal: ["volume", 3.785411784e-3], m3: ["volume", 1],
+  m2: ["area", 1], ha: ["area", 10000], km2: ["area", 1e6], ft2: ["area", 0.09290304], in2: ["area", 0.00064516], ar: ["area", 100], uk_acre: ["area", 4046.8564224], us_acre: ["area", 4046.87261],
+  "m/s": ["vel", 1], "m/h": ["vel", 1 / 3600], "km/h": ["vel", 1 / 3.6], mph: ["vel", 0.44704], kn: ["vel", 0.514444444],
+  bit: ["info", 1], byte: ["info", 8],
+};
+
+const MAIS_AINDA: Record<string, Fn> = {
+  BESSELJ: dois((x, n) => (n < 0 ? E.NUM : besselJ(x, Math.trunc(n)))),
+  BESSELI: dois((x, n) => (n < 0 ? E.NUM : besselI(x, Math.trunc(n)))),
+  BESSELY: dois((x, n) => (n < 0 || x <= 0 ? E.NUM : besselY(x, Math.trunc(n)))),
+  BESSELK: dois((x, n) => (n < 0 || x <= 0 ? E.NUM : besselK(x, Math.trunc(n)))),
+  CONVERT: forte(([v, de, para]) => {
+    const x = paraNumero(v ?? null);
+    if (ehErro(x)) return x;
+    const [a, b] = [String(primeiro(de ?? null) ?? ""), String(primeiro(para ?? null) ?? "")];
+    const temp = (u: string): ((k: number) => number) | null => (u === "C" || u === "cel" ? (k) => k + 273.15 : u === "F" || u === "fah" ? (k) => ((k - 32) * 5) / 9 + 273.15 : u === "K" || u === "kel" ? (k) => k : null);
+    const tempDe = (u: string): ((k: number) => number) | null => (u === "C" || u === "cel" ? (k) => k - 273.15 : u === "F" || u === "fah" ? (k) => ((k - 273.15) * 9) / 5 + 32 : u === "K" || u === "kel" ? (k) => k : null);
+    const [ta, tb] = [temp(a), tempDe(b)];
+    if (ta && tb) return tb(ta(x));
+    const [ua, ub] = [UNIDADES[a], UNIDADES[b]];
+    if (!ua || !ub || ua[0] !== ub[0]) return E.NA;
+    return (x * ua[1]) / ub[1];
+  }),
+  ACCRINTM: titulo(4, ([emissao, venc, taxa, par, base = 0]) => (taxa! <= 0 || par! <= 0 || emissao! >= venc! ? E.NUM : ((f) => (ehErro(f) ? f : par! * taxa! * f))(fracAno(emissao!, venc!, Math.trunc(base))))),
+  ACCRINT: forte((vs) => {
+    const x = argsTitulo(vs.slice(0, 7), 7);
+    if (ehErro(x)) return x;
+    const [emissao, , liq, taxa, par, freq, base = 0] = x;
+    if (taxa! <= 0 || par! <= 0 || emissao! >= liq! || ![1, 2, 4].includes(freq!)) return E.NUM;
+    const f = fracAno(emissao!, liq!, Math.trunc(base));
+    return ehErro(f) ? f : par! * taxa! * f;
+  }),
+  DISC: titulo(4, ([liq, venc, preco, resgate, base = 0]) => (preco! <= 0 || resgate! <= 0 || liq! >= venc! ? E.NUM : ((f) => (ehErro(f) ? f : ((resgate! - preco!) / resgate!) / f))(fracAno(liq!, venc!, Math.trunc(base))))),
+  INTRATE: titulo(4, ([liq, venc, inv, resgate, base = 0]) => (inv! <= 0 || resgate! <= 0 || liq! >= venc! ? E.NUM : ((f) => (ehErro(f) ? f : ((resgate! - inv!) / inv!) / f))(fracAno(liq!, venc!, Math.trunc(base))))),
+  RECEIVED: titulo(4, ([liq, venc, inv, desc, base = 0]) => (inv! <= 0 || desc! <= 0 || liq! >= venc! ? E.NUM : ((f) => (ehErro(f) ? f : inv! / (1 - desc! * f)))(fracAno(liq!, venc!, Math.trunc(base))))),
+  PRICEDISC: titulo(4, ([liq, venc, desc, resgate, base = 0]) => (desc! <= 0 || resgate! <= 0 || liq! >= venc! ? E.NUM : ((f) => (ehErro(f) ? f : resgate! * (1 - desc! * f)))(fracAno(liq!, venc!, Math.trunc(base))))),
+  YIELDDISC: titulo(4, ([liq, venc, preco, resgate, base = 0]) => (preco! <= 0 || resgate! <= 0 || liq! >= venc! ? E.NUM : ((f) => (ehErro(f) ? f : ((resgate! - preco!) / preco!) / f))(fracAno(liq!, venc!, Math.trunc(base))))),
+  PRICEMAT: titulo(5, ([liq, venc, emissao, taxa, rend, base = 0]) => {
+    if (taxa! < 0 || rend! < 0 || liq! >= venc!) return E.NUM;
+    const b = Math.trunc(base);
+    const [dim, dsm, a] = [fracAno(emissao!, venc!, b), fracAno(liq!, venc!, b), fracAno(emissao!, liq!, b)];
+    if (ehErro(dim)) return dim;
+    if (ehErro(dsm)) return dsm;
+    if (ehErro(a)) return a;
+    return (100 + dim * taxa! * 100) / (1 + dsm * rend!) - a * taxa! * 100;
+  }),
+  YIELDMAT: titulo(5, ([liq, venc, emissao, taxa, preco, base = 0]) => {
+    if (taxa! < 0 || preco! <= 0 || liq! >= venc!) return E.NUM;
+    const b = Math.trunc(base);
+    const [dim, dsm, a] = [fracAno(emissao!, venc!, b), fracAno(liq!, venc!, b), fracAno(emissao!, liq!, b)];
+    if (ehErro(dim)) return dim;
+    if (ehErro(dsm)) return dsm;
+    if (ehErro(a)) return a;
+    return ((1 + dim * taxa!) - (preco! / 100 + a * taxa!)) / ((preco! / 100 + a * taxa!) * dsm);
+  }),
+  COUPNUM: titulo(3, ([liq, venc, freq]) => ((c) => (ehErro(c) ? c : c.quantos))(cupons(liq!, venc!, Math.trunc(freq!)))),
+  COUPPCD: titulo(3, ([liq, venc, freq]) => ((c) => (ehErro(c) ? c : c.anterior))(cupons(liq!, venc!, Math.trunc(freq!)))),
+  COUPNCD: titulo(3, ([liq, venc, freq]) => ((c) => (ehErro(c) ? c : c.seguinte))(cupons(liq!, venc!, Math.trunc(freq!)))),
+  COUPDAYBS: titulo(3, ([liq, venc, freq, base = 0]) => ((c) => (ehErro(c) ? c : diasEntre(c.anterior, liq!, Math.trunc(base))))(cupons(liq!, venc!, Math.trunc(freq!)))),
+  COUPDAYS: titulo(3, ([liq, venc, freq, base = 0]) => ((c) => (ehErro(c) ? c : Math.trunc(base) === 1 ? c.seguinte - c.anterior : (Math.trunc(base) === 3 ? 365 : 360) / Math.trunc(freq!)))(cupons(liq!, venc!, Math.trunc(freq!)))),
+  COUPDAYSNC: titulo(3, ([liq, venc, freq, base = 0]) => ((c) => {
+    if (ehErro(c)) return c;
+    const b = Math.trunc(base);
+    if (b === 0 || b === 4) return 360 / Math.trunc(freq!) - diasEntre(c.anterior, liq!, b);
+    return c.seguinte - liq!;
+  })(cupons(liq!, venc!, Math.trunc(freq!)))),
+  PRICE: titulo(6, ([liq, venc, taxa, rend, resgate, freq, base = 0]) => (taxa! < 0 || rend! < 0 || resgate! <= 0 ? E.NUM : precoTitulo(liq!, venc!, taxa!, rend!, resgate!, Math.trunc(freq!), Math.trunc(base)))),
+  YIELD: titulo(6, ([liq, venc, taxa, preco, resgate, freq, base = 0]) => {
+    if (taxa! < 0 || preco! <= 0 || resgate! <= 0) return E.NUM;
+    let [lo, hi] = [-0.99, 10];
+    const f = (r: number): number => { const p = precoTitulo(liq!, venc!, taxa!, r, resgate!, Math.trunc(freq!), Math.trunc(base)); return ehErro(p) ? NaN : p - preco!; };
+    if (Number.isNaN(f(0))) return E.NUM;
+    for (let i = 0; i < 200; i++) { const m = (lo + hi) / 2; if (f(m) > 0) lo = m; else hi = m; }
+    return (lo + hi) / 2;
+  }),
+  DURATION: titulo(5, ([liq, venc, taxa, rend, freq, base = 0]) => (taxa! < 0 || rend! < 0 ? E.NUM : duracao(liq!, venc!, taxa!, rend!, Math.trunc(freq!), Math.trunc(base)))),
+  MDURATION: titulo(5, ([liq, venc, taxa, rend, freq, base = 0]) => (taxa! < 0 || rend! < 0 ? E.NUM : ((d) => (ehErro(d) ? d : d / (1 + rend! / Math.trunc(freq!))))(duracao(liq!, venc!, taxa!, rend!, Math.trunc(freq!), Math.trunc(base))))),
+  AMORLINC: forte((vs) => amortizacaoFrancesa(vs, false)),
+  AMORDEGRC: forte((vs) => amortizacaoFrancesa(vs, true)),
+  BAHTTEXT: forte(([v]) => {
+    const x = paraNumero(v ?? null);
+    return ehErro(x) ? x : bahtTexto(x);
+  }),
+  LINEST: forte(([ya, xa]) => {
+    const y = achatar(ya ?? null).filter(ehNum);
+    const x = xa === undefined || xa === null ? y.map((_, i) => i + 1) : achatar(xa).filter(ehNum);
+    const r = retaDeAjuste(y, x);
+    return ehErro(r) ? r : [[r.b, r.a]];
+  }),
+  LOGEST: forte(([ya, xa]) => {
+    const y = achatar(ya ?? null).filter(ehNum);
+    if (y.some((v) => v <= 0)) return E.NUM;
+    const x = xa === undefined || xa === null ? y.map((_, i) => i + 1) : achatar(xa).filter(ehNum);
+    const r = retaDeAjuste(y.map(Math.log), x);
+    return ehErro(r) ? r : [[Math.exp(r.b), Math.exp(r.a)]];
+  }),
+  AGGREGATE: (a, c) => {
+    const cod = paraNumero(primeiro(avaliar(a[0] ?? { t: "vazio" }, c)));
+    const op = paraNumero(primeiro(avaliar(a[1] ?? { t: "vazio" }, c)));
+    if (ehErro(cod)) return cod;
+    if (ehErro(op)) return op;
+    const nomes = ["AVERAGE", "COUNT", "COUNTA", "MAX", "MIN", "PRODUCT", "STDEV.S", "STDEV.P", "SUM", "VAR.S", "VAR.P", "MEDIAN", "MODE.SNGL", "LARGE", "SMALL", "PERCENTILE.INC", "QUARTILE.INC", "PERCENTILE.EXC", "QUARTILE.EXC"];
+    const nome = nomes[Math.trunc(cod) - 1];
+    if (!nome) return E.VALUE;
+    const ignoraErros = [2, 3, 6, 7].includes(Math.trunc(op));
+    const ignoraOcultas = [1, 3, 5, 7].includes(Math.trunc(op));
+    const limpo = (n: Nodo): Nodo => {
+      const sem = semSubtotais(n, c, ignoraOcultas);
+      if (!ignoraErros || sem.t !== "valor") return sem;
+      const v = sem.v;
+      return { t: "valor", v: ehMatriz(v) ? v.map((l) => l.map((x) => (ehErro(x) ? null : x))) : ehErro(v) ? null : v };
+    };
+    const args = Math.trunc(cod) >= 14 ? [limpo(a[2] ?? { t: "vazio" }), ...a.slice(3)] : a.slice(2).map(limpo);
+    return FUNCOES[nome]!(args, c);
+  },
+  CHITEST: (a, c) => FUNCOES["CHISQ.TEST"]!(a, c),
+  ASC: texto1((t) => t.replace(/[！-～]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0)).replace(/　/g, " ")),
+  DBCS: texto1((t) => t.replace(/[!-~]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) + 0xfee0)).replace(/ /g, "　")),
+  JIS: texto1((t) => t.replace(/[!-~]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) + 0xfee0)).replace(/ /g, "　")),
+  PHONETIC: texto1((t) => t),
+  FINDB: (a, c) => FUNCOES["FIND"]!(a, c),
+  SEARCHB: (a, c) => FUNCOES["SEARCH"]!(a, c),
+  REPLACEB: (a, c) => FUNCOES["REPLACE"]!(a, c),
+  INFO: forte(([t], c) => {
+    const k = String(primeiro(t ?? null) ?? "").toLowerCase();
+    return k === "numfile" ? c.p.abas.length : k === "recalc" ? "Automatic" : k === "release" ? "16.0" : k === "system" ? "pcdos" : k === "osversion" ? "U2 Sheet" : k === "origin" ? "$A:$A$1" : k === "directory" ? "" : E.VALUE;
+  }),
+  CELL: (a, c) => {
+    const tipo = String(primeiro(avaliar(a[0] ?? { t: "vazio" }, c)) ?? "").toLowerCase();
+    const n = a[1];
+    const p = n && (n.t === "ref" || n.t === "range") ? (n.t === "ref" ? n.p : n.a) : { l: c.l ?? 0, c: c.c ?? 0 };
+    const i = n && (n.t === "ref" || n.t === "range") ? abaIndice(c, n.aba) : c.aba;
+    if (i < 0) return E.REF;
+    const aba = c.p.abas[i]!;
+    const cel = aba.celulas.get(chave(p.l, p.c));
+    switch (tipo) {
+      case "address": return `$${indiceParaColuna(p.c)}$${p.l + 1}`;
+      case "row": return p.l + 1;
+      case "col": return p.c + 1;
+      case "contents": return c.valorDe(i, p.l, p.c);
+      case "type": return !cel || cel.valor === null ? "b" : typeof cel.valor === "string" ? "l" : "v";
+      case "filename": return "";
+      case "sheetname": return aba.nome;
+      case "format": return c.p.estilos[cel?.estilo ?? 0]?.formato ?? "General";
+      case "width": return Math.round(((aba.largurasColunas.get(p.c) ?? aba.larguraPadrao) - 5) / 7);
+      case "protect": return 1;
+      default: return E.VALUE;
+    }
+  },
+  TRIMRANGE: forte(([x]) => {
+    const m = matriz(x ?? null);
+    const vazia = (v: Escalar | undefined): boolean => v === null || v === "" || v === undefined;
+    let [l1, l2] = [0, m.length - 1];
+    while (l1 <= l2 && m[l1]!.every(vazia)) l1++;
+    while (l2 >= l1 && m[l2]!.every(vazia)) l2--;
+    if (l1 > l2) return E.CALC;
+    const cols = m[0]?.length ?? 0;
+    let [c1, c2] = [0, cols - 1];
+    while (c1 <= c2 && m.slice(l1, l2 + 1).every((l) => vazia(l[c1]))) c1++;
+    while (c2 >= c1 && m.slice(l1, l2 + 1).every((l) => vazia(l[c2]))) c2--;
+    return m.slice(l1, l2 + 1).map((l) => l.slice(c1, c2 + 1));
+  }),
+  PERCENTOF: forte(([a, b]) => {
+    const [x, y] = [nums(a).reduce((s, v) => s + v, 0), nums(b).reduce((s, v) => s + v, 0)];
+    return y === 0 ? E.DIV0 : x / y;
+  }),
+  EUROCONVERT: forte(([v, de, para]) => {
+    const taxas: Record<string, number> = { EUR: 1, BEF: 40.3399, LUF: 40.3399, DEM: 1.95583, ESP: 166.386, FRF: 6.55957, IEP: 0.787564, ITL: 1936.27, NLG: 2.20371, ATS: 13.7603, PTE: 200.482, FIM: 5.94573, GRD: 340.75, SIT: 239.64, MTL: 0.4293, CYP: 0.585274, SKK: 30.126, EEK: 15.6466, LVL: 0.702804, LTL: 3.4528 };
+    const x = paraNumero(v ?? null);
+    if (ehErro(x)) return x;
+    const [a, b] = [taxas[String(primeiro(de ?? null) ?? "").toUpperCase()], taxas[String(primeiro(para ?? null) ?? "").toUpperCase()]];
+    if (!a || !b) return E.VALUE;
+    return (x / a) * b;
+  }),
+  "ECMA.CEILING": forte(([x, s]) => arredondarMultiplo(x, s === undefined ? null : [[Math.abs(Number(primeiro(s) ?? 1))]], undefined, "cimaPreciso")),
+  USDOLLAR: (a, c) => FUNCOES["DOLLAR"]!(a, c),
+  FILTERXML: forte(([x, caminho]) => {
+    const xml = String(primeiro(x ?? null) ?? "");
+    const q = String(primeiro(caminho ?? null) ?? "");
+    const m = /^\/\/?([\w:-]+)(?:\/@([\w:-]+))?$/.exec(q);
+    if (!m) return E.VALUE;
+    const [, tag, at] = m;
+    const out: Escalar[] = [];
+    const re = new RegExp(`<${tag}(\\s[^>]*)?(?:/>|>([\\s\\S]*?)</${tag}>)`, "g");
+    for (const e of xml.matchAll(re)) {
+      if (at) { const v = new RegExp(`${at}="([^"]*)"`).exec(e[1] ?? ""); if (v) out.push(v[1]!); }
+      else out.push((e[2] ?? "").replace(/<[^>]+>/g, ""));
+    }
+    if (!out.length) return E.VALUE;
+    const num = out.map((v) => (typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : v));
+    return num.length === 1 ? num[0]! : num.map((v) => [v]);
+  }),
+};
+Object.assign(FUNCOES, MAIS_AINDA);
+
+/** AMORLINC (linear) e AMORDEGRC (degressiva), a amortização francesa, como o Excel e o LibreOffice calculam. */
+function amortizacaoFrancesa(vs: V[], degressiva: boolean): V {
+  const x: number[] = [];
+  for (let i = 0; i < 7; i++) {
+    const v = vs[i] === undefined || vs[i] === null ? (i === 6 ? 0 : null) : paraNumero(vs[i]!);
+    if (v === null) return E.VALUE;
+    if (ehErro(v)) return v;
+    x.push(v);
+  }
+  const [custo, compra, primeiroPer, residual, perBruto, taxaBruta, base] = x as [number, number, number, number, number, number, number];
+  const per = Math.trunc(perBruto);
+  if (custo < 0 || residual < 0 || residual > custo || per < 0 || taxaBruta <= 0 || compra > primeiroPer || base === 2 || base < 0 || base > 4) return E.NUM;
+  const f0 = fracAno(compra, primeiroPer, Math.trunc(base));
+  if (ehErro(f0)) return f0;
+  if (!degressiva) {
+    const umPer = custo * taxaBruta;
+    const delta = custo - residual;
+    const primeira = f0 * taxaBruta * custo;
+    const cheios = Math.trunc((custo - residual - primeira) / umPer);
+    if (per === 0) return primeira;
+    if (per <= cheios) return umPer;
+    if (per === cheios + 1) return delta - umPer * cheios - primeira;
+    return 0;
+  }
+  const vida = 1 / taxaBruta;
+  const coef = vida < 3 ? 1 : vida < 5 ? 1.5 : vida <= 6 ? 2 : 2.5;
+  const taxa = taxaBruta * coef;
+  let dep = Math.round(f0 * taxa * custo);
+  let valor = custo - dep;
+  let resto = valor - residual;
+  for (let n = 0; n < per; n++) {
+    dep = Math.round(taxa * valor);
+    resto -= dep;
+    if (resto < 0) return per - n <= 1 ? Math.round(valor * 0.5) : 0;
+    valor -= dep;
+  }
+  return dep;
+}
+
+/** BAHTTEXT: o número por extenso em tailandês, em bahts e satangs. */
+function bahtTexto(x: number): string {
+  const DIG = ["ศูนย์", "หนึ่ง", "สอง", "สาม", "สี่", "ห้า", "หก", "เจ็ด", "แปด", "เก้า"];
+  const POS = ["", "สิบ", "ร้อย", "พัน", "หมื่น", "แสน"];
+  const ate6 = (n: number): string => {
+    const d = String(n).split("").map(Number);
+    let t = "";
+    d.forEach((k, i) => {
+      const pos = d.length - 1 - i;
+      if (k === 0) return;
+      if (pos === 1 && k === 1) t += "สิบ";
+      else if (pos === 1 && k === 2) t += "ยี่สิบ";
+      else if (pos === 0 && k === 1 && d.length > 1) t += "เอ็ด";
+      else t += DIG[k]! + POS[pos]!;
+    });
+    return t;
+  };
+  const porExtenso = (n: number): string => {
+    if (n === 0) return "";
+    const partes: string[] = [];
+    let resto = n;
+    while (resto > 0) { partes.unshift(ate6(resto % 1e6)); resto = Math.floor(resto / 1e6); }
+    return partes.map((p, i) => p + (i < partes.length - 1 ? "ล้าน" : "")).join("");
+  };
+  const neg = x < 0;
+  const v = Math.round(Math.abs(x) * 100);
+  const [baht, satang] = [Math.floor(v / 100), v % 100];
+  if (baht === 0 && satang === 0) return "ศูนย์บาทถ้วน";
+  const texto = (baht ? `${porExtenso(baht)}บาท` : "") + (satang ? `${porExtenso(satang)}สตางค์` : "ถ้วน");
+  return (neg ? "ลบ" : "") + texto;
+}
+
 /** Nomes (em inglês) de todas as funções que o U2 calcula. */
 export const NOMES_DAS_FUNCOES: readonly string[] = Object.keys(FUNCOES);
 
@@ -3027,11 +4780,11 @@ function arvoreDe(formula: string): Nodo {
 }
 
 /** Funções cujo resultado, se for uma matriz, se espalha pelas células vizinhas (derrame). */
-const RAIZ_DERRAMA = new Set(["GROUPBY", "PIVOTBY", "SORT", "FILTER", "UNIQUE", "SEQUENCE", "TRANSPOSE", "SORTBY", "TAKE", "DROP", "CHOOSECOLS", "CHOOSEROWS", "HSTACK", "VSTACK", "TOCOL", "TOROW", "TEXTSPLIT", "MMULT", "MAP", "SCAN", "BYROW", "BYCOL", "MAKEARRAY", "REDUCE", "EXPAND", "WRAPROWS", "WRAPCOLS", "RANDARRAY"]);
+const RAIZ_DERRAMA = new Set(["GROUPBY", "PIVOTBY", "SORT", "FILTER", "UNIQUE", "SEQUENCE", "TRANSPOSE", "SORTBY", "TAKE", "DROP", "CHOOSECOLS", "CHOOSEROWS", "HSTACK", "VSTACK", "TOCOL", "TOROW", "TEXTSPLIT", "MMULT", "MAP", "SCAN", "BYROW", "BYCOL", "MAKEARRAY", "REDUCE", "EXPAND", "WRAPROWS", "WRAPCOLS", "RANDARRAY", "FREQUENCY", "MINVERSE", "MUNIT", "TREND", "GROWTH", "LINEST", "LOGEST", "MODE.MULT", "REGEXEXTRACT", "FILTERXML", "TRIMRANGE"]);
 /** Fórmulas que dependem de onde estão: tabela (`[@Coluna]`), LIN() e COL() sem argumento (também pela função passada pelo nome). */
 const precisaDoLugar = (formula: string): boolean => formula.includes("[") || /\b(?:ROW|COLUMN)\(\)|SINGLE\(/.test(formula);
 /** Teste barato antes de analisar a fórmula: só quem cita uma dessas funções pode derramar. */
-const PODE_DERRAMAR = /(?:GROUPBY|PIVOTBY|SORT|FILTER|UNIQUE|SEQUENCE|TRANSPOSE|SORTBY|TAKE|DROP|CHOOSECOLS|CHOOSEROWS|HSTACK|VSTACK|TOCOL|TOROW|TEXTSPLIT|MMULT|MAP|SCAN|BYROW|BYCOL|MAKEARRAY|REDUCE|EXPAND|WRAPROWS|WRAPCOLS|RANDARRAY)\(/;
+const PODE_DERRAMAR = /(?:GROUPBY|PIVOTBY|SORT|FILTER|UNIQUE|SEQUENCE|TRANSPOSE|SORTBY|TAKE|DROP|CHOOSECOLS|CHOOSEROWS|HSTACK|VSTACK|TOCOL|TOROW|TEXTSPLIT|MMULT|MAP|SCAN|BYROW|BYCOL|MAKEARRAY|REDUCE|EXPAND|WRAPROWS|WRAPCOLS|RANDARRAY|FREQUENCY|MINVERSE|MUNIT|TREND|GROWTH|LINEST|LOGEST|MODE\.MULT|REGEXEXTRACT|FILTERXML|TRIMRANGE)\(/;
 const raizDerrama = (formula: string): boolean => {
   try {
     const n = arvoreDe(formula);

@@ -86,6 +86,7 @@ function depoisDe(miolo: string, nome: string): [string, string] {
 
 /** Põe a forma no retângulo dado (px da planilha). `virar` troca os espelhos (pontas das linhas). */
 export function comPosicao(xml: string, aba: Aba, r: Retangulo, virar?: { h: boolean; v: boolean }): string {
+  if (ehGrupo(xml)) return comPosicaoDoGrupo(xml, aba, r); // grupo: as partes acompanham
   const x = Math.max(0, r.x);
   const y = Math.max(0, r.y);
   const canto = (px: number, py: number, p: string): string => {
@@ -142,7 +143,7 @@ export function xmlDaForma(aba: Aba, tipo: string, r: Retangulo): string {
 export function copiaDaForma(aba: Aba, xml: string, r: Retangulo): string {
   const id = maiorId(aba.preservado?.formas ?? []) + 1;
   const sem = xml.replace(/<((?:\w+:)?ext)\s[^>]*>\s*<\w+:creationId[^>]*\/>\s*<\/\1>/g, "").replace(/<((?:\w+:)?extLst)>\s*<\/\1>/g, "");
-  return comPosicao(sem.replace(/(<(?:\w+:)?cNvPr\s[^>]*?\bid=")\d+"/, (_, a: string) => `${a}${id}"`), aba, r);
+  return comPosicao(renumerar(sem, id), aba, r);
 }
 
 // ------------------------------------------------------------------ texto
@@ -267,3 +268,111 @@ export function aparenciaDe(f: Forma): Aparencia {
     alinhamento: p?.alinhamento ?? "center", ancoraTexto: f.ancoraTexto, rotacao: Math.round(f.rotacao ?? 0),
   };
 }
+
+// ------------------------------------------------------------------ grupos
+
+const RAIZ_DESENHO = /<((?:\w+:)?)(sp|cxnSp|grpSp|pic|graphicFrame)[\s>][\s\S]*<\/\1\2>/;
+
+/** O elemento de desenho de dentro da âncora (sp, cxnSp, grpSp…). */
+function elementoDaAncora(xml: string): string {
+  // from, to, pos e ext da âncora não têm elementos de desenho: basta achar o primeiro
+  const semAncora = xml;
+  // o primeiro elemento de desenho, inteiro (com os de dentro)
+  const abre = /<((?:\w+:)?)(sp|cxnSp|grpSp|pic|graphicFrame)[\s>]/.exec(semAncora);
+  if (!abre) return "";
+  const nome = `${abre[1]}${abre[2]}`;
+  let nivel = 0;
+  const re = new RegExp(`<(/?)${nome.replace(":", "\\:")}(?=[\\s>/])([^>]*?)(/?)>`, "g");
+  re.lastIndex = abre.index;
+  for (let m = re.exec(semAncora); m; m = re.exec(semAncora)) {
+    if (m[1]) nivel--;
+    else if (!m[3]) nivel++;
+    if (nivel === 0) return semAncora.slice(abre.index, m.index + m[0].length);
+  }
+  return RAIZ_DESENHO.exec(semAncora)?.[0] ?? "";
+}
+
+export const ehGrupo = (xml: string): boolean => /^<(?:\w+:)?grpSp[\s>]/.test(elementoDaAncora(xml));
+
+/** Troca off/ext (e, sem `soFora`, chOff/chExt) do xfrm do grupo. */
+function comXfrmDoGrupo(grupo: string, x: number, y: number, w: number, h: number, soFora: boolean): string {
+  return alterar(grupo, "grpSpPr", (ab, miolo) => {
+    const a = prefixoDe(miolo);
+    const base = tem(miolo, "xfrm") ? miolo : `<${a}xfrm></${a}xfrm>${miolo}`;
+    return [ab, alterar(base, "xfrm", (x1, m) => {
+      const ch = soFora ? [/<(?:\w+:)?chOff\s[^>]*\/>/.exec(m)?.[0] ?? `<${a}chOff x="${emu(x)}" y="${emu(y)}"/>`, /<(?:\w+:)?chExt\s[^>]*\/>/.exec(m)?.[0] ?? `<${a}chExt cx="${emu(w)}" cy="${emu(h)}"/>`].join("") : `<${a}chOff x="${emu(x)}" y="${emu(y)}"/><${a}chExt cx="${emu(w)}" cy="${emu(h)}"/>`;
+      return [x1, `<${a}off x="${emu(x)}" y="${emu(y)}"/><${a}ext cx="${emu(w)}" cy="${emu(h)}"/>${ch}`];
+    })];
+  });
+}
+
+/** O grupo no retângulo `r`: muda a âncora e o off/ext do grupo; as partes acompanham (chOff/chExt ficam). */
+function comPosicaoDoGrupo(xml: string, aba: Aba, r: Retangulo): string {
+  const x = Math.max(0, r.x);
+  const y = Math.max(0, r.y);
+  const canto = (px: number, py: number, p: string): string => {
+    const a = ancoraDePosicao(aba, px, py);
+    return `<${p}col>${a.c}</${p}col><${p}colOff>${emu(a.dx)}</${p}colOff><${p}row>${a.l}</${p}row><${p}rowOff>${emu(a.dy)}</${p}rowOff>`;
+  };
+  const el = elementoDaAncora(xml);
+  const raiz = /^\s*<(?:\w+:)?(\w+)/.exec(xml)?.[1];
+  let ancora = xml.replace(el, "\u0000");
+  if (raiz === "absoluteAnchor") ancora = ancora.replace(/<((?:\w+:)?pos)\s[^>]*?\/>/, (_, t: string) => `<${t} x="${emu(x)}" y="${emu(y)}"/>`);
+  else ancora = alterar(ancora, "from", (a, _m, p) => [a, canto(x, y, p)]);
+  if (raiz === "twoCellAnchor") ancora = alterar(ancora, "to", (a, _m, p) => [a, canto(x + r.w, y + r.h, p)]);
+  else ancora = ancora.replace(/<((?:\w+:)?ext)\s[^>]*?\/>/, (_, t: string) => `<${t} cx="${emu(r.w)}" cy="${emu(r.h)}"/>`);
+  return ancora.replace("\u0000", comXfrmDoGrupo(el, x, y, r.w, r.h, true));
+}
+
+/** Numera de novo todas as formas (cNvPr id) a partir de `id`: cópias e grupos não podem repetir número. */
+function renumerar(xml: string, id: number): string {
+  let n = id;
+  return xml.replace(/(<(?:\w+:)?cNvPr\s[^>]*?\bid=")\d+"/g, (_, a: string) => `${a}${n++}"`);
+}
+
+/**
+ * Junta formas num grupo (Agrupar do Excel). `itens`: o XML de cada uma (como em `Aba.preservado.formas`) e o
+ * retângulo dela na tela. O grupo fica no retângulo que cobre todas, na ordem dada (a última por cima).
+ */
+export function agruparFormas(aba: Aba, itens: Array<{ xml: string; r: Retangulo }>): string {
+  const x = Math.min(...itens.map((i) => i.r.x));
+  const y = Math.min(...itens.map((i) => i.r.y));
+  const w = Math.max(...itens.map((i) => i.r.x + i.r.w)) - x;
+  const h = Math.max(...itens.map((i) => i.r.y + i.r.h)) - y;
+  // cada parte com a posição absoluta: o grupo novo usa as mesmas coordenadas dentro e fora (chOff = off)
+  const partes = itens.map(({ xml, r }) => elementoDaAncora(ehGrupo(xml) ? comPosicaoDoGrupo(xml, aba, r) : comPosicao(xml, aba, r))).join("");
+  const id = maiorId(aba.preservado?.formas ?? []) + 1;
+  const grupo = `<xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id="${id}" name="Grupo ${id}"/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr><xdr:grpSpPr><a:xfrm><a:off x="${emu(x)}" y="${emu(y)}"/><a:ext cx="${emu(w)}" cy="${emu(h)}"/><a:chOff x="${emu(x)}" y="${emu(y)}"/><a:chExt cx="${emu(w)}" cy="${emu(h)}"/></a:xfrm></xdr:grpSpPr>${partes}</xdr:grpSp>`;
+  const xml = `<xdr:twoCellAnchor xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><xdr:from></xdr:from><xdr:to></xdr:to>${grupo}<xdr:clientData/></xdr:twoCellAnchor>`;
+  return comPosicaoDoGrupo(xml, aba, { x, y, w, h });
+}
+
+/**
+ * Desfaz o grupo (Desagrupar do Excel): cada parte de primeiro nível vira uma forma solta, no mesmo lugar.
+ * `r` = o retângulo do grupo na tela. Grupos de dentro continuam grupos.
+ */
+export function desagruparForma(aba: Aba, xml: string, r: Retangulo): string[] {
+  const grupo = elementoDaAncora(xml);
+  const xfrm = /<(?:\w+:)?grpSpPr[\s>][\s\S]*?<(?:\w+:)?xfrm[^>]*>([\s\S]*?)<\/(?:\w+:)?xfrm>/.exec(grupo)?.[1] ?? "";
+  const num = (nome: string, a: string): number => Number(new RegExp(`<(?:\\w+:)?${nome}\\s[^>]*?\\b${a}="(-?\\d+)"`).exec(xfrm)?.[1] ?? 0);
+  const ch = [num("chOff", "x"), num("chOff", "y"), num("chExt", "cx") || num("ext", "cx"), num("chExt", "cy") || num("ext", "cy")] as const;
+  const xmlns = 'xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"';
+  // as partes de primeiro nível: tira o cabeçalho do grupo e separa elemento por elemento
+  const miolo = grupo.replace(/^<(?:\w+:)?grpSp[^>]*>/, "").replace(/<\/(?:\w+:)?grpSp>$/, "").replace(/<(?:\w+:)?nvGrpSpPr>[\s\S]*?<\/(?:\w+:)?nvGrpSpPr>/, "").replace(/<(?:\w+:)?grpSpPr[\s>][\s\S]*?<\/(?:\w+:)?grpSpPr>|<(?:\w+:)?grpSpPr\/>/, "");
+  const saida: string[] = [];
+  let resto = miolo;
+  for (let parte = elementoDaAncora(resto); parte; parte = elementoDaAncora(resto)) {
+    resto = resto.slice(resto.indexOf(parte) + parte.length);
+    const filho = /^<(?:\w+:)?grpSp[\s>]/.test(parte);
+    const fx = new RegExp(`<(?:\\w+:)?${filho ? "grpSpPr" : "spPr"}[\\s>][\\s\\S]*?<(?:\\w+:)?xfrm[^>]*>([\\s\\S]*?)</(?:\\w+:)?xfrm>`).exec(parte)?.[1] ?? "";
+    const n = (nome: string, a: string): number => Number(new RegExp(`<(?:\\w+:)?${nome}\\s[^>]*?\\b${a}="(-?\\d+)"`).exec(fx)?.[1] ?? 0);
+    const sx = ch[2] ? r.w / ch[2] : 1;
+    const sy = ch[3] ? r.h / ch[3] : 1;
+    const rp = { x: r.x + (n("off", "x") - ch[0]) * sx, y: r.y + (n("off", "y") - ch[1]) * sy, w: n("ext", "cx") * sx, h: n("ext", "cy") * sy };
+    const ancora = `<xdr:twoCellAnchor ${xmlns}><xdr:from></xdr:from><xdr:to></xdr:to>${parte}<xdr:clientData/></xdr:twoCellAnchor>`;
+    saida.push(filho ? comPosicaoDoGrupo(ancora, aba, rp) : comPosicao(ancora, aba, rp));
+  }
+  return saida;
+}
+
+export { comPosicaoDoGrupo, renumerar };

@@ -239,7 +239,38 @@ describe("lista do que não é gravado", () => {
   it("vazia num arquivo comum e preenchida com o que há dentro do arquivo", () => {
     expect(lerXlsx(xlsxDeTeste()).naoGravados).toBeUndefined();
     const b = mexer(xlsxDeTeste(), {}, { "xl/pivotTables/pivotTable1.xml": "<a/>", "xl/vbaProject.bin": "x", "xl/slicers/slicer1.xml": "<a/>", "xl/printerSettings/p.bin": "x" });
-    expect(lerXlsx(b).naoGravados).toEqual(["tabela dinâmica (os valores ficam)", "macros", "segmentação de dados e linha do tempo"]);
+    // macros agora voltam ao salvar (ver "macros intactas"): saíram da lista
+    expect(lerXlsx(b).naoGravados).toEqual(["tabela dinâmica (os valores ficam)", "segmentação de dados e linha do tempo"]);
     expect(abrir().naoGravados).toEqual(["detalhes das barras de dados (cor de negativos, eixo)"]);
+  });
+});
+
+describe("macros intactas", () => {
+  it("o VBA, a assinatura e os codeName voltam ao salvar; a pasta vira habilitada para macro", () => {
+    const vba = "VBA de teste \u0001\u0002";
+    const b = mexer(
+      xlsxDeTeste(),
+      { "xl/workbook.xml": (x: string) => x.replace(/<workbook([^>]*)>/, '<workbook$1><workbookPr codeName="EstaPasta_de_trabalho"/>'), "xl/worksheets/sheet1.xml": (x: string) => x.replace(/<worksheet([^>]*)>/, '<worksheet$1><sheetPr codeName="Planilha1"/>') },
+      { "xl/vbaProject.bin": vba, "xl/vbaProjectSignature.bin": "assinado" },
+    );
+    const p = lerXlsx(b);
+    expect(p.naoGravados ?? []).not.toContain("macros");
+    expect(strFromU8(p.macros!.vba)).toBe(vba);
+    const z = unzipSync(escreverXlsx(p));
+    expect(strFromU8(z["xl/vbaProject.bin"]!)).toBe(vba);
+    expect(strFromU8(z["xl/vbaProjectSignature.bin"]!)).toBe("assinado");
+    expect(strFromU8(z["[Content_Types].xml"]!)).toContain('<Override PartName="/xl/workbook.xml" ContentType="application/vnd.ms-excel.sheet.macroEnabled.main+xml"/>');
+    expect(strFromU8(z["[Content_Types].xml"]!)).toContain('<Override PartName="/xl/vbaProject.bin" ContentType="application/vnd.ms-office.vbaProject"/>');
+    expect(strFromU8(z["xl/_rels/workbook.xml.rels"]!)).toContain('Type="http://schemas.microsoft.com/office/2006/relationships/vbaProject" Target="vbaProject.bin"');
+    expect(strFromU8(z["xl/workbook.xml"]!)).toContain('<workbookPr codeName="EstaPasta_de_trabalho"/>');
+    expect(strFromU8(z["xl/worksheets/sheet1.xml"]!)).toContain('<sheetPr codeName="Planilha1">');
+    // e de novo: segunda volta igual
+    expect(strFromU8(lerXlsx(escreverXlsx(p)).macros!.vba)).toBe(vba);
+  });
+
+  it("arquivo sem macro continua saindo como .xlsx comum", () => {
+    const z = unzipSync(escreverXlsx(lerXlsx(xlsxDeTeste())));
+    expect(z["xl/vbaProject.bin"]).toBeUndefined();
+    expect(strFromU8(z["[Content_Types].xml"]!)).toContain("spreadsheetml.sheet.main+xml");
   });
 });

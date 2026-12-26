@@ -335,3 +335,43 @@ describe("casas decimais, limpar formato e Σ", () => {
     expect(mudancasAutoSoma(p, a, { l1: 50, c1: 9, l2: 50, c2: 9 })).toEqual([]);
   });
 });
+
+describe("colar especial completo (Ctrl+Alt+V)", async () => {
+  const { mudancasColarEspecial, copiarCelulas, comandoCelulas: cc } = await import("../src/edicao");
+  const { lerCsv: csv } = await import("../src/csv");
+  const { recalcular: rc } = await import("../src/formulas");
+  const montar = () => {
+    const p = csv("1;2\n3;\n10;20\n5;=A3*2");
+    const aba = p.abas[0]!;
+    rc(p);
+    return { p, aba, v: (l: number, c: number) => aba.celulas.get(`${l},${c}`)?.valor ?? null, f: (l: number, c: number) => aba.celulas.get(`${l},${c}`)?.formula };
+  };
+  it("transpor: linhas viram colunas, e a fórmula anda com a célula", () => {
+    const { p, aba, v } = montar();
+    const copia = copiarCelulas(aba, { l1: 0, c1: 0, l2: 1, c2: 1 });
+    cc("x", mudancasColarEspecial(p, aba, copia, { l1: 5, c1: 0, l2: 5, c2: 0 }, { modo: "tudo", transpor: true })).fazer();
+    expect([v(5, 0), v(5, 1), v(6, 0), v(6, 1)]).toEqual([1, 3, 2, null]);
+  });
+  it("somar e multiplicar com o destino; pular vazias; fórmula do destino vira (fórmula)+n", async () => {
+    const { p, aba, v, f } = montar();
+    const copia = copiarCelulas(aba, { l1: 0, c1: 0, l2: 0, c2: 1 }); // 1 e 2
+    cc("x", mudancasColarEspecial(p, aba, copia, { l1: 2, c1: 0, l2: 2, c2: 0 }, { modo: "valores", operacao: "somar" })).fazer();
+    expect([v(2, 0), v(2, 1)]).toEqual([11, 22]);
+    cc("x", mudancasColarEspecial(p, aba, copia, { l1: 2, c1: 0, l2: 2, c2: 0 }, { modo: "valores", operacao: "multiplicar" })).fazer();
+    expect([v(2, 0), v(2, 1)]).toEqual([11, 44]);
+    const zero = copiarCelulas(aba, { l1: 1, c1: 1, l2: 1, c2: 1 }); // vazia
+    expect(mudancasColarEspecial(p, aba, zero, { l1: 0, c1: 0, l2: 0, c2: 0 }, { modo: "valores", pularVazias: true })).toEqual([]);
+    const { mudancaTexto: mt } = await import("../src/edicao");
+    cc("x", [mt(p, aba, 3, 1, "=A3*2")]).fazer();
+    const um = copiarCelulas(aba, { l1: 0, c1: 0, l2: 0, c2: 0 });
+    cc("x", mudancasColarEspecial(p, aba, um, { l1: 3, c1: 1, l2: 3, c2: 1 }, { modo: "valores", operacao: "somar" })).fazer();
+    expect(f(3, 1)).toBe("(A3*2)+1");
+  });
+  it("sem opção extra é o mesmo colar especial de antes", async () => {
+    const { mudancasColar } = await import("../src/edicao");
+    const { p, aba } = montar();
+    const copia = copiarCelulas(aba, { l1: 0, c1: 0, l2: 1, c2: 1 });
+    const alvo = { l1: 6, c1: 0, l2: 6, c2: 0 };
+    expect(mudancasColarEspecial(p, aba, copia, alvo, { modo: "valores" })).toEqual(mudancasColar(p, aba, copia, alvo, "valores"));
+  });
+});

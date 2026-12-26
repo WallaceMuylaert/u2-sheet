@@ -1,14 +1,15 @@
 import { strToU8, zipSync } from "fflate";
 import { dataDeSerial } from "./datas";
 import { analisar, type Nodo } from "./formulas";
-import { chave, type Aba, type Borda, type Celula, type Estilo, type Planilha } from "./model";
+import { chave, type Aba, type Borda, type Celula, type Estilo, type EstiloCondicional, type Intervalo, type Planilha, type RegraCondicional, type Validacao } from "./model";
+import { posicaoAbsoluta } from "./grafico";
 import { formatoEhData } from "./numfmt";
 import { indiceParaColuna } from "./xlsx";
 
 /**
  * Gravação em .ods (OpenDocument Planilha, do LibreOffice): valores, fórmulas, estilos, formatos comuns de número e data,
- * mesclagens, larguras, alturas, linhas e colunas ocultas e notas. Gráficos, imagens, tabelas, filtros, validação e
- * formatação condicional ficam de fora.
+ * mesclagens, larguras, alturas, linhas e colunas ocultas, notas, links, imagens, filtros e tabelas (como intervalos
+ * de banco de dados), validação de dados e formatação condicional por valor e por fórmula. Gráficos ficam de fora.
  */
 
 const X = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -23,6 +24,10 @@ const NS = [
   'xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0"',
   'xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2"',
   'xmlns:dc="http://purl.org/dc/elements/1.1/"',
+  'xmlns:xlink="http://www.w3.org/1999/xlink"',
+  'xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0"',
+  'xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0"',
+  'xmlns:calcext="urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0"',
   'office:version="1.2"',
 ].join(" ");
 
@@ -163,7 +168,9 @@ const ISO = (serial: number): string => {
   return `${p(d.getUTCFullYear(), 4)}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}${seg ? `T${p(Math.floor(seg / 3600))}:${p(Math.floor(seg / 60) % 60)}:${p(seg % 60)}` : ""}`;
 };
 
-function xmlCelula(p: Planilha, aba: Aba, l: number, c: number, cel: Celula | undefined, estiloNome: (i: number) => string, span: string): string {
+function xmlCelula(p: Planilha, aba: Aba, l: number, c: number, cel: Celula | undefined, estiloNome: (i: number) => string, span: string, validacao?: string): string {
+  const val = validacao ? ` table:content-validation-name="${validacao}"` : "";
+  span = span + val;
   const nota = aba.comentarios?.get(chave(l, c));
   const anotacao = nota ? `<office:annotation><dc:creator>${X(nota.autor)}</dc:creator>${nota.texto.split("\n").map((t) => `<text:p>${X(t)}</text:p>`).join("")}</office:annotation>` : "";
   const st = cel && cel.estilo ? ` table:style-name="${estiloNome(cel.estilo)}"` : "";
@@ -183,21 +190,97 @@ function xmlCelula(p: Planilha, aba: Aba, l: number, c: number, cel: Celula | un
     else at.push(`office:value-type="float" office:value="${v}"`);
   } else if (typeof v === "boolean") at.push(`office:value-type="boolean" office:boolean-value="${v}"`);
   else at.push('office:value-type="string"');
-  const texto = cel.texto.split("\n").map((t) => `<text:p>${X(t)}</text:p>`).join("");
+  // link: o texto da célula vira o link (site, e-mail ou lugar da planilha)
+  const link = aba.links?.get(chave(l, c));
+  const alvo = link ? (link.url ?? (link.local ? `#${link.local.replace(/!/, ".")}` : null)) : null;
+  const texto = cel.texto.split("\n").map((t) => `<text:p>${alvo ? `<text:a xlink:type="simple" xlink:href="${X(alvo)}">${X(t)}</text:a>` : X(t)}</text:p>`).join("");
   return `<table:table-cell${st} ${at.join(" ")}${span}>${anotacao}${texto}</table:table-cell>`;
 }
+
+// ------------------------------------------------------------------ validação, condicional, imagens e filtros
+
+/** Uma expressão do Excel no OpenFormula, sem o "of:=" (para condições). */
+const expressao = (f: string): string | null => formulaParaOds(f.replace(/^=/, ""))?.slice(4) ?? null;
+
+const OPS: Record<string, string> = { equal: "=", notEqual: "!=", greaterThan: ">", lessThan: "<", greaterThanOrEqual: ">=", lessThanOrEqual: "<=" };
+
+/** A condição de uma validação no formato do ODF (table:condition); null se não der para escrever. */
+export function condicaoDeValidacao(v: Validacao): string | null {
+  const f1 = v.formula1 !== undefined ? expressao(v.formula1) : null;
+  const f2 = v.formula2 !== undefined ? expressao(v.formula2) : null;
+  if (v.tipo === "list") {
+    if (!v.formula1) return null;
+    // lista digitada ("a,b,c") ou intervalo
+    const m = /^"(.*)"$/s.exec(v.formula1);
+    if (m) return `of:cell-content-is-in-list(${m[1]!.split(",").map((x) => `"${x.trim().replace(/"/g, '""')}"`).join(";")})`;
+    return f1 ? `of:cell-content-is-in-list(${f1})` : null;
+  }
+  if (v.tipo === "custom") return f1 ? `of:is-true-formula(${f1})` : null;
+  if (v.tipo === "any") return null;
+  const op = v.operador ?? "between";
+  const comparar = (sujeito: string, entre: string): string | null => {
+    if (op === "between" || op === "notBetween") return f1 && f2 ? `${entre}${op === "notBetween" ? "-not" : ""}-between(${f1};${f2})`.replace(/^of:cell-content-text-length-not-between/, "of:cell-content-text-length-is-not-between").replace(/^of:cell-content-not-between/, "of:cell-content-is-not-between").replace(/^of:cell-content-between/, "of:cell-content-is-between") : null;
+    return f1 && OPS[op] ? `${sujeito}${OPS[op]}${f1}` : null;
+  };
+  if (v.tipo === "textLength") return comparar("of:cell-content-text-length()", "of:cell-content-text-length-is");
+  const tipo = v.tipo === "whole" ? "of:cell-content-is-whole-number()" : v.tipo === "decimal" ? "of:cell-content-is-decimal-number()" : v.tipo === "date" ? "of:cell-content-is-date()" : "of:cell-content-is-time()";
+  const resto = comparar("of:cell-content()", "of:cell-content");
+  return resto ? `${tipo} and ${resto}` : null;
+}
+
+/** O valor de uma regra condicional (calcext:value), como o LibreOffice grava; null se o tipo não tem equivalente. */
+export function valorDaCondicional(r: RegraCondicional): string | null {
+  const fs = (r.formulas ?? []).map(expressao);
+  if (fs.some((x) => x === null) || !fs.length) return null;
+  if (r.tipo === "expression") return `formula-is(${fs[0]})`;
+  if (r.tipo !== "cellIs") return null;
+  const op = r.operador ?? "between";
+  if (op === "between" || op === "notBetween") return fs.length >= 2 ? `${op === "between" ? "between" : "not-between"}(${fs[0]},${fs[1]})` : null;
+  return OPS[op] ? `${OPS[op]}${fs[0]}` : null;
+}
+
+/** Escala de cor, barra de dados e conjunto de ícones no formato do LibreOffice (calcext); null se faltar algo. */
+export function xmlCondicionalGrafica(r: RegraCondicional): string | null {
+  const tipoOds = (t: string, barra: boolean): string =>
+    t === "min" ? (barra ? "auto-minimum" : "minimum") : t === "max" ? (barra ? "auto-maximum" : "maximum") : t === "num" ? "number" : t === "percent" ? "percent" : t === "percentile" ? "percentile" : t === "formula" ? "formula" : "number";
+  const valor = (v: string | undefined): string => X(v === undefined ? "0" : /^-?[\d.]+$/.test(v) ? v : (expressao(v) ?? "0"));
+  const cfvo = r.cfvo ?? [];
+  if (r.tipo === "colorScale") {
+    if (cfvo.length < 2 || (r.cores?.length ?? 0) < cfvo.length) return null;
+    return `<calcext:color-scale>${cfvo.map((c, i) => `<calcext:color-scale-entry calcext:value="${valor(c.valor)}" calcext:type="${tipoOds(c.tipo, false)}" calcext:color="${r.cores![i]}"/>`).join("")}</calcext:color-scale>`;
+  }
+  if (r.tipo === "dataBar") {
+    if (cfvo.length < 2) return null;
+    return `<calcext:data-bar calcext:positive-color="${r.cores?.[0] ?? "#638EC6"}" calcext:negative-color="#FF0000" calcext:axis-color="#000000"${r.mostrarValor === false ? ' calcext:show-value="false"' : ""}>${cfvo.slice(0, 2).map((c) => `<calcext:formatting-entry calcext:value="${valor(c.valor)}" calcext:type="${tipoOds(c.tipo, true)}"/>`).join("")}</calcext:data-bar>`;
+  }
+  if (r.tipo === "iconSet") {
+    if (!cfvo.length) return null;
+    return `<calcext:icon-set calcext:icon-set-type="${X(r.icones ?? "3TrafficLights1")}"${r.mostrarValor === false ? ' calcext:show-value="false"' : ""}>${cfvo.map((c) => `<calcext:formatting-entry calcext:value="${valor(c.valor)}" calcext:type="${tipoOds(c.tipo, false)}"/>`).join("")}</calcext:icon-set>`;
+  }
+  return null;
+}
+
+/** Estilo nomeado de uma regra condicional (o LibreOffice aplica pelo nome). */
+function estiloCondicional(nome: string, e: EstiloCondicional | undefined): string {
+  const texto: string[] = [];
+  if (e?.negrito) texto.push('fo:font-weight="bold"');
+  if (e?.italico) texto.push('fo:font-style="italic"');
+  if (e?.sublinhado) texto.push('style:text-underline-style="solid" style:text-underline-width="auto" style:text-underline-color="font-color"');
+  if (e?.tachado) texto.push('style:text-line-through-style="solid"');
+  if (e?.cor) texto.push(`fo:color="${e.cor}"`);
+  const cel = e?.fundo ? `<style:table-cell-properties fo:background-color="${e.fundo}"/>` : "";
+  return `<style:style style:name="${nome}" style:family="table-cell" style:parent-style-name="Default">${cel}${texto.length ? `<style:text-properties ${texto.join(" ")}/>` : ""}</style:style>`;
+}
+
+const enderecoOds = (aba: string, i: Intervalo): string => `${nomeAba(aba)}.${indiceParaColuna(i.c1)}${i.l1 + 1}:${nomeAba(aba)}.${indiceParaColuna(i.c2)}${i.l2 + 1}`;
 
 /** O que a planilha tem e o .ods do U2 não grava (para avisar antes de salvar). */
 export function perdasNoOds(p: Planilha): string[] {
   const r = new Set<string>();
   for (const a of p.abas) {
     if (a.graficos?.length) r.add("gráficos");
-    if (a.imagens?.length) r.add("imagens");
-    if (a.tabelas?.length) r.add("tabelas");
-    if (a.filtro) r.add("filtros");
-    if (a.validacoes?.length) r.add("validação de dados");
-    if (a.condicionais?.length) r.add("formatação condicional");
-    if (a.links?.size) r.add("links");
+    if (a.tabelas?.length) r.add("o estilo das tabelas (fica o intervalo com filtro)");
+    if (a.condicionais?.some((x) => !["cellIs", "expression", "colorScale", "dataBar", "iconSet"].includes(x.tipo))) r.add("algumas regras de formatação condicional (texto, datas, acima da média, 10 maiores…)");
     if (a.preservado?.formas?.length) r.add("formas e caixas de texto");
     if (a.preservado?.sparklines?.length) r.add("minigráficos");
     if (a.preservado?.protecao) r.add("proteção");
@@ -230,7 +313,55 @@ export function escreverOds(p: Planilha): Uint8Array {
     return linhas.get(h)!;
   };
 
+  const validacoes: string[] = [];
+  const estilosCf: string[] = [];
+  const intervalosDb: string[] = [];
+  const imagens: Record<string, Uint8Array> = {};
   const tabelas = p.abas.map((aba) => {
+    // validação: cada regra vira uma content-validation; as células apontam para ela pelo nome
+    const validaDe = new Map<string, string>();
+    for (const v of aba.validacoes ?? []) {
+      const cond = condicaoDeValidacao(v);
+      if (!cond) continue;
+      const nome = `val${validacoes.length + 1}`;
+      const msg = (tag: string, titulo: string | undefined, texto: string | undefined, mostrar: boolean, tipo?: string): string =>
+        `<table:${tag} table:display="${mostrar}"${tipo ? ` table:message-type="${tipo}"` : ""}${titulo ? ` table:title="${X(titulo)}"` : ""}>${(texto ?? "").split("\n").filter(Boolean).map((t) => `<text:p>${X(t)}</text:p>`).join("")}</table:${tag}>`;
+      const tipoErro = v.estiloErro === "warning" ? "warning" : v.estiloErro === "information" ? "information" : "stop";
+      validacoes.push(`<table:content-validation table:name="${nome}" table:condition="${X(cond)}" table:allow-empty-cell="${v.permitirVazio}"${v.tipo === "list" ? ` table:display-list="${v.mostrarSeta ? "unsorted" : "none"}"` : ""} table:base-cell-address="${nomeAba(aba.nome)}.${indiceParaColuna(v.intervalos[0]?.c1 ?? 0)}${(v.intervalos[0]?.l1 ?? 0) + 1}">${msg("help-message", v.tituloEntrada, v.mensagemEntrada, v.mostrarEntrada)}${msg("error-message", v.tituloErro, v.mensagemErro, v.mostrarErro, tipoErro)}</table:content-validation>`);
+      // coluna inteira (B:B) vale até um pouco depois da área usada: não grava um milhão de células vazias
+      const ateLinha = Math.max(aba.linhas, 1) + 500;
+      const ateColuna = Math.max(aba.colunas, 1) + 50;
+      for (const i of v.intervalos) for (let l = i.l1; l <= Math.min(i.l2, ateLinha); l++) for (let c = i.c1; c <= Math.min(i.c2, ateColuna); c++) if (!validaDe.has(chave(l, c))) validaDe.set(chave(l, c), nome);
+    }
+    // imagens: quadros soltos na aba, na posição em cm
+    const quadros = (aba.imagens ?? []).map((img) => {
+      const ext = img.mime === "image/jpeg" ? "jpg" : img.mime === "image/gif" ? "gif" : img.mime === "image/bmp" ? "bmp" : "png";
+      const nome = `Pictures/imagem${Object.keys(imagens).length + 1}.${ext}`;
+      imagens[nome] = img.dados;
+      const pos = posicaoAbsoluta(aba, img);
+      return `<draw:frame draw:z-index="${Object.keys(imagens).length}" svg:width="${CM(img.largura)}" svg:height="${CM(img.altura)}" svg:x="${CM(pos.x)}" svg:y="${CM(pos.y)}"><draw:image xlink:href="${nome}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/></draw:frame>`;
+    });
+    const formas = quadros.length ? `<table:shapes>${quadros.join("")}</table:shapes>` : "";
+    // formatação condicional (extensão do LibreOffice): por valor e por fórmula
+    const formatos: string[] = [];
+    for (const regra of [...(aba.condicionais ?? [])].sort((a, b) => a.prioridade - b.prioridade)) {
+      if (!regra.intervalos.length) continue;
+      const grafica = xmlCondicionalGrafica(regra);
+      if (grafica) {
+        formatos.push(`<calcext:conditional-format calcext:target-range-address="${regra.intervalos.map((i) => enderecoOds(aba.nome, i)).join(" ")}">${grafica}</calcext:conditional-format>`);
+        continue;
+      }
+      const valor = valorDaCondicional(regra);
+      if (!valor) continue;
+      const nome = `CF${estilosCf.length + 1}`;
+      estilosCf.push(estiloCondicional(nome, regra.estilo));
+      const base = regra.intervalos[0]!;
+      formatos.push(`<calcext:conditional-format calcext:target-range-address="${regra.intervalos.map((i) => enderecoOds(aba.nome, i)).join(" ")}"><calcext:condition calcext:apply-style-name="${nome}" calcext:value="${X(valor)}" calcext:base-cell-address="${nomeAba(aba.nome)}.${indiceParaColuna(base.c1)}${base.l1 + 1}"/></calcext:conditional-format>`);
+    }
+    const condicionais = formatos.length ? `<calcext:conditional-formats>${formatos.join("")}</calcext:conditional-formats>` : "";
+    // filtro e tabelas: intervalos de banco de dados com os botões de filtro
+    if (aba.filtro) intervalosDb.push(`<table:database-range table:name="__Anonymous_Sheet_DB__${intervalosDb.length}" table:target-range-address="${enderecoOds(aba.nome, aba.filtro.intervalo)}" table:display-filter-buttons="true"/>`);
+    for (const t of aba.tabelas ?? []) intervalosDb.push(`<table:database-range table:name="${X(t.nome)}" table:target-range-address="${enderecoOds(aba.nome, t.intervalo)}" table:contains-header="${t.cabecalho}" table:display-filter-buttons="${t.cabecalho}"/>`);
     const cobertas = new Set<string>();
     const ancoras = new Map<string, string>();
     for (const m of aba.mesclagens) {
@@ -253,7 +384,7 @@ export function escreverOds(p: Planilha): Uint8Array {
       const l = +k.slice(0, v);
       (porLinha.get(l) ?? porLinha.set(l, []).get(l)!).push([+k.slice(v + 1), cel]);
     }
-    for (const k of aba.comentarios?.keys() ?? []) {
+    for (const k of [...(aba.comentarios?.keys() ?? []), ...validaDe.keys()]) {
       const v = k.indexOf(",");
       const l = +k.slice(0, v);
       if (!porLinha.has(l)) porLinha.set(l, []);
@@ -286,17 +417,17 @@ export function escreverOds(p: Planilha): Uint8Array {
       for (let c = 0; c <= ultimaColuna; c++) {
         const k = chave(l, c);
         const cel = aba.celulas.get(k);
-        const temAlgo = cobertas.has(k) || ancoras.has(k) || !!cel || aba.comentarios?.has(k);
+        const temAlgo = cobertas.has(k) || ancoras.has(k) || !!cel || aba.comentarios?.has(k) || validaDe.has(k);
         if (!temAlgo) continue;
         if (c > proxima) r += `<table:table-cell${c - proxima > 1 ? ` table:number-columns-repeated="${c - proxima}"` : ""}/>`;
-        r += cobertas.has(k) ? "<table:covered-table-cell/>" : xmlCelula(p, aba, l, c, cel, nomeEstilo, ancoras.get(k) ?? "");
+        r += cobertas.has(k) ? "<table:covered-table-cell/>" : xmlCelula(p, aba, l, c, cel, nomeEstilo, ancoras.get(k) ?? "", validaDe.get(k));
         proxima = c + 1;
       }
       if (proxima === 0) r += "<table:table-cell/>";
       rows += `${r}</table:table-row>`;
     }
     despejarVazias();
-    return `<table:table table:name="${X(aba.nome)}" table:style-name="ta1">${cols}${rows}</table:table>`;
+    return `<table:table table:name="${X(aba.nome)}" table:style-name="ta1">${formas}${cols}${rows}${condicionais}</table:table>`;
   });
 
   const automaticos = [
@@ -306,9 +437,9 @@ export function escreverOds(p: Planilha): Uint8Array {
     ...dados,
     ...celulas,
   ].join("");
-  const conteudo = `<?xml version="1.0" encoding="UTF-8"?><office:document-content ${NS}><office:automatic-styles>${automaticos}</office:automatic-styles><office:body><office:spreadsheet>${tabelas.join("")}</office:spreadsheet></office:body></office:document-content>`;
-  const estilos = `<?xml version="1.0" encoding="UTF-8"?><office:document-styles ${NS}><office:styles><style:style style:name="Default" style:family="table-cell"><style:text-properties style:font-name="Calibri" fo:font-size="11pt"/></style:style></office:styles><office:master-styles><style:master-page style:name="Default"/></office:master-styles></office:document-styles>`;
-  const manifesto = `<?xml version="1.0" encoding="UTF-8"?><manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.2"><manifest:file-entry manifest:full-path="/" manifest:version="1.2" manifest:media-type="application/vnd.oasis.opendocument.spreadsheet"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="meta.xml" manifest:media-type="text/xml"/></manifest:manifest>`;
+  const conteudo = `<?xml version="1.0" encoding="UTF-8"?><office:document-content ${NS}><office:automatic-styles>${automaticos}</office:automatic-styles><office:body><office:spreadsheet>${validacoes.length ? `<table:content-validations>${validacoes.join("")}</table:content-validations>` : ""}${tabelas.join("")}${intervalosDb.length ? `<table:database-ranges>${intervalosDb.join("")}</table:database-ranges>` : ""}</office:spreadsheet></office:body></office:document-content>`;
+  const estilos = `<?xml version="1.0" encoding="UTF-8"?><office:document-styles ${NS}><office:styles><style:style style:name="Default" style:family="table-cell"><style:text-properties style:font-name="Calibri" fo:font-size="11pt"/></style:style>${estilosCf.join("")}</office:styles><office:master-styles><style:master-page style:name="Default"/></office:master-styles></office:document-styles>`;
+  const manifesto = `<?xml version="1.0" encoding="UTF-8"?><manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.2"><manifest:file-entry manifest:full-path="/" manifest:version="1.2" manifest:media-type="application/vnd.oasis.opendocument.spreadsheet"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="meta.xml" manifest:media-type="text/xml"/>${Object.keys(imagens).map((n) => `<manifest:file-entry manifest:full-path="${n}" manifest:media-type="${/\.jpg$/.test(n) ? "image/jpeg" : /\.gif$/.test(n) ? "image/gif" : /\.bmp$/.test(n) ? "image/bmp" : "image/png"}"/>`).join("")}</manifest:manifest>`;
   const meta = `<?xml version="1.0" encoding="UTF-8"?><office:document-meta ${NS} xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0"><office:meta><meta:generator>U2 Sheet</meta:generator></office:meta></office:document-meta>`;
   // o "mimetype" vem primeiro e sem compressão (é assim que os programas reconhecem o .ods)
   return zipSync({
@@ -317,5 +448,6 @@ export function escreverOds(p: Planilha): Uint8Array {
     "styles.xml": strToU8(estilos),
     "meta.xml": strToU8(meta),
     "META-INF/manifest.xml": strToU8(manifesto),
+    ...imagens,
   });
 }

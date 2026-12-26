@@ -403,3 +403,72 @@ describe("xlsb: links, imagens e gráficos", () => {
     expect(p.abas[0]!.celulas.get("0,3")?.valor).toBe(2); // o valor salvo continua
   });
 });
+
+describe("xlsb: validação, formatação condicional e tabelas", () => {
+  const nul = u32(0xffffffff);
+  const rfx = (l1: number, l2: number, c1: number, c2: number): number[] => [...u32(l1), ...u32(l2), ...u32(c1), ...u32(c2)];
+  const ptgStr = (s: string): number[] => [0x17, ...u16(s.length), ...[...s].flatMap((c) => u16(c.charCodeAt(0)))];
+  const ptgInt = (n: number): number[] => [0x1e, ...u16(n)];
+  const formula = (rgce: number[]): number[] => [...u32(rgce.length), ...rgce, ...u32(0)];
+  // valType | errStyle<<4 | fAllowBlank(0x100) | fShowInputMsg(0x40000) | fShowErrorMsg(0x80000) | operador<<20
+  const dval = (f: number, intervalo: number[], f1: number[], f2: number[] = [], textos: Array<string | null> = [null, null, null, null]): number[] =>
+    rec(0x40, [...u32(f), ...u32(1), ...intervalo, ...textos.flatMap((t) => (t === null ? nul : wide(t))), ...formula(f1), ...formula(f2)]);
+  const cfRule = (tipo: number, dxf: number, pri: number, param: number, f1: number[], f2: number[] = []): number[] =>
+    rec(0x1cf, [...u32(tipo), ...u32(0), ...u32(dxf), ...u32(pri), ...u32(param), ...u32(0), ...u32(0), ...u16(0), ...u32(f1.length), ...u32(f2.length), ...u32(0), ...nul, ...f1, ...f2]);
+  const prop = (tipo: number, dados: number[]): number[] => [...u16(tipo), ...u16(dados.length + 4), ...dados];
+  const estilos = new Uint8Array([
+    ...rec(0x116, []),
+    ...rec(0x1f9, u32(1)),
+    ...rec(0x1fb, [...u16(0), ...u16(0), ...u16(3), ...prop(0x05, cor(2, 0, [0x9c, 0x00, 0x06])), ...prop(0x02, cor(2, 0, [0xff, 0xc7, 0xce])), ...prop(0x19, u16(700))]),
+    ...rec(0x1fa, []),
+  ]);
+  const tabela = new Uint8Array([
+    ...rec(0x15f, [...rfx(0, 3, 0, 1), ...u32(0), ...u32(1), ...u32(1), ...u32(0), ...u32(0), ...new Array(28).fill(0), ...wide("Tabela1"), ...wide("Vendas"), ...nul, ...nul, ...nul, ...nul]),
+    ...rec(0x201, [...u16(4 | 1), ...wide("TableStyleMedium2")]),
+    ...rec(0x160, []),
+  ]);
+  const arquivo = (): Uint8Array =>
+    xlsbComFormulas(
+      [linhaF(0), num(0, 1)],
+      [
+        dval(3 | 0x100 | 0x80000 | (1 << 4), rfx(1, 9, 1, 1), ptgStr("Sim\u0000Não\u0000Talvez"), [], ["Ops", "Escolha da lista", null, null]),
+        dval(1 | 0x40000 | 0x80000 | (6 << 20), rfx(1, 9, 2, 2), ptgInt(10), [], [null, null, "Idade", "Maior ou igual a 10"]),
+        rec(0x1cd, [...u32(2), ...u32(0), ...u32(1), ...rfx(0, 9, 0, 0)]),
+        cfRule(1, 0, 1, 5, ptgInt(5)), // valor maior que 5
+        cfRule(2, 0, 2, 0, [0x44, ...u32(0), ...u16(0xc000), ...ptgInt(3), 0x0d]), // fórmula: A1>3
+        cfRule(3, 0, 3, 0, []), // escala de cores: fica de fora
+        rec(0x1ce, []),
+        rec(0x294, []), rec(0x295, wide("rId9")), rec(0x296, []),
+      ],
+      {
+        "xl/styles.bin": estilos,
+        "xl/tables/table1.bin": tabela,
+        "xl/worksheets/_rels/sheet1.bin.rels": strToU8(`<Relationships><Relationship Id="rId9" Target="../tables/table1.bin"/></Relationships>`),
+      },
+    );
+
+  it("validação de dados: lista digitada, número inteiro com operador, mensagens", () => {
+    const aba = lerXlsb(arquivo()).abas[0]!;
+    const [lista, inteiro] = aba.validacoes!;
+    expect(lista).toMatchObject({ tipo: "list", formula1: '"Sim,Não,Talvez"', intervalos: [{ l1: 1, l2: 9, c1: 1, c2: 1 }], permitirVazio: true, mostrarSeta: true, mostrarErro: true, estiloErro: "warning", tituloErro: "Ops", mensagemErro: "Escolha da lista" });
+    expect(inteiro).toMatchObject({ tipo: "whole", operador: "greaterThanOrEqual", formula1: "10", mostrarEntrada: true, tituloEntrada: "Idade", mensagemEntrada: "Maior ou igual a 10" });
+  });
+
+  it("formatação condicional: valor da célula e fórmula, com o estilo (cor, fundo, negrito)", () => {
+    const aba = lerXlsb(arquivo()).abas[0]!;
+    expect(aba.condicionais!.map((r) => [r.tipo, r.operador ?? null, r.formulas])).toEqual([["cellIs", "greaterThan", ["5"]], ["expression", null, ["A1>3"]]]);
+    expect(aba.condicionais![0]!.estilo).toEqual({ cor: "#9C0006", fundo: "#FFC7CE", negrito: true });
+  });
+
+  it("tabela: nome, intervalo, cabeçalho, estilo e faixas", () => {
+    const aba = lerXlsb(arquivo()).abas[0]!;
+    expect(aba.tabelas).toEqual([{ nome: "Vendas", intervalo: { l1: 0, l2: 3, c1: 0, c2: 1 }, estilo: "TableStyleMedium2", cabecalho: true, totais: false, linhasZebradas: true, colunasZebradas: false, primeiraColuna: true, ultimaColuna: false }]);
+  });
+
+  it("registro cortado não impede abrir (fica sem aquela regra)", () => {
+    const p = lerXlsb(xlsbComFormulas([linhaF(0), num(0, 1)], [rec(0x40, [1, 2, 3]), rec(0x1cd, [1]), rec(0x1cf, [0, 0])]));
+    expect(p.abas[0]!.validacoes).toBeUndefined();
+    expect(p.abas[0]!.condicionais).toBeUndefined();
+    expect(p.abas[0]!.celulas.get("0,0")?.valor).toBe(1);
+  });
+});

@@ -2,6 +2,31 @@
 
 Segue [Versionamento Semântico](https://semver.org/lang/pt-BR/). Enquanto a versão começa com `0.`, a API pode mudar entre versões.
 
+## [Não lançado]
+
+### Novo
+
+- **Assistente de IA** no Início e num painel à direita, como o Copilot do Excel 365. Só aparece com a opção `assistente` (servidor compatível com a API da OpenAI). Lê sozinho e pede **Fazer** / **Não fazer** antes de cada mudança; pedido de até 255 caracteres; Parar, Esc e Ctrl+Z.
+- **Servidor MCP** (`u2-sheet mcp`) e **linha de comando** (`u2-sheet abas | ler | escrever | converter`); `SessaoPlanilha` e `viewer.sessao()` para automatizar sem tela.
+- **Agrupar e desagrupar formas:** Ctrl+clique para marcar várias, botão direito → Agrupar. O grupo se seleciona, move, redimensiona, duplica, ordena e exclui como uma peça só; Desagrupar devolve as formas no mesmo lugar. Grupos vindos do Excel (inclusive grupo dentro de grupo) aparecem e funcionam igual.
+- **Imagem dentro da célula** (Inserir → Colocar na célula), como no Excel 365: lê e grava o formato do Excel (valores ricos), cabe na célula sem distorcer, Ctrl+Z desfaz.
+- **Salvar com senha para abrir** (Revisão → Criptografar com senha; `u2-sheet … --nova-senha`; `salvar` com `senha` no MCP): AES-256 e SHA-512, como o Excel 365, conferido com uma ferramenta independente (msoffcrypto-tool).
+- **Tabela dinâmica:** campo calculado (`=Valor/Qtd`, sobre as somas, como no Excel), recolher e expandir grupos (dois cliques no rótulo), e segmentação de dados (painel com um botão por valor). Tudo com Ctrl+Z e guardado no arquivo.
+- **Salvar como .xls e .xlsb** (Início → Salvar como; `u2-sheet` e MCP pela extensão), com aviso do que o formato não guarda. Conferidos com leitores independentes (xlrd e pyxlsb).
+- **Corrigido:** no .xls, as cores personalizadas (paleta do arquivo) saíam erradas, porque a paleta vem depois das fontes e estilos; e um registro de paleta curto impedia abrir o arquivo.
+- **501 funções** (eram 228): estatística completa (distribuições normal, t, qui-quadrado, F, binomial, Poisson, gama, beta… com inversas e testes), engenharia (bases, bits, números complexos, Bessel, CONVERTER), banco de dados (BDSOMA…), títulos (PREÇO, LUCRO, DURAÇÃO, cupons), financeiras (XTIR, MTIR, BD, BDD…), datas (DIAS360, FRAÇÃOANO, .INTL), texto (regex), informação. Resultados conferidos com os exemplos da documentação do Excel.
+- **MCP e assistente** ganham os comandos da faixa: formatar, classificar, mesclar, larguras, congelar, renomear aba, tabela, lista suspensa e realçar.
+- **Idiomas:** interface em inglês e espanhol (opção `idioma`, Exibir → Idioma ou `definirIdioma`), região espanhola `ES_ES` e uns 200 nomes de funções em espanhol (`SUMA`, `BUSCARV`, `SI.ERROR`…).
+- **Colar especial pelo teclado:** Ctrl+Alt+V (com transpor, ignorar em branco e somar, subtrair, multiplicar ou dividir) e Ctrl+Shift+V (só valores).
+- **.ods** grava também escalas de cor, barras de dados e conjuntos de ícones.
+- **Macros intactas:** o VBA de um `.xlsm` volta igual ao salvar (com assinatura), e o arquivo sai como `.xlsm`. O U2 nunca executa macros.
+- **Histórico de versões** (opção `versoes`): cópias automáticas e ao salvar, Revisão → Histórico de versões para voltar; no navegador ou num armazém próprio.
+- **Edição em tempo real** (opção `colaboracao`): as mudanças e a célula de cada pessoa aparecem para os outros; `CanalNavegador` liga guias, e um canal próprio liga computadores.
+- **Layout → Cores:** troca o tema de cores do documento (9 temas); as células, regras condicionais e formas com cor do tema acompanham.
+- **.xlsb e .xls** passam a abrir validação de dados e formatação condicional (por valor e por fórmula); o .xlsb também as tabelas.
+- **.ods** passa a gravar validação, formatação condicional, filtros, tabelas, imagens e links.
+- **Abre .xls do Excel 5 e 95** (BIFF5): textos com acento (página de código), números, formatos, fontes, cores, bordas, larguras. As fórmulas vêm com o resultado salvo.
+
 ## [0.4.0] - 2026-12-25
 
 ### Novo

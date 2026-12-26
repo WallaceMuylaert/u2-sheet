@@ -127,3 +127,23 @@ describe("AES-ECB numa chamada só", async () => {
     expect(await aesEcb(chave, cifrado)).toEqual(claro);
   });
 });
+
+describe("gravar com senha (Agile, AES-256)", () => {
+  it("cifra, abre de volta só com a senha certa, e o arquivo composto tem o que o Excel exige", async () => {
+    const { criptografar, descriptografar, estaCriptografado, SenhaNecessaria } = await import("../src/senha");
+    const { lerFluxoOle } = await import("../src/xls");
+    const { SessaoPlanilha } = await import("../src/automacao");
+    const s = SessaoPlanilha.nova();
+    // mais de 4096 bytes: vários blocos e o fluxo fora do mini fluxo
+    s.escreverMatriz("A1", Array.from({ length: 300 }, (_, i) => [`linha ${i}`, i]));
+    const xlsx = s.salvar("xlsx");
+    const c = await criptografar(xlsx, "Segredo!", 1000);
+    expect(estaCriptografado(c)).toBe(true);
+    expect(lerFluxoOle(c, ["\u0006DataSpaces", "DataSpaceMap"])).not.toBeNull();
+    expect(lerFluxoOle(c, ["\u0006DataSpaces", "TransformInfo", "StrongEncryptionTransform", "\u0006Primary"])).not.toBeNull();
+    expect(new TextDecoder().decode(lerFluxoOle(c, ["EncryptionInfo"])!.subarray(8))).toContain('hashAlgorithm="SHA512"');
+    expect(Array.from(await descriptografar(c, "Segredo!"))).toEqual(Array.from(xlsx));
+    await expect(descriptografar(c, "segredo!")).rejects.toBeInstanceOf(SenhaNecessaria);
+    await expect(criptografar(xlsx, "")).rejects.toThrow(/vazia/);
+  });
+});

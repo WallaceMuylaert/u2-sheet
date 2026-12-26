@@ -52,6 +52,10 @@ export interface Forma {
   /** Pontas de seta no começo e no fim (linhas e conectores). */
   setaInicio: boolean;
   setaFim: boolean;
+  /** Parte de um grupo: o lugar dela como fração do retângulo do grupo. Aparece, mas não se edita sozinha. */
+  noGrupo?: { x: number; y: number; w: number; h: number } | undefined;
+  /** A moldura de um grupo inteiro (invisível): é ela que se seleciona, move, redimensiona e desagrupa. */
+  grupo?: boolean | undefined;
 }
 
 export const ehLinha = (f: Pick<Forma, "conector" | "geometria">): boolean => f.conector || f.geometria === "line" || f.geometria.startsWith("straightConnector");
@@ -118,6 +122,101 @@ function lerTexto(sp: string, tema: string[], corPadrao: string): { paragrafos: 
   return { paragrafos, ancora: a === "ctr" ? "ctr" : a === "b" ? "b" : "t" };
 }
 
+/** O que a forma tem (cor, contorno, texto…), lido do miolo de `sp` ou `cxnSp`. Posição e tamanho ficam de fora. */
+type Visual = Omit<Forma, "de" | "ate" | "largura" | "altura" | "indice" | "noGrupo">;
+function visualDoSp(sp: string, conector: boolean, tema: string[]): Visual {
+  const spPr = primeiro(sp, "spPr")?.miolo ?? "";
+  const estilo = primeiro(sp, "style")?.miolo ?? "";
+  const xfrm = primeiro(spPr, "xfrm");
+  const caixaDeTexto = attr(primeiro(sp, "cNvSpPr"), "txBox") === "1";
+  const geometria = attr(primeiro(spPr, "prstGeom"), "prst") ?? (primeiro(spPr, "custGeom") ? "rect" : "rect");
+  // o preenchimento da forma, sem confundir com o do contorno nem com o que o Excel guarda escondido nas extensões
+  const soForma = spPr.replace(/<(?:\w+:)?(ln|extLst)[\s>][\s\S]*?<\/(?:\w+:)?\1>/g, "");
+  const semFundo = !!primeiro(soForma, "noFill");
+  const fundoProprio = corDe((primeiro(soForma, "solidFill") ?? primeiro(soForma, "gradFill"))?.miolo, tema);
+  const fundoTema = corDe(primeiro(estilo, "fillRef")?.miolo, tema);
+  const ln = primeiro(spPr, "ln");
+  const semLinha = !!primeiro(ln?.miolo ?? "", "noFill");
+  const linhaPropria = corDe(primeiro(ln?.miolo ?? "", "solidFill")?.miolo, tema);
+  const linhaTema = corDe(primeiro(estilo, "lnRef")?.miolo, tema);
+  const corFonteTema = corDe(primeiro(estilo, "fontRef")?.miolo, tema);
+  const ponta = (nome: string): boolean => (attr(primeiro(ln?.miolo ?? "", nome), "type") ?? "none") !== "none";
+  const w = Number(attr(ln, "w") ?? 12700) / EMU_POR_PX;
+  const texto = lerTexto(sp, tema, corFonteTema ?? (caixaDeTexto ? "#000000" : "#FFFFFF"));
+  return {
+    geometria,
+    fundo: conector || semFundo ? null : (fundoProprio ?? (caixaDeTexto ? "#FFFFFF" : fundoTema)),
+    linha: semLinha ? null : (linhaPropria ?? (caixaDeTexto && !ln ? null : linhaTema)),
+    espessura: Math.max(1, w),
+    conector,
+    virarH: attr(xfrm, "flipH") === "1",
+    virarV: attr(xfrm, "flipV") === "1",
+    rotacao: Number(attr(xfrm, "rot") ?? 0) / 60000,
+    paragrafos: texto.paragrafos,
+    ancoraTexto: texto.ancora,
+    caixaDeTexto,
+    setaInicio: ponta("headEnd"),
+    setaFim: ponta("tailEnd"),
+  };
+}
+
+/** Retângulo em EMU: x, y, largura, altura. */
+type Caixa = [number, number, number, number];
+const caixaDoXfrm = (xfrm: El | undefined, filhos = false): Caixa | null => {
+  const off = primeiro(xfrm?.miolo ?? "", filhos ? "chOff" : "off");
+  const ext = primeiro(xfrm?.miolo ?? "", filhos ? "chExt" : "ext");
+  if (!off || !ext) return null;
+  return [Number(attr(off, "x") ?? 0), Number(attr(off, "y") ?? 0), Number(attr(ext, "cx") ?? 0), Number(attr(ext, "cy") ?? 0)];
+};
+const xfrmDoGrupo = (miolo: string): El | undefined => primeiro(primeiro(miolo, "grpSpPr")?.miolo ?? "", "xfrm");
+
+/** Os elementos de primeiro nível de um trecho de XML (aguenta grupos dentro de grupos). */
+function filhosDiretos(xml: string): Array<{ nome: string; miolo: string }> {
+  const saida: Array<{ nome: string; miolo: string }> = [];
+  let nivel = 0;
+  let fimAbre = 0;
+  let nome = "";
+  for (const m of xml.matchAll(/<(\/?)(?:\w+:)?(\w+)(?:\s[^>]*?)?(\/?)>/g)) {
+    const fecha = m[1] === "/";
+    const sozinho = m[3] === "/";
+    if (!fecha && nivel === 0) {
+      fimAbre = m.index! + m[0].length;
+      nome = m[2]!;
+      if (sozinho) {
+        saida.push({ nome, miolo: "" });
+        continue;
+      }
+    }
+    if (sozinho) continue;
+    nivel += fecha ? -1 : 1;
+    if (fecha && nivel === 0) saida.push({ nome, miolo: xml.slice(fimAbre, m.index!) });
+  }
+  return saida;
+}
+
+/** Leva as coordenadas dos filhos de um grupo (chOff/chExt) para as de fora (off/ext). */
+function mapaDoGrupo(xfrm: El | undefined): ((c: Caixa) => Caixa) | null {
+  const fora = caixaDoXfrm(xfrm);
+  if (!fora) return null;
+  const dentro = caixaDoXfrm(xfrm, true) ?? fora;
+  const sx = dentro[2] ? fora[2] / dentro[2] : 1;
+  const sy = dentro[3] ? fora[3] / dentro[3] : 1;
+  return (c) => [fora[0] + (c[0] - dentro[0]) * sx, fora[1] + (c[1] - dentro[1]) * sy, c[2] * sx, c[3] * sy];
+}
+
+/** As formas de um grupo (e dos grupos dentro dele), cada uma com a caixa dela nas coordenadas do grupo de cima. */
+function formasDoGrupo(miolo: string, mapa: (c: Caixa) => Caixa, tema: string[], saida: Array<{ v: Visual; caixa: Caixa }>): void {
+  for (const f of filhosDiretos(miolo)) {
+    if (f.nome === "grpSp") {
+      const m = mapaDoGrupo(xfrmDoGrupo(f.miolo));
+      if (m) formasDoGrupo(f.miolo, (c) => mapa(m(c)), tema, saida);
+    } else if (f.nome === "sp" || f.nome === "cxnSp") {
+      const c = caixaDoXfrm(primeiro(primeiro(f.miolo, "spPr")?.miolo ?? "", "xfrm"));
+      if (c) saida.push({ v: visualDoSp(f.miolo, f.nome === "cxnSp", tema), caixa: mapa(c) });
+    }
+  }
+}
+
 export function lerFormas(xmls: string[], tema: string[]): Forma[] {
   const saida: Forma[] = [];
   for (const [indice, xml] of xmls.entries()) {
@@ -126,48 +225,31 @@ export function lerFormas(xmls: string[], tema: string[]): Forma[] {
     const de = ancora === "absoluteAnchor" ? { l: 0, c: 0, dx: Number(attr(primeiro(xml, "pos"), "x") ?? 0) / EMU_POR_PX, dy: Number(attr(primeiro(xml, "pos"), "y") ?? 0) / EMU_POR_PX } : ponto(primeiro(xml, "from"));
     const ate = ancora === "twoCellAnchor" ? ponto(primeiro(xml, "to")) : null;
     const ext = primeiro(xml, "ext");
+    const lugar = { de, ate, largura: Number(attr(ext, "cx") ?? 0) / EMU_POR_PX, altura: Number(attr(ext, "cy") ?? 0) / EMU_POR_PX, indice };
+    // grupo: cada forma de dentro aparece no lugar dela, como fração do retângulo do grupo; o XML fica como veio
+    const grupo = filhosDiretos(filhosDiretos(xml)[0]?.miolo ?? "").find((f) => f.nome === "grpSp");
+    if (grupo) {
+      const xfrm = xfrmDoGrupo(grupo.miolo);
+      const topo = caixaDoXfrm(xfrm);
+      const mapa = mapaDoGrupo(xfrm);
+      if (!topo || !mapa) continue;
+      const partes: Array<{ v: Visual; caixa: Caixa }> = [];
+      formasDoGrupo(grupo.miolo, mapa, tema, partes);
+      const fr = (v: number, i: 0 | 1): number => (topo[i + 2] ? (v - topo[i]) / topo[i + 2]! : 0);
+      for (const { v, caixa: [x, y, w, h] } of partes)
+        saida.push({ ...lugar, ...v, noGrupo: { x: fr(x, 0), y: fr(y, 1), w: topo[2] ? w / topo[2] : 0, h: topo[3] ? h / topo[3] : 0 } });
+      // depois das partes: por cima na hora de clicar
+      saida.push({
+        ...lugar, geometria: "rect", fundo: null, linha: null, espessura: 1, conector: false, virarH: false, virarV: false, rotacao: 0,
+        paragrafos: [], ancoraTexto: "ctr", caixaDeTexto: false, setaInicio: false, setaFim: false, grupo: true,
+      });
+      continue;
+    }
     const conector = !!primeiro(xml, "cxnSp");
     const sp = primeiro(xml, conector ? "cxnSp" : "sp");
-    // grupos e imagens dentro de formas ficam de fora: só formas simples e conectores
-    if (!sp?.miolo || primeiro(xml, "grpSp")) continue;
-    const spPr = primeiro(sp.miolo, "spPr")?.miolo ?? "";
-    const estilo = primeiro(sp.miolo, "style")?.miolo ?? "";
-    const xfrm = primeiro(spPr, "xfrm");
-    const caixaDeTexto = attr(primeiro(sp.miolo, "cNvSpPr"), "txBox") === "1";
-    const geometria = attr(primeiro(spPr, "prstGeom"), "prst") ?? (primeiro(spPr, "custGeom") ? "rect" : "rect");
-    // o preenchimento da forma, sem confundir com o do contorno nem com o que o Excel guarda escondido nas extensões
-    const soForma = spPr.replace(/<(?:\w+:)?(ln|extLst)[\s>][\s\S]*?<\/(?:\w+:)?\1>/g, "");
-    const semFundo = !!primeiro(soForma, "noFill");
-    const fundoProprio = corDe((primeiro(soForma, "solidFill") ?? primeiro(soForma, "gradFill"))?.miolo, tema);
-    const fundoTema = corDe(primeiro(estilo, "fillRef")?.miolo, tema);
-    const ln = primeiro(spPr, "ln");
-    const semLinha = !!primeiro(ln?.miolo ?? "", "noFill");
-    const linhaPropria = corDe(primeiro(ln?.miolo ?? "", "solidFill")?.miolo, tema);
-    const linhaTema = corDe(primeiro(estilo, "lnRef")?.miolo, tema);
-    const corFonteTema = corDe(primeiro(estilo, "fontRef")?.miolo, tema);
-    const ponta = (nome: string): boolean => (attr(primeiro(ln?.miolo ?? "", nome), "type") ?? "none") !== "none";
-    const w = Number(attr(ln, "w") ?? 12700) / EMU_POR_PX;
-    const texto = lerTexto(sp.miolo, tema, corFonteTema ?? (caixaDeTexto ? "#000000" : "#FFFFFF"));
-    saida.push({
-      de,
-      ate,
-      largura: Number(attr(ext, "cx") ?? 0) / EMU_POR_PX,
-      altura: Number(attr(ext, "cy") ?? 0) / EMU_POR_PX,
-      geometria,
-      fundo: conector || semFundo ? null : (fundoProprio ?? (caixaDeTexto ? "#FFFFFF" : fundoTema)),
-      linha: semLinha ? null : (linhaPropria ?? (caixaDeTexto && !ln ? null : linhaTema)),
-      espessura: Math.max(1, w),
-      conector,
-      virarH: attr(xfrm, "flipH") === "1",
-      virarV: attr(xfrm, "flipV") === "1",
-      rotacao: Number(attr(xfrm, "rot") ?? 0) / 60000,
-      paragrafos: texto.paragrafos,
-      ancoraTexto: texto.ancora,
-      indice,
-      caixaDeTexto,
-      setaInicio: ponta("headEnd"),
-      setaFim: ponta("tailEnd"),
-    });
+    // imagens dentro de formas ficam de fora: só formas simples, conectores e grupos deles
+    if (!sp?.miolo) continue;
+    saida.push({ ...lugar, ...visualDoSp(sp.miolo, conector, tema) });
   }
   return saida;
 }
@@ -175,9 +257,10 @@ export function lerFormas(xmls: string[], tema: string[]): Forma[] {
 /** Retângulo da forma em px absolutos da planilha (sem rolagem). */
 export function retanguloDaForma(aba: Aba, f: Forma): { x: number; y: number; w: number; h: number } {
   const a = posicaoAbsoluta(aba, f.de);
-  if (!f.ate) return { x: a.x, y: a.y, w: f.largura, h: f.altura };
-  const b = posicaoAbsoluta(aba, f.ate);
-  return { x: a.x, y: a.y, w: Math.max(0, b.x - a.x), h: Math.max(0, b.y - a.y) };
+  const b = f.ate ? posicaoAbsoluta(aba, f.ate) : null;
+  const r = b ? { x: a.x, y: a.y, w: Math.max(0, b.x - a.x), h: Math.max(0, b.y - a.y) } : { x: a.x, y: a.y, w: f.largura, h: f.altura };
+  const g = f.noGrupo;
+  return g ? { x: r.x + g.x * r.w, y: r.y + g.y * r.h, w: g.w * r.w, h: g.h * r.h } : r;
 }
 
 function poligono(ctx: CanvasRenderingContext2D, x: number, y: number, pontos: Array<[number, number]>): void {
@@ -307,7 +390,7 @@ function caminho(ctx: CanvasRenderingContext2D, g: string, x: number, y: number,
 
 /** Desenha a forma no retângulo dado (px de tela, já com a rolagem). */
 export function desenharForma(ctx: CanvasRenderingContext2D, f: Forma, r: { x: number; y: number; w: number; h: number }, fonte: string): void {
-  if (r.w <= 0 && r.h <= 0) return;
+  if (f.grupo || (r.w <= 0 && r.h <= 0)) return; // a moldura do grupo não aparece: as partes já foram desenhadas
   ctx.save();
   ctx.translate(r.x + r.w / 2, r.y + r.h / 2);
   if (f.rotacao) ctx.rotate((f.rotacao * Math.PI) / 180);

@@ -1,7 +1,7 @@
 import { LIMITE_DE_CELULAS } from "./model";
 import { Construtor } from "./construir";
 import { INDEXADAS } from "./cores";
-import type { Borda, Celula, Estilo, Planilha } from "./model";
+import type { Borda, Celula, Estilo, EstiloCondicional, Intervalo, Planilha, RegraCondicional, Validacao } from "./model";
 import { decodificarFormula } from "./xlsbformula";
 import { lerDicaDeLink, lerFormas, lerGrupoDeDesenhos, lerHlink } from "./xlsdesenho";
 import { resolverTamanho } from "./xlsx";
@@ -178,6 +178,181 @@ export function rk(v: number): number {
   return v & 1 ? n / 100 : n;
 }
 
+// ------------------------------------------------------------------ formatação condicional e validação (BIFF8)
+
+/** SqRefU: quantidade (2 bytes) e intervalos de 8 bytes (linha 1, linha 2, coluna 1, coluna 2). */
+function sqrefDe(dados: Uint8Array, o: number): Intervalo[] | null {
+  if (o + 2 > dados.length) return null;
+  const d = new DataView(dados.buffer, dados.byteOffset, dados.byteLength);
+  const n = d.getUint16(o, true);
+  const lista: Intervalo[] = [];
+  for (let i = 0; i < n && o + 2 + i * 8 + 8 <= dados.length; i++) {
+    const p = o + 2 + i * 8;
+    lista.push({ l1: d.getUint16(p, true), l2: d.getUint16(p + 2, true), c1: d.getUint16(p + 4, true), c2: d.getUint16(p + 6, true) });
+  }
+  return lista;
+}
+
+type Decod = (rgce: Uint8Array, l: number, c: number) => string | null;
+const OPERADORES_BIFF = ["", "between", "notBetween", "equal", "notEqual", "greaterThan", "lessThan", "greaterThanOrEqual", "lessThanOrEqual"];
+
+/**
+ * CF (0x01B1): tipo (1 valor da célula, 2 fórmula), operador, tamanhos das fórmulas, o estilo (DXFN) e as fórmulas.
+ * Do estilo: cor e estilo da letra e o preenchimento.
+ */
+function regraCondicionalBiff8(dados: Uint8Array, intervalos: Intervalo[], cor: (i: number) => string | undefined, decod: Decod, prioridade: number): RegraCondicional | null {
+  if (dados.length < 12) return null;
+  const d = new DataView(dados.buffer, dados.byteOffset, dados.byteLength);
+  const tipo = dados[0]!;
+  const op = dados[1]!;
+  const cce1 = d.getUint16(2, true);
+  const cce2 = d.getUint16(4, true);
+  const flags = d.getUint32(6, true);
+  const flags2 = d.getUint16(10, true);
+  let o = 12;
+  const estilo: EstiloCondicional = {};
+  try {
+    if (flags & (1 << 25)) o += flags2 & 1 ? 2 + d.getUint16(o, true) : 2; // formato de número
+    if (flags & (1 << 26)) { // fonte (118 bytes)
+      const ts = d.getUint32(o + 68, true);
+      const bls = d.getUint16(o + 72, true);
+      const uls = dados[o + 76]!;
+      const icv = d.getInt32(o + 80, true);
+      const tsNinch = d.getUint32(o + 88, true);
+      const ulsNinch = d.getUint32(o + 96, true);
+      const blsNinch = d.getUint32(o + 100, true);
+      if (!(tsNinch & 2)) estilo.italico = (ts & 2) !== 0;
+      if (!(tsNinch & 0x80)) estilo.tachado = (ts & 0x80) !== 0;
+      if (!blsNinch) estilo.negrito = bls >= 700;
+      if (!ulsNinch) estilo.sublinhado = uls !== 0;
+      const c = icv >= 0 && icv !== 0x7fff ? cor(icv) : undefined;
+      if (c) estilo.cor = c;
+      o += 118;
+    }
+    if (flags & (1 << 27)) o += 8; // alinhamento
+    if (flags & (1 << 28)) o += 8; // bordas
+    if (flags & (1 << 29)) { // preenchimento
+      const cores = d.getUint16(o + 2, true);
+      const fundo = cor((cores >> 7) & 0x7f) ?? cor(cores & 0x7f);
+      if (fundo) estilo.fundo = fundo;
+      o += 4;
+    }
+    if (flags & (1 << 30)) o += 2; // proteção
+    if (o + cce1 + cce2 > dados.length) return null;
+    const { l1, c1 } = intervalos[0]!;
+    const formulas = [cce1 ? decod(dados.subarray(o, o + cce1), l1, c1) : null, cce2 ? decod(dados.subarray(o + cce1, o + cce1 + cce2), l1, c1) : null].filter((x): x is string => x !== null);
+    if ((tipo !== 1 && tipo !== 2) || !formulas.length) return null;
+    return {
+      intervalos,
+      tipo: tipo === 1 ? "cellIs" : "expression",
+      prioridade,
+      formulas: tipo === 1 ? formulas : formulas.slice(0, 1),
+      ...(tipo === 1 ? { operador: OPERADORES_BIFF[op] || "between" } : {}),
+      ...(Object.keys(estilo).length ? { estilo } : {}),
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** DV (0x01BE): bandeiras, os quatro textos, as duas fórmulas e os intervalos. */
+function validacaoBiff8(dados: Uint8Array, decod: Decod): Validacao | null {
+  try {
+    const d = new DataView(dados.buffer, dados.byteOffset, dados.byteLength);
+    const f = d.getUint32(0, true);
+    let o = 4;
+    const texto = (): string => {
+      const n = d.getUint16(o, true);
+      const largo = dados[o + 2]! & 1;
+      let t = "";
+      for (let i = 0; i < n; i++) t += String.fromCharCode(largo ? d.getUint16(o + 3 + i * 2, true) : dados[o + 3 + i]!);
+      o += 3 + n * (largo ? 2 : 1);
+      return t === "\u0000" ? "" : t;
+    };
+    const tituloEntrada = texto();
+    const tituloErro = texto();
+    const mensagemEntrada = texto();
+    const mensagemErro = texto();
+    const rgces: Uint8Array[] = [];
+    for (let k = 0; k < 2; k++) {
+      const cce = d.getUint16(o, true);
+      rgces.push(dados.subarray(o + 4, o + 4 + cce));
+      o += 4 + cce;
+    }
+    const intervalos = sqrefDe(dados, o);
+    if (!intervalos?.length) return null;
+    const { l1, c1 } = intervalos[0]!;
+    const tipos: Array<Validacao["tipo"]> = ["any", "whole", "decimal", "list", "date", "time", "textLength", "custom"];
+    const tipo = tipos[f & 0x0f] ?? "any";
+    let formula1 = rgces[0]!.length ? (decod(rgces[0]!, l1, c1) ?? undefined) : undefined;
+    const formula2 = rgces[1]!.length ? (decod(rgces[1]!, l1, c1) ?? undefined) : undefined;
+    if (tipo === "list" && formula1 && /^".*"$/s.test(formula1)) formula1 = formula1.replace(/\u0000/g, ",");
+    const operador = OPERADORES_BIFF[((f >>> 20) & 0x0f) + 1];
+    const estilos: Array<Validacao["estiloErro"]> = ["stop", "warning", "information"];
+    const est = (f >>> 4) & 7;
+    return {
+      intervalos,
+      tipo,
+      ...(operador && operador !== "between" && tipo !== "list" && tipo !== "custom" && tipo !== "any" ? { operador } : {}),
+      ...(formula1 !== undefined ? { formula1 } : {}),
+      ...(formula2 !== undefined ? { formula2 } : {}),
+      permitirVazio: (f & 0x100) !== 0,
+      mostrarSeta: (f & 0x200) === 0,
+      mostrarErro: (f & 0x80000) !== 0,
+      ...(est ? { estiloErro: estilos[est] } : {}),
+      ...(tituloErro ? { tituloErro } : {}),
+      ...(mensagemErro ? { mensagemErro } : {}),
+      mostrarEntrada: (f & 0x40000) !== 0,
+      ...(tituloEntrada ? { tituloEntrada } : {}),
+      ...(mensagemEntrada ? { mensagemEntrada } : {}),
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Páginas de código do registro CODEPAGE (BIFF5) para o TextDecoder. */
+const PAGINAS_DE_CODIGO: Record<number, string> = {
+  437: "windows-1252", 850: "windows-1252", 874: "windows-874", 932: "shift_jis", 936: "gbk", 949: "euc-kr", 950: "big5",
+  1250: "windows-1250", 1251: "windows-1251", 1252: "windows-1252", 1253: "windows-1253", 1254: "windows-1254",
+  1255: "windows-1255", 1256: "windows-1256", 1257: "windows-1257", 1258: "windows-1258", 10000: "macintosh", 32769: "windows-1252",
+};
+
+/**
+ * XF do BIFF5 (16 bytes): fonte, formato, alinhamento (byte 6) e, nos bytes 8 a 15, preenchimento e bordas
+ * em outra ordem que a do BIFF8.
+ */
+function xfBiff5(dados: Uint8Array, fontes: Array<Partial<Estilo>>, formatos: Map<number, string>, cor: (i: number) => string | undefined): Partial<Estilo> {
+  const d = new DataView(dados.buffer, dados.byteOffset, dados.byteLength);
+  const ifnt = d.getUint16(0, true);
+  const ifmt = d.getUint16(2, true);
+  const al = dados[6] ?? 0;
+  const e: Partial<Estilo> = { ...(fontes[ifnt >= 4 ? ifnt - 1 : ifnt] ?? {}) };
+  e.formato = formatos.get(ifmt) ?? FORMATOS_EMBUTIDOS[ifmt] ?? "General";
+  e.alinhamentoH = HORIZ[al & 7] ?? "general";
+  e.alinhamentoV = ((al >> 4) & 7) === 0 ? "top" : ((al >> 4) & 7) === 1 ? "center" : "bottom";
+  if (al & 8) e.quebra = true;
+  if (dados.length < 16) return e;
+  const a = d.getUint32(8, true); // cor da frente (0-6), de fundo (7-13), padrão (16-21), linha de baixo (22-24) e cor (25-31)
+  const b = d.getUint32(12, true); // em cima (0-2), esquerda (3-5), direita (6-8) e as cores (9-15, 16-22, 23-29)
+  const lado = (estilo: number, icv: number): Borda | undefined => (estilo ? { estilo: BORDAS[estilo] ?? "thin", cor: cor(icv) ?? "#000000" } : undefined);
+  const bordas: Estilo["bordas"] = {};
+  const baixo = lado((a >>> 22) & 7, (a >>> 25) & 0x7f);
+  const cima = lado(b & 7, (b >>> 9) & 0x7f);
+  const esq = lado((b >>> 3) & 7, (b >>> 16) & 0x7f);
+  const dir = lado((b >>> 6) & 7, (b >>> 23) & 0x7f);
+  if (esq) bordas.esq = esq;
+  if (dir) bordas.dir = dir;
+  if (cima) bordas.cima = cima;
+  if (baixo) bordas.baixo = baixo;
+  e.bordas = bordas;
+  if ((a >>> 16) & 0x3f) {
+    const fundo = cor(a & 0x7f);
+    if (fundo) e.fundo = fundo;
+  }
+  return e;
+}
+
 export interface OpcoesXls {
   regiao?: Regiao;
   maxCelulas?: number;
@@ -188,9 +363,20 @@ export function lerXls(bytes: Uint8Array, opcoes: OpcoesXls = {}): Planilha {
   if (!fluxo) throw new Error("Arquivo .xls inválido (ou é outro documento do Office).");
   const regs = registros(fluxo);
   const bof = regs[0];
-  if (!bof || bof.tipo !== 0x0809 || new DataView(bof.dados.buffer, bof.dados.byteOffset).getUint16(0, true) !== 0x0600) {
-    throw new Error("Esta versão do .xls (Excel 95 ou anterior) ainda não é suportada. Abra no Excel e salve como .xlsx.");
+  const versao = bof && bof.dados.length >= 2 ? new DataView(bof.dados.buffer, bof.dados.byteOffset).getUint16(0, true) : 0;
+  if (!bof || bof.tipo !== 0x0809 || (versao !== 0x0600 && versao !== 0x0500)) {
+    throw new Error("Esta versão do .xls (Excel 4 ou anterior) não é suportada. Abra no Excel e salve como .xlsx.");
   }
+  // Excel 5 e 95 (BIFF5): textos de 8 bits na página de código do arquivo, sem tabela de textos, e fórmulas em
+  // outro formato (vêm só com o resultado salvo)
+  const b5 = versao === 0x0500;
+  let decodificador = new TextDecoder("windows-1252");
+  /** Texto do BIFF5: tamanho (1 ou 2 bytes) e os bytes na página de código. */
+  const texto5 = (dados: Uint8Array, o: number, tam: 1 | 2): string => {
+    if (o + tam > dados.length) return "";
+    const n = tam === 1 ? dados[o]! : dados[o]! | (dados[o + 1]! << 8);
+    return decodificador.decode(dados.subarray(o + tam, Math.min(dados.length, o + tam + n)));
+  };
   const b = new Construtor(opcoes.regiao ?? PT_BR);
   const maxCelulas = opcoes.maxCelulas ?? LIMITE_DE_CELULAS;
 
@@ -209,6 +395,13 @@ export function lerXls(bytes: Uint8Array, opcoes: OpcoesXls = {}): Planilha {
 
   const cor = (i: number): string | undefined => (i >= 8 && i < 64 ? paleta[i] : i < 8 ? paleta[i] : undefined);
 
+  // a paleta (PALETTE) vem depois das fontes e dos XFs no arquivo do Excel: lida antes, para as cores saírem certas
+  for (let i = 1; i < regs.length && regs[i]!.tipo !== 0x000a; i++) {
+    const r = regs[i]!;
+    if (r.tipo !== 0x0092 || r.dados.length < 2) continue;
+    const n = new DataView(r.dados.buffer, r.dados.byteOffset, r.dados.byteLength).getUint16(0, true);
+    for (let j = 0; j < n && 2 + j * 4 + 3 <= r.dados.length; j++) paleta[8 + j] = `#${[0, 1, 2].map((x) => r.dados[2 + j * 4 + x]!.toString(16).padStart(2, "0")).join("").toUpperCase()}`;
+  }
   let k = 1;
   for (; k < regs.length && regs[k]!.tipo !== 0x000a; k++) {
     const r = regs[k]!;
@@ -216,17 +409,30 @@ export function lerXls(bytes: Uint8Array, opcoes: OpcoesXls = {}): Planilha {
     const c = new Cursor([r.dados, ...r.continuacoes]);
     switch (r.tipo) {
       case 0x002f: throw new Error("Este .xls está protegido por senha.");
+      case 0x0042: { // CODEPAGE
+        const cp = d.getUint16(0, true);
+        const nome = PAGINAS_DE_CODIGO[cp];
+        if (nome) {
+          try {
+            decodificador = new TextDecoder(nome);
+          } catch {
+            /* página que o ambiente não conhece: fica a 1252 */
+          }
+        }
+        break;
+      }
       case 0x0022: base1904 = d.getUint16(0, true) === 1; break;
       case 0x0092: {
         const n = d.getUint16(0, true);
-        for (let i = 0; i < n; i++) paleta[8 + i] = `#${[0, 1, 2].map((j) => r.dados[2 + i * 4 + j]!.toString(16).padStart(2, "0")).join("").toUpperCase()}`;
+        // registro curto (arquivo mal formado): lê só as cores que vieram inteiras
+        for (let i = 0; i < n && 2 + i * 4 + 3 <= r.dados.length; i++) paleta[8 + i] = `#${[0, 1, 2].map((j) => r.dados[2 + i * 4 + j]!.toString(16).padStart(2, "0")).join("").toUpperCase()}`;
         break;
       }
       case 0x0031: {
         c.pular(14);
         const grbit = d.getUint16(2, true);
         const icv = d.getUint16(4, true);
-        const f: Partial<Estilo> = { tamanho: d.getUint16(0, true) / 20, fonte: c.texto(true) };
+        const f: Partial<Estilo> = { tamanho: d.getUint16(0, true) / 20, fonte: b5 ? texto5(r.dados, 14, 1) : c.texto(true) };
         if (d.getUint16(6, true) >= 700) f.negrito = true;
         if (grbit & 0x02) f.italico = true;
         if (grbit & 0x08) f.tachado = true;
@@ -238,10 +444,13 @@ export function lerXls(bytes: Uint8Array, opcoes: OpcoesXls = {}): Planilha {
       }
       case 0x041e: {
         const id = c.u16();
-        formatos.set(id, c.texto());
+        formatos.set(id, b5 ? texto5(r.dados, 2, 1) : c.texto());
         break;
       }
-      case 0x00e0: {
+      case 0x00e0: if (b5) {
+        xfs.push(xfBiff5(r.dados, fontes, formatos, cor));
+        break;
+      } else {
         const ifnt = d.getUint16(0, true);
         const ifmt = d.getUint16(2, true);
         const al = r.dados[6]!;
@@ -277,7 +486,8 @@ export function lerXls(bytes: Uint8Array, opcoes: OpcoesXls = {}): Planilha {
         for (let i = 0; i < n && !c.fim; i++) sst.push(c.texto());
         break;
       }
-      case 0x0018: if (r.dados.length < 16 || r.continuacoes.length) nomesBrutos.push({ nome: "", rgce: new Uint8Array(0), itab: 0, embutido: true }); // ilegível: ocupa o número, mas não vira nome
+      case 0x0018: if (b5) break; // nomes do BIFF5: outro formato de fórmula
+      else if (r.dados.length < 16 || r.continuacoes.length) nomesBrutos.push({ nome: "", rgce: new Uint8Array(0), itab: 0, embutido: true }); // ilegível: ocupa o número, mas não vira nome
       else { // NAME: bandeiras, tamanhos, aba (1 = primeira, 0 = todas), nome e fórmula
         const flags = d.getUint16(0, true);
         const cch = r.dados[3]!;
@@ -302,7 +512,7 @@ export function lerXls(bytes: Uint8Array, opcoes: OpcoesXls = {}): Planilha {
         const tipoAba = r.dados[5]!;
         const cc = new Cursor([r.dados.subarray(6)]);
         // tipo 0 = planilha; gráficos e macros em abas próprias ficam de fora
-        const nomeAba = cc.texto(true);
+        const nomeAba = b5 ? texto5(r.dados, 6, 1) : cc.texto(true);
         todasAbas.push(nomeAba);
         if (tipoAba === 0) abas.push({ nome: nomeAba, pos, oculta: r.dados[4]! !== 0 });
         break;
@@ -344,6 +554,8 @@ export function lerXls(bytes: Uint8Array, opcoes: OpcoesXls = {}): Planilha {
     let congelado = false;
     let painel: [number, number] = [0, 0];
     let formulaPendente: { l: number; c: number; xf: number; rgce: Uint8Array | null } | null = null;
+    let intervalosCf: Intervalo[] | null = null;
+    let prioridadeCf = 0;
     const pendentes: Array<{ l: number; c: number; cel: Celula }> = [];
     const links = new Map<string, Link>();
     const dicas: Array<{ l: number; c: number; dica: string }> = [];
@@ -375,7 +587,7 @@ export function lerXls(bytes: Uint8Array, opcoes: OpcoesXls = {}): Planilha {
       const xf = r.dados.length >= 6 ? d.getUint16(4, true) : 0;
       switch (r.tipo) {
         case 0x00fd: pôr(l, c, xf, sst[d.getUint32(6, true)] ?? ""); break;
-        case 0x0204: case 0x00d6: pôr(l, c, xf, new Cursor([r.dados.subarray(6), ...r.continuacoes]).texto()); break;
+        case 0x0204: case 0x00d6: pôr(l, c, xf, b5 ? texto5(r.dados, 6, 2) : new Cursor([r.dados.subarray(6), ...r.continuacoes]).texto()); break;
         case 0x0203: pôr(l, c, xf, d.getFloat64(6, true)); break;
         case 0x027e: pôr(l, c, xf, rk(d.getUint32(6, true))); break;
         case 0x00bd: {
@@ -396,7 +608,7 @@ export function lerXls(bytes: Uint8Array, opcoes: OpcoesXls = {}): Planilha {
         }
         case 0x0006: { // fórmula: valor salvo (8 bytes), bandeiras, tamanho (2) e a fórmula; emendada em CONTINUE = ignorada
           const cce = r.dados.length >= 22 ? d.getUint16(20, true) : 0;
-          const rgce = !r.continuacoes.length && 22 + cce <= r.dados.length ? r.dados.subarray(22, 22 + cce) : null;
+          const rgce = !b5 && !r.continuacoes.length && 22 + cce <= r.dados.length ? r.dados.subarray(22, 22 + cce) : null;
           if (d.getUint16(12, true) === 0xffff) {
             const t = r.dados[6]!;
             if (t === 0) formulaPendente = { l, c, xf, rgce };
@@ -406,13 +618,13 @@ export function lerXls(bytes: Uint8Array, opcoes: OpcoesXls = {}): Planilha {
           } else comFormula(pôr(l, c, xf, d.getFloat64(6, true)), l, c, rgce);
           break;
         }
-        case 0x04bc: if (r.dados.length >= 10) { // fórmula compartilhada: intervalo (6), 2 de uso e a fórmula
+        case 0x04bc: if (!b5 && r.dados.length >= 10) { // fórmula compartilhada: intervalo (6), 2 de uso e a fórmula
           const cce = d.getUint16(8, true);
           if (!r.continuacoes.length && 10 + cce <= r.dados.length) compartilhadas.push({ l1: d.getUint16(0, true), l2: d.getUint16(2, true), c1: r.dados[4]!, c2: r.dados[5]!, rgce: r.dados.subarray(10, 10 + cce) });
           break;
         }
         case 0x0207: {
-          if (formulaPendente) comFormula(pôr(formulaPendente.l, formulaPendente.c, formulaPendente.xf, new Cursor([r.dados, ...r.continuacoes]).texto()), formulaPendente.l, formulaPendente.c, formulaPendente.rgce);
+          if (formulaPendente) comFormula(pôr(formulaPendente.l, formulaPendente.c, formulaPendente.xf, b5 ? texto5(r.dados, 0, 2) : new Cursor([r.dados, ...r.continuacoes]).texto()), formulaPendente.l, formulaPendente.c, formulaPendente.rgce);
           formulaPendente = null;
           break;
         }
@@ -460,6 +672,17 @@ export function lerXls(bytes: Uint8Array, opcoes: OpcoesXls = {}): Planilha {
         }
         case 0x00ec: formas.push(...lerFormas(juntarRegistro(r))); break; // MSODRAWING: figuras e onde ficam
         case 0x0041: painel = [d.getUint16(2, true), d.getUint16(0, true)]; break;
+        case 0x01b0: intervalosCf = b5 ? null : sqrefDe(r.dados, 12); break; // CONDFMT: os intervalos das regras CF a seguir
+        case 0x01b1: if (intervalosCf?.length) { // CF: valor da célula ou fórmula
+          const regra = regraCondicionalBiff8(r.dados, intervalosCf, cor, (rgce, ll, cc) => decodificarFormula(rgce, { aba: nomeDaRef, nome: nomeDeFormula, l: ll, c: cc, b8: true }), ++prioridadeCf);
+          if (regra) (aba.condicionais ??= []).push(regra);
+          break;
+        }
+        case 0x01be: if (!b5) { // DV: validação de dados
+          const v = validacaoBiff8(r.dados, (rgce, ll, cc) => decodificarFormula(rgce, { aba: nomeDaRef, nome: nomeDeFormula, l: ll, c: cc, b8: true }));
+          if (v) (aba.validacoes ??= []).push(v);
+          break;
+        }
         default: break;
       }
     }

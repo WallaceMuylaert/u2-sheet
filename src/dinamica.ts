@@ -45,6 +45,18 @@ export interface DefinicaoDinamica {
   subtotais?: boolean | undefined;
   /** Ordem das linhas: pelo rótulo (padrão) ou pelo primeiro valor. */
   ordem?: "maior" | "menor" | undefined;
+  /** Campos calculados: uma fórmula com os nomes dos campos, feita sobre as somas de cada grupo (como no Excel). */
+  calculados?: CampoCalculado[] | undefined;
+  /** Grupos recolhidos (chave do grupo nas linhas): mostram só o total deles. */
+  recolhidos?: string[] | undefined;
+  /** Colunas da origem com segmentação de dados (os botões que filtram). O filtro fica em `filtros`. */
+  segmentacoes?: number[] | undefined;
+}
+
+export interface CampoCalculado {
+  nome: string;
+  /** Como "=Receita-Custo" ou "='Preço unitário'*Quantidade*0,9". */
+  formula: string;
 }
 
 export const NOMES_RESUMO: Record<Resumo, string> = { soma: "Soma", contagem: "Contagem", media: "Média", maximo: "Máx.", minimo: "Mín.", distintos: "Valores distintos" };
@@ -150,6 +162,8 @@ export interface ResultadoDinamica {
   colunaTotal: number | null;
   /** Quantas colunas são dos campos das linhas. */
   colunasDeRotulo: number;
+  /** Onde fica o rótulo de cada grupo que pode ser recolhido (linhas com mais de um campo). */
+  grupos?: Array<{ l: number; c: number; chave: string; recolhido: boolean }>;
 }
 
 /** Maior resultado que cabe numa aba sem travar a tela. */
@@ -216,15 +230,31 @@ export function calcularDinamica(p: Planilha, def: DefinicaoDinamica, regiao: Re
   const cColunas = anda(completa.colunas);
   const valores = anda(completa.valores);
   const filtros = anda(completa.filtros).filter((f) => f.ocultos.length).map((f) => ({ ...f, fora: new Set(f.ocultos) }));
-  if (!valores.length) return null;
+  // campos calculados: cada um precisa da soma dos campos que usa, que entram como valores escondidos
+  const camposDaOrigem = Array.from({ length: r.c2 - r.c1 + 1 }, (_, i) => ({ nome: textoDe(aba.celulas.get(chave(l1, r.c1 + i))), coluna: r.c1 + i })).filter((x) => x.nome);
+  const calcs = (def.calculados ?? []).flatMap((c) => {
+    const comp = compilarCalculado(c.formula, camposDaOrigem);
+    return typeof comp === "string" ? [] : [{ nome: c.nome, comp }];
+  });
+  const todos: ValorDinamico[] = [...valores];
+  const indiceDaSoma = (coluna: number): number => {
+    let i = todos.findIndex((x) => x.coluna === coluna && x.resumo === "soma" && !x.mostrar);
+    if (i < 0) i = todos.push({ coluna, resumo: "soma" }) - 1;
+    return i;
+  };
+  const saida: Array<{ valor: number } | { calc: (typeof calcs)[number]; somas: Map<number, number> }> = [
+    ...valores.map((_, i) => ({ valor: i })),
+    ...calcs.map((c) => ({ calc: c, somas: new Map(c.comp.colunas.map((col): [number, number] => [col, indiceDaSoma(col)])) })),
+  ];
+  if (!saida.length) return null;
 
   const SEP = "\u0000";
   const TUDO = "\u0001";
   const raizL = novoNo({ texto: "", valor: null }, "");
   const raizC = novoNo({ texto: "", valor: null }, "");
   const grade = new Map<string, Acumulador[]>();
-  const formatos = valores.map(() => "General");
-  const usados = [...cLinhas, ...cColunas, ...valores];
+  const formatos = todos.map(() => "General");
+  const usados = [...cLinhas, ...cColunas, ...todos];
   const descer = (raiz: No, campos: CampoDinamico[], l: number): No[] => {
     const caminho = [raiz];
     let no = raiz;
@@ -244,7 +274,7 @@ export function calcularDinamica(p: Planilha, def: DefinicaoDinamica, regiao: Re
     const linhasDoGrupo = descer(raizL, cLinhas, l);
     const caminhoC = descer(raizC, cColunas, l);
     const folhaC = caminhoC[caminhoC.length - 1]!.chave;
-    const vs = valores.map((x, i) => {
+    const vs = todos.map((x, i) => {
       const cel = aba.celulas.get(chave(l, x.coluna));
       if (formatos[i] === "General" && typeof cel?.valor === "number") formatos[i] = p.estilos[cel.estilo]?.formato ?? "General";
       return cel?.valor ?? null;
@@ -253,30 +283,37 @@ export function calcularDinamica(p: Planilha, def: DefinicaoDinamica, regiao: Re
       for (const kc of cColunas.length ? [folhaC, TUDO] : [TUDO]) {
         const k = no.chave + TUDO + kc;
         let ac = grade.get(k);
-        if (!ac) grade.set(k, (ac = valores.map((x) => new Acumulador(x.resumo === "distintos"))));
+        if (!ac) grade.set(k, (ac = todos.map((x) => new Acumulador(x.resumo === "distintos"))));
         ac.forEach((a, i) => a.somar(vs[i]));
       }
     }
   }
-  valores.forEach((x, i) => {
+  todos.forEach((x, i) => {
     if (x.mostrar) formatos[i] = "0.0%";
     else if (x.resumo === "contagem" || x.resumo === "distintos") formatos[i] = "General";
   });
 
-  const bruto = (kl: string, kc: string, i: number): number | null => grade.get(kl + TUDO + kc)?.[i]?.resultado(valores[i]!.resumo) ?? null;
-  const val = (kl: string, kc: string, i: number): number | null => {
+  const bruto = (kl: string, kc: string, i: number): number | null => grade.get(kl + TUDO + kc)?.[i]?.resultado(todos[i]!.resumo) ?? null;
+  const valDoValor = (kl: string, kc: string, i: number): number | null => {
     const x = bruto(kl, kc, i);
-    const m = valores[i]!.mostrar;
+    const m = todos[i]!.mostrar;
     if (!m || x === null) return x;
     const base = m === "total" ? bruto("", TUDO, i) : m === "linha" ? bruto(kl, TUDO, i) : bruto("", kc, i);
     return base ? x / base : null;
+  };
+  /** O valor da coluna `j` da saída: um valor comum ou um campo calculado (sobre as somas do grupo). */
+  const val = (kl: string, kc: string, j: number): number | string | null => {
+    const o = saida[j]!;
+    if ("valor" in o) return valDoValor(kl, kc, o.valor);
+    if (!grade.has(kl + TUDO + kc)) return null;
+    return o.calc.comp.avaliar((col) => bruto(kl, kc, o.somas.get(col)!) ?? 0);
   };
   const emOrdem = (no: No, porValor: boolean): No[] => {
     const xs = [...no.filhos.values()].sort((a, b) => compararRotulos(a.rotulo, b.rotulo));
     if (!porValor || !def.ordem) return xs;
     const s = def.ordem === "maior" ? -1 : 1;
     // sem valor vai para o fim nas duas ordens
-    return xs.map((x) => ({ x, v: bruto(x.chave, TUDO, 0) })).sort((a, b) => (a.v === null || b.v === null ? +(a.v === null) - +(b.v === null) : s * (a.v - b.v))).map((o) => o.x);
+    return xs.map((x) => ({ x, v: numero(val(x.chave, TUDO, 0)) })).sort((a, b) => (a.v === null || b.v === null ? +(a.v === null) - +(b.v === null) : s * (a.v - b.v))).map((o) => o.x);
   };
 
   const folhasC: No[][] = [];
@@ -287,9 +324,14 @@ export function calcularDinamica(p: Planilha, def: DefinicaoDinamica, regiao: Re
     };
     andar(raizC, []);
   }
-  const nv = valores.length;
+  const nv = saida.length;
   const nr = Math.max(1, cLinhas.length);
-  const nomesValores = valores.map((x) => `${NOMES_RESUMO[x.resumo]} de ${nomeDoCampo(aba, l1, { coluna: x.coluna })}${x.mostrar ? ` (${NOMES_MOSTRAR[x.mostrar]})` : ""}`);
+  const nomesValores = saida.map((o) => {
+    if (!("valor" in o)) return o.calc.nome;
+    const x = valores[o.valor]!;
+    return `${NOMES_RESUMO[x.resumo]} de ${nomeDoCampo(aba, l1, { coluna: x.coluna })}${x.mostrar ? ` (${NOMES_MOSTRAR[x.mostrar]})` : ""}`;
+  });
+  const formatosSaida = saida.map((o) => ("valor" in o ? formatos[o.valor]! : formatos[o.somas.values().next().value ?? -1] ?? "General"));
   const nomesLinhas = cLinhas.map((c) => nomeDoCampo(aba, l1, c));
   const chavesC = [...folhasC.map((f) => f[f.length - 1]!.chave), TUDO];
   const largura = nr + chavesC.length * nv;
@@ -301,7 +343,9 @@ export function calcularDinamica(p: Planilha, def: DefinicaoDinamica, regiao: Re
     celulas.push(Array.from({ length: largura }, (_, i) => linha[i] ?? null));
     tipos.push(tipo);
   };
-  const doGrupo = (kl: string): Array<number | null> => chavesC.flatMap((kc) => valores.map((_, i) => val(kl, kc, i)));
+  const doGrupo = (kl: string): Array<number | string | null> => chavesC.flatMap((kc) => saida.map((_, j) => val(kl, kc, j)));
+  const recolhidos = new Set(def.recolhidos ?? []);
+  const grupos: NonNullable<ResultadoDinamica["grupos"]> = [];
 
   if (!cColunas.length) {
     por("cabecalho", [...(nomesLinhas.length ? nomesLinhas : [null]), ...nomesValores]);
@@ -331,6 +375,12 @@ export function calcularDinamica(p: Planilha, def: DefinicaoDinamica, regiao: Re
         por("dado", [...rotulos.map((x) => x || null), ...doGrupo(f.chave)]);
         return;
       }
+      grupos.push({ l: celulas.length, c: nivel, chave: f.chave, recolhido: recolhidos.has(f.chave) });
+      // recolhido: uma linha só, com o total do grupo (como o "−" do Excel)
+      if (recolhidos.has(f.chave)) {
+        por("dado", [...rotulos.map((x) => x || null), ...Array.from({ length: nr - nivel - 1 }, () => null), ...doGrupo(f.chave)]);
+        return;
+      }
       escrever(f, nivel + 1, rotulos);
       if (def.subtotais) por("subtotal", [...antes.map(() => null), `Total ${f.rotulo.texto}`, ...Array.from({ length: nr - nivel - 1 }, () => null), ...doGrupo(f.chave)]);
     });
@@ -347,10 +397,123 @@ export function calcularDinamica(p: Planilha, def: DefinicaoDinamica, regiao: Re
   return {
     celulas,
     tipos,
-    formatos: [...Array.from({ length: nr }, () => "General"), ...chavesC.flatMap(() => formatos)],
+    formatos: [...Array.from({ length: nr }, () => "General"), ...chavesC.flatMap(() => formatosSaida)],
     colunaTotal: cColunas.length ? nr + folhasC.length * nv : null,
     colunasDeRotulo: nr,
+    grupos,
   };
+}
+
+const numero = (v: number | string | null): number | null => (typeof v === "number" ? v : null);
+
+type Expr = (campo: (coluna: number) => number) => number;
+
+/**
+ * Compila a fórmula de um campo calculado: números (vírgula ou ponto), + − * / ^, parênteses e nomes de campos
+ * (sem aspas ou entre aspas simples, sem diferença de maiúsculas). Devolve o erro em português se não der.
+ * Nunca executa o texto: é um analisador próprio, só de contas.
+ */
+export function compilarCalculado(formula: string, campos: Array<{ nome: string; coluna: number }>): { colunas: number[]; avaliar: (campo: (coluna: number) => number) => number | string } | string {
+  const t = formula.trim().replace(/^=/, "");
+  if (!t) return "A fórmula está vazia.";
+  const nomes = [...campos].sort((a, b) => b.nome.length - a.nome.length);
+  const usadas = new Set<number>();
+  let i = 0;
+  const espaco = (): void => {
+    while (/\s/.test(t[i] ?? "")) i++;
+  };
+  const erro = (m: string): never => {
+    throw new Error(m);
+  };
+  const primario = (): Expr => {
+    espaco();
+    const ch = t[i];
+    if (ch === "(") {
+      i++;
+      const e = soma();
+      espaco();
+      if (t[i] !== ")") erro("Falta fechar um parêntese.");
+      i++;
+      return e;
+    }
+    const num = /^\d+(?:[.,]\d+)?/.exec(t.slice(i));
+    if (num) {
+      i += num[0].length;
+      const n = Number(num[0].replace(",", "."));
+      return () => n;
+    }
+    if (ch === "'") {
+      const fim = t.indexOf("'", i + 1);
+      if (fim < 0) erro("Falta fechar as aspas do nome do campo.");
+      const nome = t.slice(i + 1, fim).trim().toLocaleLowerCase("pt-BR");
+      const c = campos.find((x) => x.nome.toLocaleLowerCase("pt-BR") === nome);
+      if (!c) erro(`Não há campo chamado "${t.slice(i + 1, fim)}".`);
+      i = fim + 1;
+      usadas.add(c!.coluna);
+      return (campo) => campo(c!.coluna);
+    }
+    const resto = t.slice(i).toLocaleLowerCase("pt-BR");
+    const c = nomes.find((x) => resto.startsWith(x.nome.toLocaleLowerCase("pt-BR")) && !/[\p{L}\p{N}_]/u.test(resto[x.nome.length] ?? ""));
+    if (c) {
+      i += c.nome.length;
+      usadas.add(c.coluna);
+      return (campo) => campo(c.coluna);
+    }
+    const palavra = /^[\p{L}_][\p{L}\p{N}_ ]*/u.exec(t.slice(i))?.[0]?.trim();
+    return erro(palavra ? `Não há campo chamado "${palavra}". Nome com espaço vai entre aspas simples: 'Preço unitário'.` : `Não entendi a fórmula perto de "${t.slice(i, i + 10)}".`);
+  };
+  const unario = (): Expr => {
+    espaco();
+    if (t[i] === "-" || t[i] === "+") {
+      const menos = t[i++] === "-";
+      const e = unario();
+      return menos ? (c) => -e(c) : e;
+    }
+    return primario();
+  };
+  const potencia = (): Expr => {
+    const base = unario();
+    espaco();
+    if (t[i] !== "^") return base;
+    i++;
+    const exp = potencia();
+    return (c) => base(c) ** exp(c);
+  };
+  const produto = (): Expr => {
+    let e = potencia();
+    for (espaco(); t[i] === "*" || t[i] === "/"; espaco()) {
+      const op = t[i++];
+      const a = e;
+      const b = potencia();
+      e = op === "*" ? (c) => a(c) * b(c) : (c) => a(c) / b(c);
+    }
+    return e;
+  };
+  const soma = (): Expr => {
+    let e = produto();
+    for (espaco(); t[i] === "+" || t[i] === "-"; espaco()) {
+      const op = t[i++];
+      const a = e;
+      const b = produto();
+      e = op === "+" ? (c) => a(c) + b(c) : (c) => a(c) - b(c);
+    }
+    return e;
+  };
+  try {
+    const e = soma();
+    espaco();
+    if (i < t.length) erro(`Não entendi a fórmula perto de "${t.slice(i, i + 10)}".`);
+    if (!usadas.size) erro("A fórmula precisa usar pelo menos um campo.");
+    return {
+      colunas: [...usadas],
+      avaliar: (campo) => {
+        const v = e(campo);
+        return Number.isFinite(v) ? v : "#DIV/0!";
+      },
+    };
+  } catch (x) {
+    return x instanceof Error ? x.message : String(x);
+  }
 }
 
 /** O resultado teria células demais (campo com valores únicos nas colunas, por exemplo). */
@@ -391,7 +554,8 @@ export function deslocarDinamica(d: DefinicaoDinamica, eixo: "l" | "c", em: numb
   if (eixo === "l") return { ...d, intervalo };
   const c = camposDaDefinicao(d);
   const andar = <T extends { coluna: number }>(xs: T[]): T[] => xs.map((x) => ({ ...x, coluna: mapa(x.coluna) })).filter((x) => x.coluna >= 0);
-  return { ...d, intervalo, linhas: andar(c.linhas), colunas: andar(c.colunas), valores: andar(c.valores), filtros: andar(c.filtros) };
+  const segmentacoes = d.segmentacoes?.map(mapa).filter((x) => x >= 0);
+  return { ...d, intervalo, linhas: andar(c.linhas), colunas: andar(c.colunas), valores: andar(c.valores), filtros: andar(c.filtros), ...(segmentacoes ? { segmentacoes } : {}) };
 }
 
 // ------------------------------------------------------------------ no arquivo
@@ -427,7 +591,12 @@ export function definicaoDeTexto(t: string): DefinicaoDinamica | null {
     const mostrar = um(o.mostrar, NOMES_MOSTRAR);
     return resumo ? { coluna: o.coluna as number, resumo, ...(mostrar ? { mostrar } : {}) } : null;
   });
-  if (!valores.length) return null;
+  const calculados = Array.isArray(x.calculados)
+    ? x.calculados.slice(0, 32).flatMap((o): CampoCalculado[] => (obj(o) && typeof o.nome === "string" && typeof o.formula === "string" && o.formula.length <= 1000 ? [{ nome: o.nome.slice(0, 255), formula: o.formula }] : []))
+    : [];
+  if (!valores.length && !calculados.length) return null;
+  const recolhidos = Array.isArray(x.recolhidos) ? x.recolhidos.slice(0, 10_000).filter((k): k is string => typeof k === "string" && k.length <= 2000) : [];
+  const segmentacoes = Array.isArray(x.segmentacoes) ? [...new Set(x.segmentacoes.filter(col))].slice(0, 16) : [];
   const filtros = lista(x.filtros, (o): FiltroDinamico => ({ ...campo(o), ocultos: Array.isArray(o.ocultos) ? o.ocultos.filter((s): s is string => typeof s === "string") : [] }));
   return {
     origem: x.origem,
@@ -439,5 +608,8 @@ export function definicaoDeTexto(t: string): DefinicaoDinamica | null {
     ...(filtros.length ? { filtros } : {}),
     ...(x.subtotais === true ? { subtotais: true } : {}),
     ...(x.ordem === "maior" || x.ordem === "menor" ? { ordem: x.ordem } : {}),
+    ...(calculados.length ? { calculados } : {}),
+    ...(recolhidos.length ? { recolhidos } : {}),
+    ...(segmentacoes.length ? { segmentacoes } : {}),
   };
 }

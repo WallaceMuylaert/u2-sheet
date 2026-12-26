@@ -1,5 +1,6 @@
 import { nomeDoPronto } from "./estilosPadrao";
 import { strFromU8, unzipSync } from "fflate";
+import { lerImagensNaCelula, type ImagemNaCelula } from "./imagemNaCelula";
 import { PAPEL_PADRAO, papelDoCodigo } from "./papel";
 import { ancoraDePosicao, posicaoAbsoluta } from "./grafico";
 import { lerCondicionais, lerDxfs } from "./condicionalXlsx";
@@ -236,9 +237,11 @@ interface ContextoDaAba {
   /** Datas contadas a partir de 1904 (arquivos de Mac antigos). */
   base1904: boolean;
   avisar: (o: string) => void;
+  /** Imagens dentro de células, pelo `vm` da célula. */
+  imagensVm?: Map<number, ImagemNaCelula>;
 }
 
-function lerAba(nome: string, xmlCompleto: string, { compartilhadas, estilos, regiao, maxCelulas, base1904, avisar }: ContextoDaAba): Aba {
+function lerAba(nome: string, xmlCompleto: string, { compartilhadas, estilos, regiao, maxCelulas, base1904, avisar, imagensVm }: ContextoDaAba): Aba {
   const aba: Aba = {
     nome, linhas: 0, colunas: 0, celulas: new Map(), largurasColunas: new Map(), alturasLinhas: new Map(),
     larguraPadrao: 64, alturaPadrao: Math.round(15 * PX_POR_PONTO), mesclagens: [],
@@ -322,7 +325,9 @@ function lerAba(nome: string, xmlCompleto: string, { compartilhadas, estilos, re
         else if (m) f = copiarFormula(m.formula, l - m.l, c - m.c);
       }
     }
-    if (valor === null && !f && !aba.celulas.has(chave(l, c)) && !estilos[estilo]?.fundo && !Object.keys(estilos[estilo]?.bordas ?? {}).length) {
+    const vm = imagensVm?.size ? valorAttr(attrs, "vm") : null;
+    const imagem = vm !== null ? imagensVm!.get(Number(vm)) : undefined;
+    if (valor === null && !f && !imagem && !aba.celulas.has(chave(l, c)) && !estilos[estilo]?.fundo && !Object.keys(estilos[estilo]?.bordas ?? {}).length) {
       if (estilo && estilos[estilo] && vazias++ < LIMITE_DE_VAZIAS) aba.celulas.set(chave(l, c), { valor: null, texto: "", estilo });
       return true;
     }
@@ -332,6 +337,7 @@ function lerAba(nome: string, xmlCompleto: string, { compartilhadas, estilos, re
     }
     const cel: Celula = { valor, texto: "", estilo };
     if (erro) cel.erro = true;
+    if (imagem) cel.imagem = imagem;
     if (f) cel.formula = f;
     // o Excel 365 marca a fórmula dinâmica com metadados da célula (cm)
     if (f && ef && attr(ef, "t") === "array" && valorAttr(attrs, "cm") !== null) cel.dinamica = true;
@@ -478,7 +484,6 @@ function lerNomesDeImpressao(workbook: string, porIndice: Map<number, Aba>): voi
 const PARTES_NAO_GRAVADAS: Array<[RegExp, string]> = [
   [/^xl\/pivotTables\//, "tabela dinâmica (os valores ficam)"],
   [/^xl\/(slicers|timelines)\//, "segmentação de dados e linha do tempo"],
-  [/^xl\/vbaProject\.bin$/, "macros"],
   [/^xl\/externalLinks\//, "vínculos com outros arquivos"],
   [/^xl\/(ctrlProps|activeX|embeddings)\//, "controles e objetos incorporados"],
   [/^xl\/diagrams\//, "SmartArt"],
@@ -493,7 +498,7 @@ export function lerXlsx(bytes: Uint8Array, opcoes: OpcoesLeitura = {}): Planilha
   const avisar = (o: string): void => void naoGravados.add(o);
   const zip = unzipSync(bytes, { filter: (f) => {
     for (const [re, o] of PARTES_NAO_GRAVADAS) if (re.test(f.name)) avisar(o);
-    return /^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|styles\.xml|theme\/theme1\.xml|worksheets\/[^/]+\.xml|worksheets\/_rels\/[^/]+\.rels|drawings\/[^/]+\.xml|drawings\/_rels\/[^/]+\.rels|charts\/chart[^/]*\.xml|tables\/[^/]+\.xml|comments[^/]*\.xml|comments\/[^/]+\.xml|threadedComments\/[^/]+\.xml|persons\/[^/]+\.xml|media\/[^/]+)$/.test(f.name);
+    return /^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|styles\.xml|theme\/theme1\.xml|worksheets\/[^/]+\.xml|worksheets\/_rels\/[^/]+\.rels|drawings\/[^/]+\.xml|drawings\/_rels\/[^/]+\.rels|charts\/chart[^/]*\.xml|tables\/[^/]+\.xml|comments[^/]*\.xml|comments\/[^/]+\.xml|threadedComments\/[^/]+\.xml|persons\/[^/]+\.xml|media\/[^/]+|metadata\.xml|richData\/[^/]+\.xml|richData\/_rels\/[^/]+\.rels|vbaProject\.bin|vbaProjectSignature\.bin)$/.test(f.name);
   } });
   const ler = (p: string): string | null => (zip[p] ? strFromU8(zip[p]!) : null);
   const workbook = ler("xl/workbook.xml");
@@ -510,6 +515,7 @@ export function lerXlsx(bytes: Uint8Array, opcoes: OpcoesLeitura = {}): Planilha
     rels.set(attr(r, "Id") ?? "", (attr(r, "Target") ?? "").replace(/^\/?(xl\/)?/, ""));
   }
 
+  const imagensVm = lerImagensNaCelula(ler, (p) => zip[p] ?? null);
   const base1904 = ["1", "true"].includes(attr(primeiro(workbook, "workbookPr"), "date1904") ?? "");
   const abas: Aba[] = [];
   const porIndice = new Map<number, Aba>();
@@ -520,7 +526,7 @@ export function lerXlsx(bytes: Uint8Array, opcoes: OpcoesLeitura = {}): Planilha
     const xmlCompleto = alvo ? ler(`xl/${alvo}`) : null;
     if (xmlCompleto === null) continue;
     const xml = semDadosDaAba(xmlCompleto);
-    const aba = lerAba(attr(s, "name") ?? "Planilha", xmlCompleto, { compartilhadas, estilos, regiao, maxCelulas, base1904, avisar });
+    const aba = lerAba(attr(s, "name") ?? "Planilha", xmlCompleto, { compartilhadas, estilos, regiao, maxCelulas, base1904, avisar, imagensVm });
     const estado = attr(s, "state");
     if (estado === "hidden" || estado === "veryHidden") aba.oculta = estado;
     porIndice.set(indiceDaAba, aba);
@@ -576,6 +582,18 @@ export function lerXlsx(bytes: Uint8Array, opcoes: OpcoesLeitura = {}): Planilha
   if (temaXml && !/\sr:embed="/.test(temaXml)) pasta.temaXml = temaXml;
   const protecao = primeiro(workbook, "workbookProtection");
   if (protecao?.attrs.trim()) pasta.protecao = `<workbookProtection ${protecao.attrs.replace(/\s[\w.-]+:[\w.-]+="[^"]*"/g, "").trim()}/>`;
+  // macros: vão de volta ao salvar, intactas (nunca são executadas)
+  if (zip["xl/vbaProject.bin"]) {
+    els(workbook, "sheet").forEach((s, i) => {
+      const alvo = rels.get(attr(s, "id") ?? "");
+      const x = alvo ? ler(`xl/${alvo}`) : null;
+      const codigo = x ? attr(primeiro(x.slice(0, 2000), "sheetPr"), "codeName") : null;
+      const aba = porIndice.get(i);
+      if (aba && codigo) aba.codigoVba = codigo;
+    });
+    const codigoPasta = attr(primeiro(workbook, "workbookPr"), "codeName") ?? undefined;
+    pasta.macros = { vba: zip["xl/vbaProject.bin"]!, ...(zip["xl/vbaProjectSignature.bin"] ? { assinatura: zip["xl/vbaProjectSignature.bin"] } : {}), ...(codigoPasta ? { codigoPasta } : {}) };
+  }
   if (naoGravados.size) pasta.naoGravados = [...naoGravados];
   marcarDerrames(pasta);
   return pasta;
