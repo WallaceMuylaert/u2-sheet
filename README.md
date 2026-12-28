@@ -2,7 +2,7 @@
 
 **Uma planilha completa dentro da sua página, com uma `div` e três linhas de código.**
 
-Abre o arquivo que a pessoa já tem, deixa editar e salva de volta no mesmo formato. Sem instalar nada e sem servidor de conversão: **o arquivo é lido, calculado e gravado no próprio navegador**.
+Abre o arquivo que a pessoa já tem, deixa editar e salva de volta como planilha de verdade. Sem instalar nada e sem servidor de conversão: **o arquivo é lido, calculado e gravado no próprio navegador**.
 
 [**▶ Experimente agora**](https://wallacemuylaert.github.io/u2-sheet/) (arraste uma planilha sua para a página) · `npm install u2-sheet` · código aberto, licença MIT
 
@@ -27,7 +27,7 @@ Abre o arquivo que a pessoa já tem, deixa editar e salva de volta no mesmo form
 - **Pronto para IA.** Assistente na tela, que pede confirmação antes de cada mudança, servidor **MCP** com 26 ferramentas e linha de comando.
 - **Aguenta arquivo grande.** Com 800 mil células, editar uma leva cerca de 5 ms, porque só recalcula o que depende dela.
 - **Leve para embutir.** TypeScript com tipos, uma única dependência (`fflate`), e funciona com qualquer framework. Leitura e gravação também rodam no Node.
-- **Cuida do arquivo.** Macros voltam intactas e nunca são executadas; se algo do original não puder ser gravado, ele avisa antes.
+- **Cuida do arquivo.** As macros VBA que já vieram no arquivo voltam intactas e nunca são executadas; se algo do original não puder ser gravado, ele avisa antes.
 
 **Serve para:** sistemas internos que hoje mandam baixar a planilha para editar, portais que recebem `.xls` antigo, conferência de dados antes de importar e agentes de IA que precisam ler e escrever planilhas.
 
