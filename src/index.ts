@@ -1,4 +1,5 @@
 export { VisualizadorPlanilha, type OpcoesVisualizador } from "./viewer";
+export { COMANDOS_DE_TECLADO, type AtalhosDoUsuario, type ComandoDeTeclado } from "./atalhos";
 export type { DicionarioExterno } from "./ferramentas";
 export { limitarZoom, proximoZoom } from "./zoom";
 export { divisaProxima, tamanhoArrastado, larguraIdeal } from "./redimensionar";

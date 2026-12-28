@@ -39,6 +39,13 @@ Com o assistente: `http://localhost:5199/?ia=http://servidor:8000`.
 - [ ] **.xlsb do Excel com escalas de cor, barras e ícones:** abrir e ver as cores, barras e ícones iguais aos do Excel.
 - [ ] **Tabela dinâmica:** campo calculado com nome que tem espaço e acento; recolher/expandir com três campos nas linhas; segmentação com muitos valores (rolagem do painel) e em tema escuro; salvar, fechar e reabrir: tudo volta.
 
+### Novidades da 0.7.12 no Excel de verdade
+
+- [ ] Abrir no U2 um arquivo com segmentação, linha do tempo, tabela dinâmica com desvio padrão, vínculo com outro arquivo, objeto do Word incorporado e consulta de dados; mudar uma célula e salvar: o Excel abre **sem pedir reparo** e tudo continua funcionando.
+- [ ] O mesmo com um SmartArt: ele continua editável como SmartArt.
+- [ ] O mesmo com uma folha só de gráfico e um gráfico de mapa.
+- [ ] Inserir uma linha acima da tabela com segmentação e salvar: a segmentação ainda filtra a tabela.
+
 ### Novidades da 0.7.9 no Excel de verdade
 
 - [ ] Abrir no Excel um `.xlsx` com botão, controle giratório e barra de rolagem feitos no U2: aparecem no lugar certo, o giratório e a barra mudam a célula ligada, e uma nota na mesma aba continua lá.

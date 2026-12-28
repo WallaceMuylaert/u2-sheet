@@ -98,8 +98,8 @@ export function lerModerno(xml: string, avisos: string[] = []): Pick<Grafico, "t
   return { tipo, titulo: texto || null, series, legenda: !leg ? null : pos === "b" || pos === "t" || pos === "l" ? pos : "r", empilhado: false };
 }
 
-/** Pode voltar ao arquivo como veio? Mudado (sem `xmlOriginal`) ou preso a outra parte do arquivo, não. */
-export const voltaComoVeio = (g: Grafico): boolean => !!g.moderno && !!g.xmlOriginal && !/\sr:(?:id|embed|link)="/.test(g.xmlOriginal);
+/** Pode voltar ao arquivo como veio? Mudado (sem `xmlOriginal`) ou preso a uma parte que não foi guardada, não. */
+export const voltaComoVeio = (g: Grafico): boolean => !!g.moderno && !!g.xmlOriginal && !/\sr:(?:id|embed|link)="(?!u2r\d)/.test(g.xmlOriginal);
 
 /** O quadro do gráfico dentro da âncora. Num Excel antigo aparece o aviso, como o próprio Excel grava. */
 export function quadroModerno(g: Grafico, id: number, props: string, larg: number, alt: number): string {

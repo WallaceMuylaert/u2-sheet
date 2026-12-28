@@ -150,7 +150,7 @@ describe("macros e controles no .xlsx", () => {
     expect(strFromU8(z["xl/_rels/workbook.xml.rels"]!)).toContain("../customXml/item1.xml");
   });
 
-  it("arquivo do Excel: lê o controle do VML, não a sombra dele no desenho, e avisa dos que não conhece", () => {
+  it("arquivo do Excel: lê o controle do VML, não a sombra dele no desenho, e devolve os que não conhece", () => {
     const z = unzipSync(escreverXlsx(pasta()));
     const folha = "xl/worksheets/sheet1.xml";
     z[folha] = strToU8(strFromU8(z[folha]!).replace("</worksheet>", '<controls><control shapeId="1025"/><control shapeId="1026"/><control shapeId="1027"/><control shapeId="1028"/><control shapeId="1029"/></controls></worksheet>'));
@@ -158,7 +158,8 @@ describe("macros e controles no .xlsx", () => {
     z[vml] = strToU8(strFromU8(z[vml]!).replace("</xml>", '<v:shape id="Check Box 1" style="x"><x:ClientData ObjectType="Checkbox"><x:Anchor>1, 0, 1, 0, 2, 0, 2, 0</x:Anchor></x:ClientData></v:shape></xml>'));
     const q = lerXlsx(zipSync(z));
     expect(q.abas[0]!.controles).toHaveLength(4);
-    expect(q.naoGravados?.join()).toMatch(/alguns controles/);
+    expect(q.naoGravados).toBeUndefined();
+    expect(strFromU8(unzipSync(escreverXlsx(q))["xl/drawings/vmlDrawing1.vml"]!)).toContain('ObjectType="Checkbox"');
   });
 
   it("um XML qualquer em customXml não vira macro, e nome inválido é ignorado", () => {

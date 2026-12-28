@@ -62,7 +62,7 @@ const eixoVal = (id: number, cruza: number, pos: string, grade = true, lim?: Pic
 export function xmlDoGrafico(original: Grafico, dados?: DadosGrafico): string {
   if (voltaComoVeio(original)) return original.xmlOriginal!;
   const marca = marcaDoGrafico(original);
-  if (!marca && !original.moderno && original.xmlOriginal && !/\sr:id="/.test(original.xmlOriginal)) return original.xmlOriginal;
+  if (!marca && !original.moderno && original.xmlOriginal && !/\sr:id="(?!u2r\d)/.test(original.xmlOriginal)) return original.xmlOriginal;
   const g = dados ? comoClassico(original, dados) : original;
   const series = g.series.map((s, i) => xmlSerie(g, s, i)).join("");
   let plot = "";
@@ -121,6 +121,15 @@ export function xmlDoGrafico(original: Grafico, dados?: DadosGrafico): string {
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><c:chartSpace ${NS_C}><c:roundedCorners val="0"/><c:chart>${titulo}<c:autoTitleDeleted val="${g.titulo ? 0 : 1}"/><c:plotArea><c:layout/>${plot}</c:plotArea>${legenda}<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart>${ext}</c:chartSpace>`;
 }
 
+/** A figura como veio (corte, efeitos, link), com o nome, o tamanho e a relação de agora. */
+function quadroDaImagem(quadro: string, rel: string, props: string, larg: number, alt: number): string {
+  return quadro
+    .replace('"principal"', `"${rel}"`)
+    // o link e as extensões moram dentro do cNvPr: só a abertura muda
+    .replace(/<(?:\w+:)?cNvPr\s[^>]*?(\/?)>/, (_, fim: string) => (fim ? props : props.replace("/>", ">")))
+    .replace(/(<(?:\w+:)?xfrm[\s>][\s\S]*?<(?:\w+:)?ext\s)[^>]*?(\/?>)/, (_, a: string, fim: string) => `${a}cx="${larg}" cy="${alt}"${fim}`);
+}
+
 /** XML do drawing de uma aba. O i-ésimo objeto (gráfico ou imagem) usa o relacionamento rId{i+1}. */
 export function xmlDoDesenho(aba: Aba, objetos: Array<Exclude<Flutuante, { tipo: "controle" }>>, formas: string[] = []): string {
   const ancoras = objetos.map((g, i) => {
@@ -129,7 +138,9 @@ export function xmlDoDesenho(aba: Aba, objetos: Array<Exclude<Flutuante, { tipo:
     const e = (n: number): number => Math.max(0, Math.round(n * EMU));
     const props = `<xdr:cNvPr id="${i + 2}" name="${X(g.nome ?? `${g.tipo === "imagem" ? "Imagem" : "Gráfico"} ${i + 1}`)}"${g.alt ? ` descr="${X(g.alt).replace(/\r?\n/g, "&#10;")}"` : ""}${g.oculto ? ' hidden="1"' : ""}/>`;
     const corpo =
-      g.tipo === "imagem"
+      g.tipo === "imagem" && g.quadro
+        ? quadroDaImagem(g.quadro, `rId${i + 1}`, props, e(g.largura), e(g.altura))
+        : g.tipo === "imagem"
         ? `<xdr:pic><xdr:nvPicPr>${props}<xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="rId${i + 1}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${e(g.largura)}" cy="${e(g.altura)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic>`
         : voltaComoVeio(g)
           ? quadroModerno(g, i + 2, props, e(g.largura), e(g.altura))

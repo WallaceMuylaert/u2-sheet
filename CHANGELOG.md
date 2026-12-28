@@ -2,6 +2,27 @@
 
 Segue [Versionamento Semântico](https://semver.org/lang/pt-BR/). Enquanto a versão começa com `0.`, a API pode mudar entre versões.
 
+## [0.7.12] - 2026-12-28
+
+### Novo
+
+- **Atalhos do teclado do seu jeito:** Exibir → Atalhos (ou Ctrl+/) lista os comandos, com busca. Clique num deles e aperte as teclas novas; dá para tirar um atalho e voltar ao padrão. A janela avisa quando a combinação já é de outro comando ou de uma macro, ou quando é do navegador.
+- Mais de 50 comandos que não tinham atalho podem ganhar um (mesclar, bordas, moeda, inserir linha, gráficos…). As dicas dos botões mostram a tecla em uso.
+- Os atalhos ficam guardados no navegador. Quem embute pode passar e guardar por conta própria: opções `atalhos` e `aoMudarAtalhos`, método `definirAtalhos` e a lista `COMANDOS_DE_TECLADO`.
+- Alt+= insere a AutoSoma.
+
+### Mudou
+
+- **Abrir e salvar não perde mais o que o U2 não edita.** Voltam ao `.xlsx`: segmentações e linhas do tempo, tabelas dinâmicas com recursos que o U2 não tem, vínculos com outros arquivos, objetos incorporados, controles desconhecidos, conexões e consultas de dados, gráficos de mapa, folhas só de gráfico, imagens de cabeçalho, estilos de tabela próprios, colunas calculadas, filtros por cor e as propriedades do documento. Eles acompanham linhas e colunas inseridas ou excluídas e abas renomeadas.
+- **SmartArt continua SmartArt** ao salvar, se não for editado por dentro.
+- Figuras dentro de grupos e imagens cortadas ou giradas aparecem como no arquivo.
+- Ctrl+S, Ctrl+Shift+S e Ctrl+P no meio da digitação gravam a célula antes; Ctrl+S abria a janela de salvar do navegador.
+
+### Corrigido
+
+- Atalhos em teclados de outros alfabetos (russo, grego…) e com Alt no Mac.
+- A lista de atalhos das macros oferecia Ctrl+Shift+S, que é do Salvar como.
+
 ## [0.7.11] - 2026-12-28
 
 ### Novo

@@ -10,6 +10,8 @@ import { empurrarCelulas, mesclar, type Comando, type Mudanca } from "./edicao";
 import { analisar, formulaDeTela, formulaParaTela } from "./formulas";
 import { criarAnalise, type AlternarPainel, type FerramentaDeAnalise } from "./ferramentasDados";
 import { criarInserir, type FerramentaDeInserir } from "./ferramentasInserir";
+import type { AtalhosDoUsuario } from "./atalhos";
+import { janelaDeAtalhos } from "./ferramentasAtalhos";
 import { criarMacros, type FerramentaDeMacros } from "./ferramentasMacros";
 import { criarRevisao, type FerramentaDeRevisao } from "./ferramentasRevisao";
 import { dadosDoGrafico, desenharGrafico, graficoDaSelecao } from "./grafico";
@@ -29,7 +31,7 @@ export type Ferramenta =
   | "inserirCelulas" | "excluirCelulas" | "mesclarAtraves" | "regras" | "irParaEspecial" | "serie"
   | "inserirFuncao" | "verificarErros" | "nomesDaSelecao"
   | "atingirMeta" | "filtroAvancado" | "consolidar" | "circularInvalidos" | "limparCirculos"
-  | "graficosRecomendados" | "corDaAba" | "avaliarFormula" | "inspecao" | FerramentaDeAnalise | FerramentaDeInserir | FerramentaDeRevisao | FerramentaDeMacros | "modosDeExibicao" | "salvarComo";
+  | "graficosRecomendados" | "corDaAba" | "avaliarFormula" | "inspecao" | FerramentaDeAnalise | FerramentaDeInserir | FerramentaDeRevisao | FerramentaDeMacros | "modosDeExibicao" | "salvarComo" | "atalhos";
 
 /** Tipos do Salvar como: os formatos e as duas cópias `.xlsx` com senha. */
 export type TipoDeCopia = "xlsx" | "xls" | "xlsb" | "ods" | "csv" | "html" | "senha" | "modificar";
@@ -94,6 +96,8 @@ export interface Anfitriao {
   };
   /** Botões, controles giratórios e barras de rolagem. */
   readonly controles: { selecionado(): Controle | null; inserir(c: Controle): void; trocar(c: Controle, novo: Controle): void };
+  /** Atalhos de teclado escolhidos pela pessoa. */
+  readonly atalhos: { atuais(): AtalhosDoUsuario; trocar(novos: AtalhosDoUsuario): void };
   /** Modos de exibição personalizados. */
   readonly modos: { adicionar(nome: string): void; mostrar(id: string): void; excluir(id: string): void };
   /** Comenta (ou responde) na célula ativa. */
@@ -803,6 +807,7 @@ export function criarFerramentas(h: Anfitriao): (f: Ferramenta) => void {
     ...criarInserir(h, pecas),
     ...criarRevisao(h, pecas),
     ...criarMacros(h, pecas),
+    atalhos: () => janelaDeAtalhos(h, pecas),
     modosDeExibicao,
     salvarComo,
   };

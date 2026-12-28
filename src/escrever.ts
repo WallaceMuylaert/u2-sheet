@@ -1,4 +1,5 @@
 import { vmlDosControles } from "./controles";
+import { colunasGuardadas, Devolucao } from "./guardar";
 import { NS_MACROS, xmlDasMacros } from "./macros";
 import { nomesDasVistas, xmlVistasDaAba, xmlVistasDaPasta } from "./vistas";
 import { dadosDoGrafico } from "./grafico";
@@ -22,7 +23,7 @@ import { xmlCondicionais } from "./condicionalXlsx";
 import { xmlColunasDoFiltro } from "./filtro";
 import { definicaoParaTexto, URI_DINAMICA } from "./dinamica";
 import { dinamicaNativa } from "./dinamicaNativa";
-import { xmlExtensoes, xmlQuebras } from "./preservar";
+import { barrasComDetalhes, xmlExtensoes, xmlQuebras } from "./preservar";
 import { xmlValidacoes } from "./validacao";
 import { xmlTabela } from "./tabela";
 import { novoGuid, xmlComentarios, xmlConversas, xmlLinks, xmlPessoas, xmlVmlDasNotas } from "./notas";
@@ -47,6 +48,13 @@ const argb = (cor: string): string => `FF${cor.replace("#", "").toUpperCase().pa
 class Pool {
   readonly itens: string[] = [];
   readonly #idx = new Map<string, number>();
+  /** `fixos` ocupam os primeiros números, na ordem deles (mesmo repetidos). */
+  constructor(fixos: string[] = []) {
+    for (const x of fixos) {
+      if (!this.#idx.has(x)) this.#idx.set(x, this.itens.length);
+      this.itens.push(x);
+    }
+  }
   id(xml: string): number {
     const i = this.#idx.get(xml);
     if (i !== undefined) return i;
@@ -72,7 +80,8 @@ function xmlBorda(b: Estilo["bordas"]): string {
 const NS_CAIXA = "http://schemas.microsoft.com/office/spreadsheetml/2022/featurepropertybag";
 const XML_CAIXA = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><FeaturePropertyBags xmlns="${NS_CAIXA}"><bag type="Checkbox"/><bag type="XFControls"><bagId k="CellControl">0</bagId></bag><bag type="XFComplement"><bagId k="XFControls">1</bagId></bag><bag type="XFComplements" extRef="XFComplementsMapperExtRef"><a k="MappedFeaturePropertyBags"><bagId>2</bagId></a></bag></FeaturePropertyBags>`;
 
-function xmlEstilos(estilos: Estilo[], dxfs: string[] = []): string {
+/** `extra`: formatos de número que outras partes citam (recebe o número de cada um) e estilos próprios do arquivo. */
+function xmlEstilos(estilos: Estilo[], dxfs: string[], extra: { formatos: string[]; numeros: Map<string, number>; tabelas: string; extensoes: string[] }): string {
   const fontes = new Pool();
   const fundos = new Pool();
   const bordas = new Pool();
@@ -111,15 +120,20 @@ function xmlEstilos(estilos: Estilo[], dxfs: string[] = []): string {
     return `<xf numFmtId="${nf}" fontId="${fontes.id(xmlFonte(base))}" fillId="${fu}" borderId="${bordas.id(xmlBorda(base.bordas))}"/>`;
   });
   const cellStyles = [`<cellStyle name="Normal" xfId="0" builtinId="0"/>`, ...[...nomeados.values()].map((n) => `<cellStyle name="${escaparXml(n.nome)}" xfId="${n.xf}"${n.id !== undefined ? ` builtinId="${n.id}"` : ""}/>`)];
+  for (const f of extra.formatos) {
+    const pronto = f === "General" ? 0 : IDS_EMBUTIDOS.get(f);
+    if (pronto === undefined && !formatos.has(f)) formatos.set(f, 164 + formatos.size);
+    extra.numeros.set(f, pronto ?? formatos.get(f)!);
+  }
   const nfXml = [...formatos].map(([cod, id]) => `<numFmt numFmtId="${id}" formatCode="${escaparXml(cod)}"/>`).join("");
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet ${NS}>${formatos.size ? `<numFmts count="${formatos.size}">${nfXml}</numFmts>` : ""}<fonts count="${fontes.itens.length}">${fontes.itens.join("")}</fonts><fills count="${fundos.itens.length}">${fundos.itens.join("")}</fills><borders count="${bordas.itens.length}">${bordas.itens.join("")}</borders><cellStyleXfs count="${1 + xfsDeEstilo.length}"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>${xfsDeEstilo.join("")}</cellStyleXfs><cellXfs count="${xfs.length}">${xfs.join("")}</cellXfs><cellStyles count="${cellStyles.length}">${cellStyles.join("")}</cellStyles>${dxfs.length ? `<dxfs count="${dxfs.length}">${dxfs.join("")}</dxfs>` : ""}</styleSheet>`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet ${NS}>${formatos.size ? `<numFmts count="${formatos.size}">${nfXml}</numFmts>` : ""}<fonts count="${fontes.itens.length}">${fontes.itens.join("")}</fonts><fills count="${fundos.itens.length}">${fundos.itens.join("")}</fills><borders count="${bordas.itens.length}">${bordas.itens.join("")}</borders><cellStyleXfs count="${1 + xfsDeEstilo.length}"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>${xfsDeEstilo.join("")}</cellStyleXfs><cellXfs count="${xfs.length}">${xfs.join("")}</cellXfs><cellStyles count="${cellStyles.length}">${cellStyles.join("")}</cellStyles>${dxfs.length ? `<dxfs count="${dxfs.length}">${dxfs.join("")}</dxfs>` : ""}${extra.tabelas}${extra.extensoes.length ? `<extLst>${extra.extensoes.join("")}</extLst>` : ""}</styleSheet>`;
 }
 
 const EXTENSOES: Record<string, string> = { "image/png": "png", "image/jpeg": "jpeg", "image/gif": "gif", "image/bmp": "bmp", "image/svg+xml": "svg", "image/webp": "webp", "image/tiff": "tiff", "image/x-emf": "emf", "image/x-wmf": "wmf" };
 
 const larguraEmCaracteres = (px: number): number => Math.round((px / 7) * 1e6) / 1e6;
 
-function xmlAba(aba: Aba, compartilhadas: Map<string, number>, lista: string[], temDesenho = false, condicionais = "", tabelas: string[] = [], links = "", vml: string | null = null, imagens?: GravadorDeImagens, fundo: string | null = null): string {
+function xmlAba(aba: Aba, compartilhadas: Map<string, number>, lista: string[], temDesenho = false, condicionais = "", tabelas: string[] = [], links = "", vml: string | null = null, imagens?: GravadorDeImagens, fundo: string | null = null, volta: { extensoes: string[]; cabecalho: string; incorporados: string; controles: string; propriedades: string; comoVeio?: boolean } = { extensoes: [], cabecalho: "", incorporados: "", controles: "", propriedades: "" }): string {
   const guardado = aba.preservado;
   // a lista guarda o miolo pronto do <si>: texto comum e texto com partes formatadas nunca se confundem
   const sst = (cel: import("./model").Celula, t: string): number => {
@@ -202,7 +216,7 @@ function xmlAba(aba: Aba, compartilhadas: Map<string, number>, lista: string[], 
   const mesclas = aba.mesclagens.map((m) => `<mergeCell ref="${indiceParaColuna(m.c1)}${m.l1 + 1}:${indiceParaColuna(m.c2)}${m.l2 + 1}"/>`);
 
   const ajuste = ajusteDePagina(aba);
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet ${NS} ${NS_R}>${guardado?.corAba || ajuste || aba.codigoVba ? `<sheetPr${aba.codigoVba ? ` codeName="${escaparXml(aba.codigoVba)}"` : ""}>${guardado?.corAba ?? ""}${ajuste ? '<pageSetUpPr fitToPage="1"/>' : ""}</sheetPr>` : ""}<sheetViews><sheetView workbookViewId="0"${aba.mostrarGrade ? "" : ' showGridLines="0"'}${aba.direitaParaEsquerda ? ' rightToLeft="1"' : ""}${aba.dividir && !congelado ? ` topLeftCell="${cantoDaDivisao(aba, aba.dividir).cima}"` : ""}${guardado?.vista ?? ""}>${painel}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="${aba.alturaPadrao * 0.75}" defaultColWidth="${larguraEmCaracteres(aba.larguraPadrao)}"${nivelMaximo(aba, "linhas") ? ` outlineLevelRow="${nivelMaximo(aba, "linhas")}"` : ""}${nivelMaximo(aba, "colunas") ? ` outlineLevelCol="${nivelMaximo(aba, "colunas")}"` : ""}/>${cols.length ? `<cols>${cols.join("")}</cols>` : ""}<sheetData>${linhas.join("")}</sheetData>${guardado?.protecao ?? ""}${guardado?.intervalosEditaveis?.length ? `<protectedRanges>${guardado.intervalosEditaveis.join("")}</protectedRanges>` : ""}${xmlCenarios(aba)}${xmlFiltro(aba)}${xmlVistasDaAba(aba, xmlFiltro)}${mesclas.length ? `<mergeCells count="${mesclas.length}">${mesclas.join("")}</mergeCells>` : ""}${condicionais}${xmlValidacoes(aba.validacoes ?? [], (m) => `${indiceParaColuna(m.c1)}${m.l1 + 1}:${indiceParaColuna(m.c2)}${m.l2 + 1}`)}${links}${xmlPagina(aba)}${temDesenho ? '<drawing r:id="rId1"/>' : ""}${vml ? `<legacyDrawing r:id="${vml}"/>` : ""}${fundo ? `<picture r:id="${fundo}"/>` : ""}${tabelas.length ? `<tableParts count="${tabelas.length}">${tabelas.map((id) => `<tablePart r:id="${id}"/>`).join("")}</tableParts>` : ""}${xmlExtensoes(guardado, xmlDinamica(aba))}</worksheet>`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet ${NS} ${NS_R}>${guardado?.corAba || ajuste || aba.codigoVba ? `<sheetPr${aba.codigoVba ? ` codeName="${escaparXml(aba.codigoVba)}"` : ""}>${guardado?.corAba ?? ""}${ajuste ? '<pageSetUpPr fitToPage="1"/>' : ""}</sheetPr>` : ""}<sheetViews><sheetView workbookViewId="0"${aba.mostrarGrade ? "" : ' showGridLines="0"'}${aba.direitaParaEsquerda ? ' rightToLeft="1"' : ""}${aba.dividir && !congelado ? ` topLeftCell="${cantoDaDivisao(aba, aba.dividir).cima}"` : ""}${guardado?.vista ?? ""}>${painel}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="${aba.alturaPadrao * 0.75}" defaultColWidth="${larguraEmCaracteres(aba.larguraPadrao)}"${nivelMaximo(aba, "linhas") ? ` outlineLevelRow="${nivelMaximo(aba, "linhas")}"` : ""}${nivelMaximo(aba, "colunas") ? ` outlineLevelCol="${nivelMaximo(aba, "colunas")}"` : ""}/>${cols.length ? `<cols>${cols.join("")}</cols>` : ""}<sheetData>${linhas.join("")}</sheetData>${guardado?.protecao ?? ""}${guardado?.intervalosEditaveis?.length ? `<protectedRanges>${guardado.intervalosEditaveis.join("")}</protectedRanges>` : ""}${xmlCenarios(aba)}${xmlFiltro(aba)}${xmlVistasDaAba(aba, xmlFiltro)}${mesclas.length ? `<mergeCells count="${mesclas.length}">${mesclas.join("")}</mergeCells>` : ""}${condicionais}${xmlValidacoes(aba.validacoes ?? [], (m) => `${indiceParaColuna(m.c1)}${m.l1 + 1}:${indiceParaColuna(m.c2)}${m.l2 + 1}`)}${links}${xmlPagina(aba)}${volta.propriedades}${guardado?.guardados?.erros ? `<ignoredErrors>${guardado.guardados.erros.join("")}</ignoredErrors>` : ""}${temDesenho ? '<drawing r:id="rId1"/>' : ""}${vml ? `<legacyDrawing r:id="${vml}"/>` : ""}${volta.cabecalho}${fundo ? `<picture r:id="${fundo}"/>` : ""}${volta.incorporados}${volta.controles}${tabelas.length ? `<tableParts count="${tabelas.length}">${tabelas.map((id) => `<tablePart r:id="${id}"/>`).join("")}</tableParts>` : ""}${xmlExtensoes(guardado, [...volta.extensoes, ...(volta.comoVeio ? [] : xmlDinamica(aba))], new Set((aba.condicionais ?? []).flatMap((r) => r.detalhes ?? [])))}</worksheet>`;
 }
 
 function xmlCenarios(aba: Aba): string {
@@ -272,7 +286,8 @@ export function escreverXlsx(p: Planilha): Uint8Array {
   let nDesenhos = 0;
   let nTabelas = 0;
   let nNotas = 0;
-  const dxfs = new Pool();
+  const dev = new Devolucao(p, arquivos, extras);
+  const dxfs = new Pool(p.guardado?.dxfs);
   const midias = new Set<string>();
   let nImagens = 0;
   const imagensCel = new GravadorDeImagens();
@@ -287,8 +302,12 @@ export function escreverXlsx(p: Planilha): Uint8Array {
   /** Tabelas dinâmicas gravadas também como as do Excel (o número de cada cache). */
   const caches: number[] = [];
   abas.forEach((a, i) => {
-    const objetos = [...(a.imagens ?? []), ...(a.graficos ?? [])];
-    const regras = xmlCondicionais(a.condicionais ?? [], (m) => `${indiceParaColuna(m.c1)}${m.l1 + 1}:${indiceParaColuna(m.c2)}${m.l2 + 1}`, (x) => dxfs.id(x));
+    const folha = `xl/worksheets/sheet${i + 1}.xml`;
+    // gráfico ligado a partes que não vieram junto (colado de outro arquivo): é gerado de novo
+    const relsFormas: string[] = [];
+    const desenho = `xl/drawings/drawing${nDesenhos + 1}.xml`;
+    const objetos = [...(a.imagens ?? []).map((x) => (x.quadro ? { ...x, quadro: dev.resolver(x.quadro, desenho, relsFormas) ?? undefined } : x)), ...(a.graficos ?? []).map((g) => (!g.xmlOriginal || dev.serve(g.xmlOriginal) ? g : { ...g, xmlOriginal: undefined }))];
+    const regras = xmlCondicionais(a.condicionais ?? [], (m) => `${indiceParaColuna(m.c1)}${m.l1 + 1}:${indiceParaColuna(m.c2)}${m.l2 + 1}`, (x) => dxfs.id(x), barrasComDetalhes(a.preservado));
     const relsAba: string[] = [];
     const idsTabelas: string[] = [];
     const formas = a.preservado?.formas ?? [];
@@ -297,13 +316,23 @@ export function escreverXlsx(p: Planilha): Uint8Array {
     const ref = (m: { l1: number; c1: number; l2: number; c2: number }): string => `${indiceParaColuna(m.c1)}${m.l1 + 1}:${indiceParaColuna(m.c2)}${m.l2 + 1}`;
     for (const t of a.tabelas ?? []) {
       const n = ++nTabelas;
-      arquivos[`xl/tables/table${n}.xml`] = strToU8(xmlTabela(a, t, n, ref));
+      // a consulta cita as colunas pelo número: só continua ligada se forem as mesmas
+      const antes = t.guardada?.colunas ?? [];
+      const relsTabela: string[] = [];
+      const mesmas = colunasGuardadas(a, t).map((c) => c.id).sort((x, y) => x - y).join() === antes.map((c) => c.id).sort((x, y) => x - y).join();
+      const consulta = t.guardada?.consulta && mesmas ? dev.ligar(t.guardada.consulta, `xl/tables/table${n}.xml`, relsTabela) : null;
+      if (consulta) arquivos[`xl/tables/_rels/table${n}.xml.rels`] = relacoes(relsTabela);
+      arquivos[`xl/tables/table${n}.xml`] = strToU8(xmlTabela(a, t, dev.idDaTabela(t), ref, !!consulta));
       extras.push(`<Override PartName="/xl/tables/table${n}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml"/>`);
       const id = proximo++;
       relsAba.push(rel(id, "table", `../tables/table${n}.xml`));
       idsTabelas.push(`rId${id}`);
     }
-    const nativa = dinamicaNativa(p, a, caches.length + 1, caches.length + 1);
+    const guardados = a.preservado?.guardados;
+    const comoVieram = dev.dinamicasDe(a);
+    for (const d of comoVieram) dev.ligar(d.ficha, folha, relsAba);
+    for (const f of guardados?.soltas ?? []) dev.ligar(f, folha, relsAba);
+    const nativa = comoVieram.length ? null : dinamicaNativa(p, a, caches.length + dev.primeiroCache, caches.length + 1);
     if (nativa) {
       const n = caches.length + 1;
       caches.push(n);
@@ -335,9 +364,13 @@ export function escreverXlsx(p: Planilha): Uint8Array {
       relsAba.push(rel(proximo++, "comments", `../comments${n}.xml`));
     }
     // notas e controles dividem o mesmo desenho VML (o Excel só aceita um por aba)
-    if (a.comentarios?.size || a.controles?.length) {
+    const nComuns = (a.comentarios?.size ?? 0) + (a.controles?.length ?? 0);
+    const relsVml: string[] = [];
+    const objs = dev.objetosDe(a, i + 1, nComuns + 1, folha, relsAba, `xl/drawings/vmlDrawing${i + 1}.vml`, relsVml);
+    if (nComuns || objs.vml) {
       const n = i + 1;
-      arquivos[`xl/drawings/vmlDrawing${n}.vml`] = strToU8(xmlVmlDasNotas(a.comentarios ?? new Map(), n, vmlDosControles(a, n, (a.comentarios?.size ?? 0) + 1)));
+      arquivos[`xl/drawings/vmlDrawing${n}.vml`] = strToU8(xmlVmlDasNotas(a.comentarios ?? new Map(), n, (objs.vml ? objs.tipos.filter((t) => !(a.controles?.length && /\bid="_x0000_t201"/.test(t))).join("") : "") + vmlDosControles(a, n, (a.comentarios?.size ?? 0) + 1) + objs.vml));
+      if (relsVml.length) arquivos[`xl/drawings/_rels/vmlDrawing${n}.vml.rels`] = relacoes(relsVml);
       midias.add('<Default Extension="vml" ContentType="application/vnd.openxmlformats-officedocument.vmlDrawing"/>');
       idVml = `rId${proximo}`;
       relsAba.push(rel(proximo++, "vmlDrawing", `../drawings/vmlDrawing${n}.vml`));
@@ -351,13 +384,21 @@ export function escreverXlsx(p: Planilha): Uint8Array {
       idFundo = `rId${proximo}`;
       relsAba.push(rel(proximo++, "image", `../media/${nome}`));
     }
-    arquivos[`xl/worksheets/sheet${i + 1}.xml`] = strToU8(xmlAba(a, compartilhadas, lista, temDesenho, regras, idsTabelas, links.xml, idVml, imagensCel, idFundo));
+    const cabecalho = guardados?.cabecalhoVml ? dev.ligar(guardados.cabecalhoVml, folha, relsAba) : null;
+    const volta = {
+      extensoes: dev.extensoesDe(a, folha, relsAba),
+      cabecalho: cabecalho ? `<legacyDrawingHF r:id="${cabecalho}"/>` : "",
+      comoVeio: comoVieram.length > 0,
+      incorporados: objs.incorporados, controles: objs.controles,
+      propriedades: (guardados?.propriedades && dev.resolver(guardados.propriedades, folha, relsAba)) || "",
+    };
+    arquivos[folha] = strToU8(xmlAba(a, compartilhadas, lista, temDesenho, regras, idsTabelas, links.xml, idVml, imagensCel, idFundo, volta));
     if (!temDesenho) {
       if (relsAba.length) arquivos[`xl/worksheets/_rels/sheet${i + 1}.xml.rels`] = relacoes(relsAba);
       return;
     }
     const d = ++nDesenhos;
-    arquivos[`xl/drawings/drawing${d}.xml`] = strToU8(xmlDoDesenho(a, objetos, formas));
+    arquivos[desenho] = strToU8(xmlDoDesenho(a, objetos, dev.formasDe(formas, desenho, relsFormas)));
     extras.push(`<Override PartName="/xl/drawings/drawing${d}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>`);
     arquivos[`xl/worksheets/_rels/sheet${i + 1}.xml.rels`] = relacoes([rel(1, "drawing", `../drawings/drawing${d}.xml`), ...relsAba]);
     const rels = objetos.map((g, k) => {
@@ -369,20 +410,34 @@ export function escreverXlsx(p: Planilha): Uint8Array {
         return rel(k + 1, "image", `../media/${nome}`);
       }
       const n = ++nGraficos;
+      const relsGrafico: string[] = [];
+      const parte = `xl/charts/chart${voltaComoVeio(g) ? "Ex" : ""}${n}.xml`;
+      const gravar = (xml: string): void => {
+        arquivos[parte] = strToU8(dev.resolver(xml, parte, relsGrafico) ?? xml);
+        if (xml === g.xmlOriginal) for (const f of g.anexos ?? []) dev.ligar(f, parte, relsGrafico);
+        if (relsGrafico.length) arquivos[`xl/charts/_rels/${parte.slice(10)}.rels`] = relacoes(relsGrafico);
+      };
       if (voltaComoVeio(g)) {
-        arquivos[`xl/charts/chartEx${n}.xml`] = strToU8(g.xmlOriginal!);
+        gravar(g.xmlOriginal!);
         extras.push(`<Override PartName="/xl/charts/chartEx${n}.xml" ContentType="${MIME_CHARTEX}"/>`);
         return rel(k + 1, "chart", `../charts/chartEx${n}.xml`).replace(/Type="[^"]*"/, `Type="${REL_CHARTEX}"`);
       }
-      arquivos[`xl/charts/chart${n}.xml`] = strToU8(xmlDoGrafico(g, dadosDoGrafico(p, i, g)));
+      gravar(xmlDoGrafico(g, dadosDoGrafico(p, i, g)));
       extras.push(`<Override PartName="/xl/charts/chart${n}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>`);
       return rel(k + 1, "chart", `../charts/chart${n}.xml`);
     });
-    arquivos[`xl/drawings/_rels/drawing${d}.xml.rels`] = relacoes(rels);
+    arquivos[`xl/drawings/_rels/drawing${d}.xml.rels`] = relacoes([...rels, ...relsFormas]);
   });
   const sst = lista.map((si) => `<si>${si}</si>`).join("");
   arquivos["xl/sharedStrings.xml"] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><sst ${NS} count="${lista.length}" uniqueCount="${lista.length}">${sst}</sst>`);
-  arquivos["xl/styles.xml"] = strToU8(xmlEstilos(p.estilos, dxfs.itens));
+  const numeros = new Map<string, number>();
+  arquivos["xl/styles.xml"] = strToU8(xmlEstilos(p.estilos, dxfs.itens, { formatos: dev.formatos, numeros, tabelas: p.guardado?.estilosDeTabela ?? "", extensoes: p.guardado?.extensoesDeEstilo ?? [] }));
+  const relsPasta: string[] = [];
+  const relsRaiz: string[] = [];
+  const folhas = dev.listaDeAbas(p, abas, relsPasta);
+  const daPasta = dev.daPasta(relsPasta);
+  dev.daRaiz(relsRaiz);
+  dev.acertarFormatos((f) => numeros.get(f) ?? 0);
   if (p.temaXml) {
     arquivos["xl/theme/theme1.xml"] = strToU8(p.temaXml);
     extras.push('<Override PartName="/xl/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>');
@@ -401,8 +456,8 @@ export function escreverXlsx(p: Planilha): Uint8Array {
     arquivos["xl/metadata.xml"] = strToU8(xmlMetadados(comDinamicas, pt));
   } else if (comDinamicas) arquivos["xl/metadata.xml"] = strToU8(XML_METADADOS);
   if (comDinamicas || comImagens) extras.push('<Override PartName="/xl/metadata.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheetMetadata+xml"/>');
-  arquivos["xl/workbook.xml"] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook ${NS} ${NS_R}>${p.compartilhamento ?? ""}${p.macros?.codigoPasta ? `<workbookPr codeName="${escaparXml(p.macros.codigoPasta)}"/>` : ""}${p.protecao ?? ""}<bookViews><workbookView/></bookViews><sheets>${abas.map((a, i) => `<sheet name="${escaparXml(a.nome.slice(0, 31))}" sheetId="${i + 1}"${a.oculta ? ` state="${a.oculta}"` : ""} r:id="rId${i + 1}"/>`).join("")}</sheets>${xmlNomesDefinidos(p, abas)}${p.calculoManual ? '<calcPr calcId="191029" calcMode="manual"/>' : ""}${xmlVistasDaPasta(p, abas)}${caches.length ? `<pivotCaches>${caches.map((n) => `<pivotCache cacheId="${n}" r:id="rId${abas.length + 20 + n}"/>`).join("")}</pivotCaches>` : ""}</workbook>`);
-  arquivos["xl/_rels/workbook.xml.rels"] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${abas.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}<Relationship Id="rId${abas.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId${abas.length + 2}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/>${p.temaXml ? `<Relationship Id="rId${abas.length + 3}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/theme1.xml"/>` : ""}${pessoas.size ? `<Relationship Id="rId${abas.length + 4}" Type="http://schemas.microsoft.com/office/2017/10/relationships/person" Target="persons/person.xml"/>` : ""}${comDinamicas || comImagens ? `<Relationship Id="rId${abas.length + 5}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sheetMetadata" Target="metadata.xml"/>` : ""}${comImagens ? RELS_DO_WORKBOOK.map(([t, alvo], k) => `<Relationship Id="rId${abas.length + 6 + k}" Type="${t}" Target="${alvo}"/>`).join("") : ""}${p.macros ? `<Relationship Id="rId${abas.length + 10}" Type="http://schemas.microsoft.com/office/2006/relationships/vbaProject" Target="vbaProject.bin"/>` : ""}${caches.map((n) => `<Relationship Id="rId${abas.length + 20 + n}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotCacheDefinition" Target="pivotCache/pivotCacheDefinition${n}.xml"/>`).join("")}</Relationships>`);
+  arquivos["xl/workbook.xml"] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook ${NS} ${NS_R}>${p.compartilhamento ?? ""}${p.macros?.codigoPasta ? `<workbookPr codeName="${escaparXml(p.macros.codigoPasta)}"/>` : ""}${p.protecao ?? ""}<bookViews><workbookView/></bookViews><sheets>${folhas.xml}</sheets>${daPasta.vinculos}${xmlNomesDefinidos(p, abas, folhas.posicoes)}${p.calculoManual ? '<calcPr calcId="191029" calcMode="manual"/>' : ""}${xmlVistasDaPasta(p, abas)}${caches.length || daPasta.caches ? `<pivotCaches>${daPasta.caches}${caches.map((n) => `<pivotCache cacheId="${n + dev.primeiroCache - 1}" r:id="rId${abas.length + 20 + n}"/>`).join("")}</pivotCaches>` : ""}${daPasta.extensoes}</workbook>`);
+  arquivos["xl/_rels/workbook.xml.rels"] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${abas.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}<Relationship Id="rId${abas.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId${abas.length + 2}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/>${p.temaXml ? `<Relationship Id="rId${abas.length + 3}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/theme1.xml"/>` : ""}${pessoas.size ? `<Relationship Id="rId${abas.length + 4}" Type="http://schemas.microsoft.com/office/2017/10/relationships/person" Target="persons/person.xml"/>` : ""}${comDinamicas || comImagens ? `<Relationship Id="rId${abas.length + 5}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sheetMetadata" Target="metadata.xml"/>` : ""}${comImagens ? RELS_DO_WORKBOOK.map(([t, alvo], k) => `<Relationship Id="rId${abas.length + 6 + k}" Type="${t}" Target="${alvo}"/>`).join("") : ""}${p.macros ? `<Relationship Id="rId${abas.length + 10}" Type="http://schemas.microsoft.com/office/2006/relationships/vbaProject" Target="vbaProject.bin"/>` : ""}${caches.map((n) => `<Relationship Id="rId${abas.length + 20 + n}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotCacheDefinition" Target="pivotCache/pivotCacheDefinition${n}.xml"/>`).join("")}${relsPasta.join("")}</Relationships>`);
   if (p.estilos.some((e) => e.caixa)) {
     arquivos["xl/featurePropertyBag/featurePropertyBag.xml"] = strToU8(XML_CAIXA);
     extras.push('<Override PartName="/xl/featurePropertyBag/featurePropertyBag.xml" ContentType="application/vnd.ms-excel.featurepropertybag+xml"/>');
@@ -429,7 +484,7 @@ export function escreverXlsx(p: Planilha): Uint8Array {
       extras.push('<Override PartName="/xl/vbaProjectSignature.bin" ContentType="application/vnd.ms-office.vbaProjectSignature"/>');
     }
   }
-  arquivos["_rels/.rels"] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`);
+  arquivos["_rels/.rels"] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>${relsRaiz.join("")}</Relationships>`);
   arquivos["[Content_Types].xml"] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${[...midias].join("")}<Override PartName="/xl/workbook.xml" ContentType="${p.macros ? "application/vnd.ms-excel.sheet.macroEnabled.main+xml" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"}"/>${abas.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>${extras.join("")}</Types>`);
   return zipSync(arquivos);
 }
@@ -466,11 +521,12 @@ function xmlCabecalhoRodape(cfg: NonNullable<Aba["impressao"]>): string {
 }
 
 /** Nomes definidos; a área de impressão e as linhas repetidas também viram nomes do workbook. */
-function xmlNomesDefinidos(p: Planilha, abas: Aba[]): string {
+function xmlNomesDefinidos(p: Planilha, abas: Aba[], posicoes: number[]): string {
   const nomes: string[] = [];
   const nomeXml = (n: { nome: string; ref: string }, local?: number): string => `<definedName name="${escaparXml(n.nome)}"${local === undefined ? "" : ` localSheetId="${local}"`}>${escaparXml(n.ref)}</definedName>`;
   for (const n of p.nomes ?? []) nomes.push(nomeXml(n));
-  abas.forEach((a, i) => {
+  abas.forEach((a, k) => {
+    const i = posicoes[k]!;
     for (const n of a.nomes ?? []) nomes.push(nomeXml(n, i));
     nomes.push(...nomesDasVistas(a, i));
     const cfg = a.impressao;

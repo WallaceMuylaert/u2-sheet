@@ -43,7 +43,7 @@ describe("o que o U2 não edita volta para o arquivo", () => {
 
   it("proteção, cor da aba, vista, impressão e quebras, na ordem que o Excel exige", () => {
     const x = partes(escreverXlsx(abrir()))[ABA1]!;
-    const ordem = ["<tabColor", 'showZeros="0"', "<cols>", "</sheetData>", "<sheetProtection", "<autoFilter", "<conditionalFormatting", "<printOptions", "<pageMargins", '<pageSetup paperSize="9" scale="80"', "<rowBreaks", "<colBreaks", "<drawing", "<extLst>"].map((t) => x.indexOf(t));
+    const ordem = ["<tabColor", 'showZeros="0"', "<cols>", "</sheetData>", "<sheetProtection", "<autoFilter", "<conditionalFormatting", "<printOptions", "<pageMargins", '<pageSetup paperSize="9" scale="80"', "<rowBreaks", "<colBreaks", "<drawing", "<extLst>"].map((t) => (t === "<extLst>" ? x.lastIndexOf(t) : x.indexOf(t)));
     expect(ordem.every((i) => i > 0)).toBe(true);
     expect([...ordem].sort((a, b) => a - b)).toEqual(ordem);
     expect(partes(escreverXlsx(abrir()))["xl/worksheets/sheet2.xml"]).toContain('fitToWidth="2" fitToHeight="3"');
@@ -139,13 +139,16 @@ describe("filtro por condição", () => {
     expect(lerCondicao('<dynamicFilter type="today"/>')).toBeNull();
   });
 
-  it("inserir uma coluna antes leva a condição junto; filtro por cor é avisado", () => {
+  it("inserir uma coluna antes leva a condição junto; filtro por cor fica como está", () => {
     const p = abrir();
     edicao.inserirColunas(p.abas[0]!, 0, 1, p).fazer();
     expect([...p.abas[0]!.filtro!.condicoes!.keys()]).toEqual([2]);
     const cor = lerXlsx(mexer(bytes("preservar.xlsx"), { [ABA1]: (x) => x.replace(/<customFilters[\s\S]*?<\/customFilters>/, '<colorFilter dxfId="0"/>') }));
-    expect(cor.abas[0]!.filtro!.condicoes).toBeUndefined();
-    expect(cor.naoGravados).toContain("filtro por cor ou ícone");
+    expect(cor.naoGravados).toBeUndefined();
+    const antes = new Set(cor.abas[0]!.ocultaLinhas);
+    aplicarFiltro(cor.abas[0]!, cor.abas[0]!.filtro!);
+    expect(cor.abas[0]!.ocultaLinhas).toEqual(antes);
+    expect(partes(escreverXlsx(cor))[ABA1]).toContain('<filterColumn colId="1"><colorFilter dxfId="0"/></filterColumn>');
   });
 });
 
@@ -236,12 +239,16 @@ describe("XML guardado", () => {
 });
 
 describe("lista do que não é gravado", () => {
-  it("vazia num arquivo comum e preenchida com o que há dentro do arquivo", () => {
+  it("vazia num arquivo comum; os detalhes das barras de dados voltam, ligados à regra", () => {
     expect(lerXlsx(xlsxDeTeste()).naoGravados).toBeUndefined();
-    const b = mexer(xlsxDeTeste(), {}, { "xl/pivotTables/pivotTable1.xml": "<a/>", "xl/vbaProject.bin": "x", "xl/slicers/slicer1.xml": "<a/>", "xl/printerSettings/p.bin": "x" });
-    // macros agora voltam ao salvar (ver "macros intactas"): saíram da lista
-    expect(lerXlsx(b).naoGravados).toEqual(["tabela dinâmica (os valores ficam)", "segmentação de dados e linha do tempo"]);
-    expect(abrir().naoGravados).toEqual(["detalhes das barras de dados (cor de negativos, eixo)"]);
+    const p = abrir();
+    expect(p.naoGravados).toBeUndefined();
+    const x = partes(escreverXlsx(p))[ABA1]!;
+    const id = /<x14:id>([^<]+)<\/x14:id>/.exec(x)![1]!;
+    expect(x).toContain(`type="dataBar" id="${id}"`);
+    // apagada a regra, os detalhes não ficam sozinhos
+    p.abas[0]!.condicionais = p.abas[0]!.condicionais!.filter((r) => r.tipo !== "dataBar");
+    expect(partes(escreverXlsx(p))[ABA1]).not.toContain(id);
   });
 });
 

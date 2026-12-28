@@ -96,6 +96,8 @@ export function lerCondicionais(xmlAba: string, dxfs: EstiloCondicional[], corDe
           r.inverter = bool(attr(escala, "reverse"), false);
         }
         if (!bool(attr(escala, "showValue"), true)) r.mostrarValor = false;
+        const id = tipo === "dataBar" ? primeiro(primeiro(e.miolo, "extLst")?.miolo ?? "", "id")?.miolo.trim() : undefined;
+        if (id && /^\{[\w-]+\}$/.test(id)) r.detalhes = id;
       }
       saida.push(r);
     }
@@ -120,8 +122,8 @@ export function xmlDxf(s: EstiloCondicional): string {
   return `<dxf>${fonte ? `<font>${fonte}</font>` : ""}${nf}${fundo}${borda}</dxf>`;
 }
 
-/** XML das regras de uma aba. `dxfId` registra o estilo e devolve o índice dele no styles.xml. */
-export function xmlCondicionais(regras: RegraCondicional[], ref: (i: Intervalo) => string, dxfId: (xml: string) => number): string {
+/** XML das regras de uma aba. `dxfId` registra o estilo e devolve o índice dele no styles.xml. `comDetalhes`: barras com um bloco x14. */
+export function xmlCondicionais(regras: RegraCondicional[], ref: (i: Intervalo) => string, dxfId: (xml: string) => number, comDetalhes: Set<string> = new Set()): string {
   return regras
     .map((r) => {
       const at: string[] = [`type="${X(r.tipo)}"`, `priority="${r.prioridade}"`];
@@ -141,7 +143,7 @@ export function xmlCondicionais(regras: RegraCondicional[], ref: (i: Intervalo) 
       const cores = (r.cores ?? []).map((c) => `<color rgb="${argb(c)}"/>`).join("");
       const valor = r.mostrarValor === false ? ' showValue="0"' : "";
       if (r.tipo === "colorScale") miolo += `<colorScale>${cfvo}${cores}</colorScale>`;
-      else if (r.tipo === "dataBar") miolo += `<dataBar${valor}>${cfvo}${cores}</dataBar>`;
+      else if (r.tipo === "dataBar") miolo += `<dataBar${valor}>${cfvo}${cores}</dataBar>${r.detalhes && comDetalhes.has(r.detalhes) ? `<extLst><ext uri="{B025F937-C7B1-47D3-B67F-A62EFF666E3E}" xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"><x14:id>${r.detalhes}</x14:id></ext></extLst>` : ""}`;
       else if (r.tipo === "iconSet") miolo += `<iconSet iconSet="${X(r.icones ?? "3TrafficLights1")}"${r.inverter ? ' reverse="1"' : ""}${valor}>${cfvo}</iconSet>`;
       return `<conditionalFormatting sqref="${r.intervalos.map(ref).join(" ")}"><cfRule ${at.join(" ")}>${miolo}</cfRule></conditionalFormatting>`;
     })

@@ -1,3 +1,4 @@
+import { Guardador, lerGuardadosDaAba, lerGuardadosDaPasta, lerGuardadosDaTabela } from "./guardar";
 import { lerControles } from "./controles";
 import { lerXmlDasMacros } from "./macros";
 import { ajustarDiagrama } from "./formasEditar";
@@ -530,17 +531,6 @@ function lerNomesDeImpressao(workbook: string, porIndice: Map<number, Aba>): voi
   }
 }
 
-/** Arquivos dentro do .xlsx que o U2 não sabe gravar de volta. */
-const AVISO_DINAMICA = "tabela dinâmica (os valores ficam)";
-const PARTES_NAO_GRAVADAS: Array<[RegExp, string]> = [
-  [/^xl\/pivotTables\//, AVISO_DINAMICA],
-  [/^xl\/(slicers|timelines)\//, "segmentação de dados e linha do tempo"],
-  [/^xl\/externalLinks\//, "vínculos com outros arquivos"],
-  [/^xl\/(activeX|embeddings)\//, "controles e objetos incorporados"],
-  [/^xl\/charts\/chartEx/, "gráficos de tipos que o U2 não conhece"],
-  [/^xl\/(connections\.xml$|queryTables\/)/, "conexões e consultas a dados"],
-];
-
 export function lerXlsx(bytes: Uint8Array, opcoes: OpcoesLeitura = {}): Planilha {
   const regiao = opcoes.regiao ?? PT_BR;
   const maxCelulas = opcoes.maxCelulas ?? LIMITE_DE_CELULAS;
@@ -550,10 +540,10 @@ export function lerXlsx(bytes: Uint8Array, opcoes: OpcoesLeitura = {}): Planilha
   const dinamicasLidas: Array<{ aba: Aba; lida: DinamicaLida }> = [];
   const zip = unzipSync(bytes, { filter: (f) => {
     if (/^xl\/pivotTables\/[^/]+\.xml$/.test(f.name)) tabelasDinamicas++;
-    for (const [re, o] of PARTES_NAO_GRAVADAS) if (re.test(f.name)) avisar(o);
-    return /^customXml\/item\d+\.xml$|^xl\/drawings\/[^/]+\.vml$/.test(f.name) || /^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|styles\.xml|theme\/theme1\.xml|worksheets\/[^/]+\.xml|worksheets\/_rels\/[^/]+\.rels|drawings\/[^/]+\.xml|drawings\/_rels\/[^/]+\.rels|charts\/chart[^/]*\.xml|diagrams\/(?:data|drawing)[^/]*\.xml|tables\/[^/]+\.xml|comments[^/]*\.xml|comments\/[^/]+\.xml|threadedComments\/[^/]+\.xml|persons\/[^/]+\.xml|media\/[^/]+|metadata\.xml|richData\/[^/]+\.xml|richData\/_rels\/[^/]+\.rels|vbaProject\.bin|vbaProjectSignature\.bin|pivotTables\/[^/]+\.xml|pivotTables\/_rels\/[^/]+\.rels|pivotCache\/pivotCacheDefinition[^/]*\.xml)$/.test(f.name);
+    return /\.rels$|^\[Content_Types\]\.xml$/.test(f.name) || /^customXml\/item\d+\.xml$|^xl\/drawings\/[^/]+\.vml$/.test(f.name) || /^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|styles\.xml|theme\/theme1\.xml|worksheets\/[^/]+\.xml|worksheets\/_rels\/[^/]+\.rels|drawings\/[^/]+\.xml|drawings\/_rels\/[^/]+\.rels|charts\/chart[^/]*\.xml|diagrams\/(?:data|drawing)[^/]*\.xml|tables\/[^/]+\.xml|comments[^/]*\.xml|comments\/[^/]+\.xml|threadedComments\/[^/]+\.xml|persons\/[^/]+\.xml|media\/[^/]+|metadata\.xml|richData\/[^/]+\.xml|richData\/_rels\/[^/]+\.rels|vbaProject\.bin|vbaProjectSignature\.bin|pivotTables\/[^/]+\.xml|pivotTables\/_rels\/[^/]+\.rels|pivotCache\/pivotCacheDefinition[^/]*\.xml)$/.test(f.name);
   } });
   const ler = (p: string): string | null => (zip[p] ? strFromU8(zip[p]!) : null);
+  const guardador = new Guardador(ler);
   const workbook = ler("xl/workbook.xml");
   if (!workbook) throw new Error("Arquivo .xlsx inválido: falta xl/workbook.xml.");
 
@@ -571,6 +561,8 @@ export function lerXlsx(bytes: Uint8Array, opcoes: OpcoesLeitura = {}): Planilha
   const imagensVm = lerImagensNaCelula(ler, (p) => zip[p] ?? null);
   const base1904 = ["1", "true"].includes(attr(primeiro(workbook, "workbookPr"), "date1904") ?? "");
   const abas: Aba[] = [];
+  // folha só de gráfico no meio: as abas guardam o número delas, para ela voltar ao lugar
+  const comFolhas = els(ler("xl/_rels/workbook.xml.rels") ?? "", "Relationship").some((r) => /\/(?:chartsheet|dialogsheet|xlMacrosheet|xlIntlMacrosheet)$/.test(attr(r, "Type") ?? ""));
   const porIndice = new Map<number, Aba>();
   let indiceDaAba = -1;
   for (const s of els(workbook, "sheet")) {
@@ -586,18 +578,18 @@ export function lerXlsx(bytes: Uint8Array, opcoes: OpcoesLeitura = {}): Planilha
     const imp = lerPagina(xml);
     if (imp) aba.impressao = imp;
     try {
-      const d = lerDesenhosDaAba(`xl/${alvo}`, ler, (c) => zip[c] ?? null);
+      const d = lerDesenhosDaAba(`xl/${alvo}`, ler, (c) => zip[c] ?? null, guardador);
       if (d.graficos.length) aba.graficos = d.graficos.map((g) => resolverTamanho(aba, g));
       if (d.imagens.length) aba.imagens = d.imagens.map((g) => resolverTamanho(aba, g));
       if (d.formas.length) aba.preservado = { ...aba.preservado, formas: d.formas.map((x) => ajustarDiagrama(aba, x)) };
+      for (const x of d.diagramas) x.refazer(aba.preservado!.formas![x.forma]!);
       d.avisos.forEach(avisar);
     } catch {
       // Desenho mal formado não pode impedir a abertura da planilha.
     }
-    // controles de formulário: vêm do VML; o "espelho" deles no desenho comum não é uma forma de verdade
-    if (aba.preservado?.formas?.some((f) => f.includes("compatExt"))) aba.preservado = { ...aba.preservado, formas: aba.preservado.formas.filter((f) => !f.includes("compatExt")) };
-    const noVml = lerControlesDaAba(aba, `xl/${alvo}`, xml, ler);
-    if (noVml < new Set(els(primeiro(xml, "controls")?.miolo ?? "", "control").map((e) => attr(e, "shapeId"))).size) avisar("alguns controles (só botão, controle giratório e barra de rolagem são gravados)");
+    lerControlesDaAba(aba, `xl/${alvo}`, xml, ler);
+    const guardados = lerGuardadosDaAba(aba, Number(attr(s, "sheetId")) || indiceDaAba + 1, `xl/${alvo}`, xml, ler, guardador, (f) => /ObjectType="Note"/.test(f) || lerControles(f, aba).length > 0, comFolhas);
+    if (guardados) aba.preservado = { ...aba.preservado, guardados };
     const fundoImagem = lerFundoDaAba(`xl/${alvo}`, xml, ler, (c) => zip[c] ?? null);
     if (fundoImagem) aba.fundoImagem = fundoImagem;
     const regras = lerCondicionais(xml, dxfs, (e) => corDe(e, tema), (ref) => {
@@ -633,7 +625,7 @@ export function lerXlsx(bytes: Uint8Array, opcoes: OpcoesLeitura = {}): Planilha
       // nota ou link mal formado não impede abrir
     }
     try {
-      lerTabelasDaAba(aba, `xl/${alvo}`, xml, ler, avisar);
+      lerTabelasDaAba(aba, `xl/${alvo}`, xml, ler, avisar, guardador);
     } catch {
       // tabela mal formada: as células continuam lá, só sem o estilo de tabela
     }
@@ -694,21 +686,19 @@ export function lerXlsx(bytes: Uint8Array, opcoes: OpcoesLeitura = {}): Planilha
       // grande demais ou estranha: ficam os valores
     }
   }
-  // o aviso sai só se toda tabela dinâmica do arquivo volta como tabela dinâmica ao salvar
-  if (tabelasDinamicas && abas.filter((a) => a.dinamica && semEquivalenteNativo(a.dinamica) === null).length >= tabelasDinamicas) naoGravados.delete(AVISO_DINAMICA);
+  const guardado = guardador.concluir(bytes, zip, lerGuardadosDaPasta(workbook, ler("xl/styles.xml"), guardador, (parte) => lerXmlDasMacros(ler(parte) ?? "").length > 0));
+  if (guardado) pasta.guardado = guardado;
   if (naoGravados.size) pasta.naoGravados = [...naoGravados];
   marcarDerrames(pasta);
   return pasta;
 }
 
-/** Quantos controles foram lidos. */
-function lerControlesDaAba(aba: Aba, caminho: string, xml: string, ler: (p: string) => string | null): number {
-  if (!/<(?:\w+:)?legacyDrawing[\s/>]/.test(xml)) return 0;
+function lerControlesDaAba(aba: Aba, caminho: string, xml: string, ler: (p: string) => string | null): void {
+  if (!/<(?:\w+:)?legacyDrawing[\s/>]/.test(xml)) return;
   const id = attr(primeiro(xml, "legacyDrawing"), "id");
   const alvo = id ? relacoes(ler(caminhoDasRelacoes(caminho)), caminho).get(id)?.alvo : undefined;
   const lidos = lerControles((alvo && ler(alvo)) || "", aba);
   if (lidos.length) aba.controles = lidos;
-  return lidos.length;
 }
 
 function lerNotasELinks(aba: Aba, caminho: string, xml: string, ler: (p: string) => string | null): void {
@@ -746,7 +736,7 @@ function lerNotasELinks(aba: Aba, caminho: string, xml: string, ler: (p: string)
   }
 }
 
-function lerTabelasDaAba(aba: Aba, caminho: string, xml: string, ler: (p: string) => string | null, avisar: (o: string) => void): void {
+function lerTabelasDaAba(aba: Aba, caminho: string, xml: string, ler: (p: string) => string | null, avisar: (o: string) => void, guardador: Guardador): void {
   const partes = els(primeiro(xml, "tableParts")?.miolo ?? "", "tablePart");
   if (!partes.length) return;
   const rels = relacoes(ler(caminhoDasRelacoes(caminho)), caminho);
@@ -759,7 +749,9 @@ function lerTabelasDaAba(aba: Aba, caminho: string, xml: string, ler: (p: string
   for (const parte of partes) {
     const alvo = rels.get(attr(parte, "id") ?? "")?.alvo;
     const lida = alvo ? lerTabela(ler(alvo) ?? "", intervalo, avisar) : null;
-    if (!lida) continue;
+    if (!alvo || !lida) continue;
+    const guardada = lerGuardadosDaTabela(ler(alvo) ?? "", alvo, guardador);
+    if (guardada) lida.tabela.guardada = guardada;
     (aba.tabelas ??= []).push(lida.tabela);
     // o ▼ do cabeçalho da tabela vira o filtro da aba (se a aba não tiver outro)
     if (lida.filtro && !aba.filtro) {

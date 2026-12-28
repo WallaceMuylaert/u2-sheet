@@ -1,3 +1,4 @@
+import { dicaComAtalho } from "./atalhos";
 import { idiomaAtual, idiomaDaDireita, NOMES_IDIOMAS, t, type Idioma } from "./idioma";
 import { ALINHAMENTOS, type Alinhamento } from "./objetos";
 import { FONTES_DOCUMENTO, TEMAS_DOCUMENTO } from "./temasDocumento";
@@ -355,6 +356,7 @@ const ICONES: Record<string, string> = {
   borda: "M4 4h16v16H4z M4 12h16 M12 4v16",
   balde: "M5 11l6-6 8 8-6 6z M19 16s2 2.5 2 4a2 2 0 01-4 0c0-1.500 2-4 2-4z",
   seta: "M7 10l5 5 5-5",
+  teclado: "M3 6h18v12H3z M7 10h.01 M10.5 10h.01 M14 10h.01 M17.500 10h.01 M8 14.500h8",
   maisFonte: "M4 18l5-12 5 12 M6 14h6 M17 8v6 M14 11h6",
   menosFonte: "M4 18l5-12 5 12 M6 14h6 M14 11h6",
 };
@@ -366,7 +368,7 @@ const PINTURA: Record<string, Array<[string, string]>> = {
   controleBotao: [["", AZUL]], controleGiro: [["M7 3h10v18H7z", AZUL]], controleRolagem: [["M10 9h3v6h-3z", AZUL]], controleFormato: [["", LARANJA]],
   precedentes: [["M4 6h6v4H4z", AZUL]], dependentes: [["M14 14h6v4h-6z", AZUL]], cadeado: [["M5 11h14v9H5z", AMARELO]],
   duplicados: [["M4 5h10v4H4z", AZUL], ["M4 11h10v4H4z", VERMELHO]], colunasTexto: [["M4 5h8v14H4z", AZUL]], nota: [["M4 4h16v12H9l-5 4z", AMARELO]],
-  imprimir: [["M4 9h16v8H4z", AZUL]], orientacao: [["", AZUL]], area: [["M9 9h11v11H9z", AZUL]], tabela: [["M3 4h18v5H3z", AZUL]],
+  imprimir: [["M4 9h16v8H4z", AZUL]], teclado: [["M3 6h18v12H3z", AZUL]], orientacao: [["", AZUL]], area: [["M9 9h11v11H9z", AZUL]], tabela: [["M3 4h18v5H3z", AZUL]],
   validar: [["M4 4h12v4H4z", VERDE], ["M4 10h7v4H4z", VERDE], ["M4 16h7v4H4z", VERMELHO]], globo: [["M12 3a9 9 0 100 18 9 9 0 000-18z", AZUL]],
   nomes: [["M4 6h16v4H4z", LARANJA]], lupa: [["M10.5 4a6.5 6.5 0 110 13 6.5 6.5 0 010-13z", AZUL]], localizar: [["M10.5 4a6.5 6.5 0 110 13 6.5 6.5 0 010-13z", AZUL]],
   imagem: [["M4 16l5-5 4 4 3-3 4 4v3H4z", VERDE]], condicional: [["M4 4h11v5.500H4z", VERMELHO], ["M4 9.500h7v5H4z", AZUL], ["M4 14.500h14v5.500H4z", AMARELO]],
@@ -452,7 +454,7 @@ function escreverRotulo(b: HTMLElement, nome: string): void {
 function botao(nome: string, titulo: string, aoClicar: (e: MouseEvent) => void, o: OpcoesBotao = {}): HTMLButtonElement {
   const b = document.createElement("button");
   b.type = "button";
-  b.title = t(titulo);
+  b.title = dicaComAtalho(t(titulo), nome);
   b.setAttribute("aria-label", t(nome));
   const grande = !!o.grande;
   if (grande) b.dataset.u2Grande = "";
@@ -650,7 +652,7 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
       }
       const b = document.createElement("button");
       b.type = "button";
-      b.textContent = t(it[0]);
+      b.textContent = dicaComAtalho(t(it[0]), it[0]);
       b.dataset.u2Item = "";
       if (it[2] !== undefined) {
         const marca = document.createElement("span");
@@ -1047,7 +1049,7 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
     botao("Modos de exibição", "Guarda e mostra jeitos de ver a planilha: zoom, filtro, painéis, linhas e colunas ocultas", () => ed.ferramenta("modosDeExibicao"), { icone: "modos", grande: true, rotulo: "Modos de exibição" }),
   ] : [];
   if (ed) daEdicao.push(botao("Da direita para a esquerda", "Põe a coluna A do lado direito, para árabe, hebraico e outras escritas da direita para a esquerda (clique de novo para voltar)", () => ed.direitaParaEsquerda(), { icone: "daDireita", grande: true, rotulo: "Direita → esquerda" }));
-  const exibir = [grupo(bMenos, bZoom, bMais, bZoomSel), grupo(bPaginas, bDividir, ...daEdicao), grupo(bGrade, bCab, bBarra), grupo(bTema, ...(bIdioma ? [bIdioma] : []))];
+  const exibir = [grupo(bMenos, bZoom, bMais, bZoomSel), grupo(bPaginas, bDividir, ...daEdicao), grupo(bGrade, bCab, bBarra), grupo(bTema, ...(bIdioma ? [bIdioma] : []), ...(ed ? [botao("Atalhos do teclado", "Escolhe as teclas de cada comando", () => ed.ferramenta("atalhos"), { icone: "teclado", grande: true, rotulo: "Atalhos" })] : []))];
 
   const nomes = ["Início", ...(ed ? ["Inserir", "Dados", "Fórmulas", "Revisão"] : []), "Layout", "Exibir", ...(ed ? ["Desenvolvedor"] : [])];
   const paineis = [inicio, ...(ed ? [inserir, dados, formulas, revisao] : []), layout, exibir, ...(ed ? [desenvolvedor] : [])];

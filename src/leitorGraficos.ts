@@ -1,7 +1,7 @@
-import { temEquacao } from "./equacao";
 import { diagramaComoGrupo } from "./formasEditar";
 import { lerMarca, URI_GRAFICO } from "./graficosExtras";
 import { exigencia, lerModerno, REL_CHARTEX, resolverNomes } from "./graficosModernos";
+import type { Guardador } from "./guardar";
 import { URI_CASCATA } from "./model";
 import { attr, decodificar, els, primeiro } from "./xml";
 import { autossuficiente } from "./preservar";
@@ -140,12 +140,14 @@ const MIMES: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpe
 type ComFim = Flutuante & { _fim?: { l: number; c: number; dx: number; dy: number } };
 
 /** Lê gráficos e imagens de uma aba. `ler` devolve o texto de um arquivo do zip e `bytes` o conteúdo cru. */
-export function lerDesenhosDaAba(caminhoDaAba: string, ler: (p: string) => string | null, bytes: (p: string) => Uint8Array | null): { graficos: Grafico[]; imagens: Imagem[]; formas: string[]; avisos: string[] } {
+export function lerDesenhosDaAba(caminhoDaAba: string, ler: (p: string) => string | null, bytes: (p: string) => Uint8Array | null, guardador: Guardador): { graficos: Grafico[]; imagens: Imagem[]; formas: string[]; avisos: string[]; diagramas: Array<{ forma: number; refazer: (forma: string) => void }> } {
   const relsAba = relacoes(ler(caminhoDasRelacoes(caminhoDaAba)), caminhoDaAba);
   const graficos: Grafico[] = [];
   const imagens: Imagem[] = [];
   const formas: string[] = [];
   const avisos: string[] = [];
+  /** SmartArt: qual forma é, e como guardar o original dela depois de medida. */
+  const diagramas: Array<{ forma: number; refazer: (forma: string) => void }> = [];
   for (const rel of relsAba.values()) {
     if (!rel.tipo.endsWith("/drawing")) continue;
     const desenho = ler(rel.alvo);
@@ -171,6 +173,16 @@ export function lerDesenhosDaAba(caminhoDaAba: string, ler: (p: string) => strin
         return o;
       };
 
+      const antes = desenho.slice(0, m.index);
+      const alternativas = (antes.match(/<(?:\w+:)?AlternateContent[\s>]/g)?.length ?? 0) > (antes.match(/<\/(?:\w+:)?AlternateContent>/g)?.length ?? 0);
+      // a mesma âncora de novo, para os programas antigos
+      if (alternativas && antes.lastIndexOf(":Fallback") > antes.lastIndexOf(":Choice")) continue;
+      const guardar = (xml: string): void => {
+        const forma = lerForma(guardador.marcar(xml, rel.alvo), /<(?![?!])[^>]*>/.exec(desenho)?.[0] ?? "");
+        if (forma) formas.push(forma);
+        else if (!/compatExt/.test(xml)) avisos.push("algumas formas");
+      };
+
       const ch = /<(?:\w+:)?chart\s[^>]*?r:id="([^"]+)"/.exec(a);
       if (ch) {
         const alvo = relsDes.get(ch[1]!);
@@ -178,34 +190,50 @@ export function lerDesenhosDaAba(caminhoDaAba: string, ler: (p: string) => strin
         const cru = alvo ? ler(alvo.alvo) : null;
         const xmlChart = cru && moderno ? resolverNomes(cru, ler("xl/workbook.xml")) : cru;
         const dados = !xmlChart ? null : moderno ? lerModerno(xmlChart, avisos) : lerGrafico(xmlChart);
-        if (!xmlChart || !dados) {
-          avisos.push("gráficos de tipos que o U2 não conhece");
+        if (!alvo || !xmlChart || !dados) {
+          // tipo que o U2 não desenha: volta como veio, com os intervalos no lugar dos nomes internos do Excel
+          if (alvo && xmlChart && xmlChart !== cru) guardador.trocar(alvo.alvo, xmlChart);
+          if (alvo && xmlChart) guardar(a);
           continue;
         }
-        const g: Grafico = { ...dados, ...posicao, ...tamanho, ...identidade(a), xmlOriginal: xmlChart, ...(moderno ? { moderno: exigencia(a, desenho) } : {}) };
+        const anexos = guardador.naoCitadas(xmlChart, alvo.alvo);
+        const g: Grafico = { ...dados, ...posicao, ...tamanho, ...identidade(a), xmlOriginal: guardador.marcar(xmlChart, alvo.alvo), ...(anexos.length ? { anexos } : {}), ...(moderno ? { moderno: exigencia(a, desenho) } : {}) };
         if (fim || (g.largura > 0 && g.altura > 0)) graficos.push(completar(g));
         continue;
       }
       const blip = /<(?:\w+:)?blip\s[^>]*?r:embed="([^"]+)"/.exec(a);
-      if (!blip) {
-        const antes = desenho.slice(0, m.index);
-        const dentroDeAlternativa = (antes.match(/<(?:\w+:)?AlternateContent[\s>]/g)?.length ?? 0) > (antes.match(/<\/(?:\w+:)?AlternateContent>/g)?.length ?? 0);
-        const diagrama = lerSmartArt(a, relsDes, ler);
-        const forma = lerForma(diagrama ?? a, /<(?![?!])[^>]*>/.exec(desenho)?.[0] ?? "", dentroDeAlternativa, avisos);
-        if (forma) formas.push(forma);
-        if (forma && diagrama) avisos.push("SmartArt (fica o desenho, como um grupo de formas)");
+      const diagrama = lerSmartArt(a, rel.alvo, relsDes, ler, guardador);
+      if (diagrama) {
+        diagramas.push({ forma: formas.length, refazer: diagrama.guardar });
+        formas.push(diagrama.grupo);
         continue;
       }
-      if (/<(?:\w+:)?grpSp[\s>]/.test(a)) avisos.push("grupos de formas com imagens");
+      // só a figura solta é uma imagem do U2; dentro de grupo, forma, objeto ou tinta, é parte do desenho
+      if (!blip || !/^<[^>]*>[\s\S]*?<\/(?:\w+:)?(?:to|from|pos)>\s*(?:<(?:\w+:)?ext\s[^>]*\/>\s*)?<(?:\w+:)?pic[\s>]/.test(a)) {
+        guardar(a);
+        continue;
+      }
       const alvo = relsDes.get(blip[1]!);
       const dados = alvo ? bytes(alvo.alvo) : null;
       if (!alvo || !dados) continue;
       const extensao = alvo.alvo.slice(alvo.alvo.lastIndexOf(".") + 1).toLowerCase();
-      const img: Imagem = { tipo: "imagem", mime: MIMES[extensao] ?? "application/octet-stream", dados, nome: undefined, ...identidade(a), ...posicao, ...tamanho };
+      const img: Imagem = { tipo: "imagem", mime: MIMES[extensao] ?? "application/octet-stream", dados, nome: undefined, ...identidade(a), ...posicao, ...tamanho, ...figura(a, blip[1]!, desenho, guardador, rel.alvo) };
       if (fim || (img.largura > 0 && img.altura > 0)) imagens.push(completar(img));
     }
   }
-  return { graficos, imagens, formas, avisos };
+  return { graficos, imagens, formas, avisos, diagramas };
+}
+
+/** O que a figura tem além da imagem: corte, giro, efeitos, contorno, link, versão em SVG. */
+function figura(ancora: string, id: string, desenho: string, g: Guardador, parte: string): Pick<Imagem, "recorte" | "giro" | "quadro"> {
+  const pic = /<((?:\w+:)?)pic[\s>][\s\S]*<\/\1pic>/.exec(ancora)?.[0] ?? "";
+  if (!/srcRect\s+\w|<(?:\w+:)?(?:effectLst|hlinkClick|hlinkHover|lum|duotone|alphaModFix|clrChange|grayscl|biLevel|ln|scene3d|sp3d|svgBlip|imgProps|custGeom)[\s>]|\s(?:rot|flipH|flipV)="|prst="(?!rect")/.test(pic)) return {};
+  const quadro = autossuficiente(g.marcar(pic.replace(`"${id}"`, '"principal"'), parte), (/<(?![?!])[^>]*>/.exec(desenho)?.[0] ?? "") + (/^<[^>]*>/.exec(ancora)?.[0] ?? ""));
+  const corte = primeiro(pic, "srcRect");
+  const n = (k: string): number => Number(attr(corte, k) ?? 0) / 100_000 || 0;
+  const recorte = { l: n("l"), t: n("t"), r: n("r"), b: n("b") };
+  const giro = Number(attr(primeiro(pic, "xfrm"), "rot") ?? 0) / 60_000;
+  return { ...(quadro ? { quadro } : {}), ...(recorte.l || recorte.t || recorte.r || recorte.b ? { recorte } : {}), ...(giro ? { giro } : {}) };
 }
 
 /** Nome, texto alternativo e se está escondido (painel de seleção do Excel). */
@@ -225,33 +253,30 @@ export function lerFundoDaAba(caminhoDaAba: string, xml: string, ler: (p: string
 }
 
 /** SmartArt: a âncora com um grupo de formas no lugar do diagrama (declarações de namespace incluídas), ou null. */
-function lerSmartArt(ancora: string, rels: ReturnType<typeof relacoes>, ler: (p: string) => string | null): string | null {
+function lerSmartArt(ancora: string, parte: string, rels: ReturnType<typeof relacoes>, ler: (p: string) => string | null, guardador: Guardador): { grupo: string; guardar: (forma: string) => void } | null {
   const ids = primeiro(ancora, "relIds");
   if (!ids) return null;
   // os dados do diagrama dizem qual é o desenho pronto dele; sem isso, só se for o único da aba
-  const dados = ler(rels.get(attr(ids, "r:dm") ?? "")?.alvo ?? "") ?? "";
+  const caminhoDosDados = rels.get(attr(ids, "r:dm") ?? "")?.alvo;
+  const dados = ler(caminhoDosDados ?? "") ?? "";
   const doDesenho = attr(primeiro(dados, "dataModelExt"), "relId");
   const desenhos = [...rels.values()].filter((r) => r.tipo.endsWith("/diagramDrawing"));
   const alvo = (doDesenho ? rels.get(doDesenho) : undefined) ?? (desenhos.length === 1 ? desenhos[0] : undefined);
   const xml = alvo ? ler(alvo.alvo) : null;
-  const grupo = xml && diagramaComoGrupo(ancora, xml);
-  return grupo ? autossuficiente(grupo, `${XMLNS_DESENHO} ${/<dsp:drawing[^>]*>/.exec(xml)?.[0] ?? ""}`) : null;
+  const grupo = xml && diagramaComoGrupo(ancora, guardador.marcar(xml, alvo!.alvo));
+  const pronto = grupo ? autossuficiente(grupo, `${XMLNS_DESENHO} ${/<dsp:drawing[^>]*>/.exec(xml)?.[0] ?? ""}`) : null;
+  if (!pronto) return null;
+  const extra = guardador.rels(parte).find((r) => (doDesenho ? r.id === doDesenho : r.alvo === alvo!.alvo));
+  return { grupo: pronto, guardar: (forma) => guardador.original(forma, autossuficiente(ancora, XMLNS_DESENHO) ?? ancora, parte, caminhoDosDados ?? null, extra) };
 }
 const XMLNS_DESENHO = '<x xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">';
 
-/** Forma, caixa de texto, conector ou grupo: a âncora inteira, para devolver ao salvar (o U2 não desenha). */
-function lerForma(ancora: string, raiz: string, dentroDeAlternativa: boolean, avisos: string[]): string | null {
-  if (/<(?:sle|sle15|tsle):/.test(ancora)) avisos.push("segmentação de dados e linha do tempo");
-  else if (/<dgm:relIds\s/.test(ancora)) avisos.push("SmartArt");
-  else if (/compatExt/.test(ancora)) return null; // sombra de um controle: ele vem do VML
-  else if ((dentroDeAlternativa && !temEquacao(ancora)) || /<(?:\w+:)?contentPart\s/.test(ancora)) avisos.push("controles e objetos incorporados");
-  else if (/<(?:\w+:)?(sp|cxnSp|grpSp)[\s>]/.test(ancora)) {
-    // o link da forma mora num arquivo à parte, que não é gravado
-    const semLink = ancora.replace(/<(\w+:)?(hlinkClick|hlinkHover)(\s[^>]*?)?(\/>|>[\s\S]*?<\/(\w+:)?\2>)/g, "");
-    if (semLink !== ancora) avisos.push("links em formas");
-    const xml = /\sr:\w+="/.test(semLink) ? null : autossuficiente(semLink.replace(/\smacro="[^"]*"/g, ' macro=""'), raiz);
-    if (!xml) avisos.push("algumas formas");
-    return xml;
-  }
-  return null;
+/**
+ * Forma, caixa de texto, conector, grupo, segmentação, gráfico que o U2 não desenha…: a âncora inteira, para devolver ao
+ * salvar. As ligações dela com outras partes já vêm trocadas por fichas (ver `guardar.ts`).
+ */
+function lerForma(ancora: string, raiz: string): string | null {
+  // sombra de um controle: ele vem do VML
+  if (/compatExt/.test(ancora) || /\sr:\w+="(?!u2r\d)[^"]+"/.test(ancora)) return null;
+  return autossuficiente(ancora, raiz);
 }

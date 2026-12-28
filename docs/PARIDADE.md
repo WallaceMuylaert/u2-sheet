@@ -219,16 +219,16 @@ Coisas que funcionam pela metade ou de um jeito diferente do Excel. Cada uma vir
 | Tabela dinâmica | vão só como células: valores distintos, ano e mês juntos, filtro de campo fora das linhas e colunas, campo calculado com função; a segmentação só aparece no U2 | [ ] |
 | Formas em grupo | dá para escrever, formatar e excluir uma forma de dentro; mover ou redimensionar só ela pede desagrupar antes | [ ] |
 | Formas | reflexo, borda suave, sombra interna, 3D e efeitos que vêm do tema não aparecem (são mantidos no arquivo) | [ ] |
-| SmartArt | aparece, mas ao salvar vira um grupo de formas: o Excel não o edita mais como SmartArt; as figuras de dentro ficam de fora | [ ] |
+| SmartArt | aparece e volta como SmartArt ao salvar; se for editado por dentro no U2, vira um grupo de formas | [x] |
 | `.xls` do Excel 5/95 | fórmulas com referências, funções, nomes e outras abas | [x] |
 | `.xls` com senha | abre (RC4, CryptoAPI e XOR) | [x] |
 | Minigráficos | acompanham copiar, recortar, colar e preencher | [x] |
 | `PIVOTBY` | subtotais por nível nas linhas e nas colunas, e ordem pelos valores | [x] |
-| Tabela dinâmica vinda do Excel | com algo que o U2 não reproduz (outros resumos, grupos de números, várias na mesma aba ou a aba com outras coisas), abre só com os valores | [ ] |
-| Segmentação, linha do tempo, vínculos com outros arquivos, objetos incorporados, conexões de dados e gráficos desconhecidos | **não são gravados** ao salvar; o U2 avisa ao editar um arquivo que tem algum deles (guarde o original) | [ ] |
+| Tabela dinâmica vinda do Excel | com algo que o U2 não reproduz (outros resumos, grupos de números, várias na mesma aba ou a aba com outras coisas), abre só com os valores, mas volta ao arquivo como veio. Mudada no U2, passa a ser a do U2 e perde a segmentação do Excel ligada a ela | [ ] |
+| Segmentação, linha do tempo, vínculos com outros arquivos, objetos incorporados, conexões de dados e gráficos desconhecidos | voltam ao salvar (`.xlsx`), mas não funcionam no U2: a segmentação do arquivo aparece só como um quadro com o nome; objetos incorporados e folhas só de gráfico não aparecem | [ ] |
 | Análise | o problema do Solver não vai para o arquivo; previsão, resumo de cenários e análise de dados são valores, que não se atualizam sozinhos | [ ] |
 | Gráficos modernos | histograma, Pareto, caixa, treemap, explosão solar e funil são salvos como o gráfico comum mais parecido (no U2 voltam iguais); os que vêm do Excel, sem mudança, voltam como vieram | [ ] |
-| Gráfico de mapa | falta | [ ] |
+| Gráfico de mapa | não aparece (volta ao arquivo ao salvar) | [ ] |
 | Gráfico dinâmico | no Excel, é um gráfico comum | [ ] |
 | Ortografia e sinônimos | são listas pequenas; a opção `dicionario` liga um dicionário completo | [ ] |
 | Formatos antigos | não abre Excel 4 e anteriores; não grava `.xls` com senha; matrizes literais dos `.xls` e `.xlsb` não são lidas | [ ] |
@@ -237,7 +237,7 @@ Coisas que funcionam pela metade ou de um jeito diferente do Excel. Cada uma vir
 | Equações | o que o U2 não conhece (cor de fundo, equações numeradas, letras góticas) aparece sem o enfeite; editar a equação escreve de novo só o que ele conhece. Não entram em grupos | [ ] |
 | Desenho à mão | cada risco é uma forma livre; a tinta feita na guia Desenhar do Excel (outro formato) não é lida | [ ] |
 | WordArt | as transformações raras do Excel aparecem como texto esticado (o arquivo mantém a original) | [ ] |
-| Controles | só botão, controle giratório e barra de rolagem; caixa de seleção solta, botão de opção, listas e controles ActiveX não são gravados. Só no `.xlsx`, e não saem na impressão | [ ] |
+| Controles | só botão, controle giratório e barra de rolagem funcionam; caixa de seleção solta, botão de opção, listas e controles ActiveX voltam ao salvar, mas não aparecem. Só no `.xlsx`, e não saem na impressão | [ ] |
 | Macros | são do U2, com comandos em português: não são VBA, não rodam no Excel, e as VBA não rodam aqui. A gravação anota digitação, formatação, copiar e colar, linhas, colunas, abas, ordenar e filtro; o resto vira um comentário na macro. Números e nomes de função seguem o idioma em que ela foi escrita | [ ] |
 | Idiomas | completos só português, inglês e espanhol. Os outros 24 têm uns 110 textos cada e o resto em inglês, e nenhum falante nativo revisou as traduções. Números, datas e nomes de função seguem a `regiao` | [ ] |
 | Página da Web | é uma cópia para ver: o U2 não a lê de volta com fórmulas nem gráficos | [ ] |
@@ -260,7 +260,7 @@ Na ordem, do que mais aparece para quem usa ao que é mais raro:
 
 ## Pendências de recursos
 
-- [ ] **Atalhos de teclado do usuário:** cada pessoa define os próprios atalhos.
+- [x] **Atalhos de teclado do usuário:** cada pessoa define os próprios atalhos (Exibir → Atalhos, ou Ctrl+/).
   - Uma janela lista os comandos com o atalho de cada um; dá para buscar, trocar (apertando as teclas), tirar e voltar ao padrão.
   - Avisa quando a combinação já está em uso (outro comando ou macro com Ctrl+Shift+letra) ou quando o navegador não a libera (Ctrl+W, Ctrl+T, Ctrl+N).
   - Fica guardado no navegador; quem embute o U2 pode passar e guardar os atalhos por uma opção.

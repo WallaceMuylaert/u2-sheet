@@ -47,7 +47,7 @@ function preparar(aba: Aba, f: Filtro, ignorar = -1): Teste[] {
   for (const [c, xml] of f.condicoes ?? []) {
     if (c === ignorar) continue;
     const t = lerCondicao(xml);
-    // condição que depende do dia de hoje e veio sem os limites: a linha fica como está
+    // por cor ou ícone, ou condição que depende do dia de hoje e veio sem os limites: a linha fica como está
     testes.push(t ? (l) => t(aba.celulas.get(chave(l, c))) : (l) => !aba.ocultaLinhas.has(l));
   }
   return testes;
@@ -175,9 +175,9 @@ export function lerColunasDoFiltro(xml: string, c1: number, avisar: (o: string) 
       const marcados = new Set(els(lista.miolo, "filter").map((f) => attr(f, "val") ?? ""));
       if (ligado(attr(lista, "blank"), false)) marcados.add("");
       colunas.set(c, marcados);
-    } else if (lista || /^\s*<(customFilters|top10|dynamicFilter)[\s>/]/.test(fc.miolo)) condicoes.set(c, fc.miolo.trim());
-    // por cor ou ícone (e o que vier de novo): as linhas seguem ocultas como vieram, mas a regra não é gravada
-    else if (fc.miolo.trim()) avisar("filtro por cor ou ícone");
+    } else if (lista || /^\s*<(customFilters|top10|dynamicFilter|colorFilter|iconFilter)[\s>/]/.test(fc.miolo)) condicoes.set(c, fc.miolo.trim());
+    // o que vier de novo: as linhas seguem ocultas como vieram, mas a regra não é gravada
+    else if (fc.miolo.trim()) avisar("um tipo de filtro que o U2 não conhece");
   }
   return { colunas, ...(condicoes.size ? { condicoes } : {}) };
 }

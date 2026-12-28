@@ -27,7 +27,7 @@ Abre o arquivo que a pessoa já tem, deixa editar e salva de volta como planilha
 - **Pronto para IA.** Assistente na tela, que pede confirmação antes de cada mudança, servidor **MCP** com 26 ferramentas e linha de comando.
 - **Aguenta arquivo grande.** Com 800 mil células, editar uma leva cerca de 5 ms, porque só recalcula o que depende dela.
 - **Leve para embutir.** TypeScript com tipos, uma única dependência (`fflate`), e funciona com qualquer framework. Leitura e gravação também rodam no Node.
-- **Cuida do arquivo.** As macros VBA que já vieram no arquivo voltam intactas e nunca são executadas; se algo do original não puder ser gravado, ele avisa antes.
+- **Cuida do arquivo.** Segmentações, SmartArt, vínculos, conexões e macros VBA que já vieram no arquivo voltam ao salvar, e nenhuma macro VBA é executada; se algo do original não puder ser gravado, ele avisa antes.
 
 **Serve para:** sistemas internos que hoje mandam baixar a planilha para editar, portais que recebem `.xls` antigo, conferência de dados antes de importar e agentes de IA que precisam ler e escrever planilhas.
 
@@ -89,6 +89,7 @@ Ao tirar da tela, chame `v.destruir()`. Para só ler os dados, sem tela: `lerArq
 | `fontesDaWeb` | baixa fontes gratuitas que faltarem (Google Fonts) | `true` |
 | `nomeDoArquivo`, `autor` | nome ao salvar; autor das notas | — |
 | `rotuloSalvar` | texto do botão de salvar | `"Salvar .xlsx"` (com `aoSalvar`, `"Salvar"`) |
+| `atalhos`, `aoMudarAtalhos` | [atalhos do teclado](#atalhos-do-teclado) de cada pessoa | guardados no navegador |
 | `aoAlterar`, `aoSalvar`, `aoAbrirLink` | ganchos | — |
 
 ## Edição
@@ -216,7 +217,7 @@ Se o arquivo passar de `maxCelulas`, só uma parte é carregada e aparece um avi
 
 ## Faixa de ferramentas, tema e tela de carregamento
 
-Com `faixa: true` aparece a faixa de opções. **Desfazer, Refazer, Salvar e Salvar como** ficam ao lado das guias, à mão em qualquer uma: **Início** (fonte, alinhamento, número, formatação condicional, tabela, estilos, classificar e localizar), **Inserir** (gráficos, imagem, formas, equação, WordArt, desenho, minigráficos, tabela, link), **Dados** (classificar, filtro, validação, subtotal, relâmpago, hipóteses, previsão, Solver), **Fórmulas** (AutoSoma, nomes, precedentes e dependentes), **Revisão** (notas, comentários, proteção, ortografia, acessibilidade), **Layout** (impressão, congelar, ocultar, cores e fontes do tema), **Exibir** (zoom de 25% a 400%, grade, cabeçalhos, barra de fórmulas, tema, idioma) e **Desenvolvedor** (macros e controles). Os botões encolhem conforme a largura, sem sair da tela.
+Com `faixa: true` aparece a faixa de opções. **Desfazer, Refazer, Salvar e Salvar como** ficam ao lado das guias, à mão em qualquer uma: **Início** (fonte, alinhamento, número, formatação condicional, tabela, estilos, classificar e localizar), **Inserir** (gráficos, imagem, formas, equação, WordArt, desenho, minigráficos, tabela, link), **Dados** (classificar, filtro, validação, subtotal, relâmpago, hipóteses, previsão, Solver), **Fórmulas** (AutoSoma, nomes, precedentes e dependentes), **Revisão** (notas, comentários, proteção, ortografia, acessibilidade), **Layout** (impressão, congelar, ocultar, cores e fontes do tema), **Exibir** (zoom de 25% a 400%, grade, cabeçalhos, barra de fórmulas, tema, idioma, atalhos) e **Desenvolvedor** (macros e controles). Os botões encolhem conforme a largura, sem sair da tela.
 
 ![Faixa de ferramentas, aba Exibir](docs/faixa-exibir.png)
 
@@ -237,6 +238,24 @@ v.ocultarCarregando();
 ![Tela de carregamento](docs/carregando.png)
 
 **Fontes:** as do Office têm equivalentes gratuitas (Calibri → Carlito, Arial → Arimo…), baixadas do Google Fonts quando faltam. Com a permissão da pessoa, a lista também mostra as fontes instaladas no computador (`usarFontesDoComputador`).
+
+## Atalhos do teclado
+
+Os de sempre já vêm prontos (Ctrl+C, Ctrl+Z, Ctrl+B, Ctrl+F, F2…). Em **Exibir → Atalhos** (Ctrl+/), cada pessoa escolhe os seus: busque o comando, clique e aperte as teclas. Se a combinação já tem dono, a janela diz qual é antes de trocar, e as dicas dos botões mostram a tecla nova.
+
+![Janela de atalhos do teclado](docs/atalhos.png)
+
+Ficam guardados no navegador. Para guardar na conta da pessoa:
+
+```ts
+new VisualizadorPlanilha(el, {
+  atalhos: { mesclar: ["Ctrl+M"], link: [] },          // só o que difere do padrão; [] = sem atalho
+  aoMudarAtalhos: (atalhos) => salvarNaConta(atalhos), // chamado quando a pessoa muda
+});
+v.definirAtalhos({}); // volta ao padrão
+```
+
+Os nomes dos comandos estão em `COMANDOS_DE_TECLADO`.
 
 ## Idiomas
 

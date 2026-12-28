@@ -1,5 +1,6 @@
 import { deslocarReferencias, renomearAbaNaFormula } from "./formulas";
-import type { Aba, FaixaDeEstilo, Preservado } from "./model";
+import { deslocarVml } from "./guardar";
+import type { Aba, FaixaDeEstilo, GuardadosDaAba, Preservado } from "./model";
 import { indiceParaColuna, lerReferencia } from "./xlsx";
 import { attr, decodificar, els, primeiro } from "./xml";
 
@@ -87,8 +88,6 @@ export function lerPreservado(xml: string, avisar: (o: string) => void): Preserv
   if (estilosCol.length) p.estiloColunas = estilosCol;
   const liberados = els(primeiro(xml, "protectedRanges")?.miolo ?? "", "protectedRange").flatMap((e) => vazioComoVeio("protectedRange", e.attrs) ?? []);
   if (liberados.length) p.intervalosEditaveis = liberados;
-  if (/<(?:\w+:)?legacyDrawingHF[\s/>]/.test(xml)) avisar("imagem no cabeçalho ou rodapé de impressão");
-  if (/<(?:\w+:)?oleObjects[\s>]/.test(xml)) avisar("objetos incorporados");
   lerExtensoes(xml, p, avisar);
   return p;
 }
@@ -113,15 +112,9 @@ function lerExtensoes(xml: string, p: Preservado, avisar: (o: string) => void): 
       if (x) (p.sparklines ??= []).push(x);
     }
     for (const c of miolo.matchAll(/<(?:\w+:)?conditionalFormatting[\s>][\s\S]*?<\/(?:\w+:)?conditionalFormatting>/g)) {
-      // detalhes de uma barra que já existe como regra comum: o vínculo entre as duas não é refeito
-      if (/<(?:\w+:)?cfRule\s[^>]*type="dataBar"/.test(c[0])) {
-        avisar("detalhes das barras de dados (cor de negativos, eixo)");
-        continue;
-      }
       const x = autossuficiente(c[0], contexto);
       if (x) (p.condicionais14 ??= []).push(x);
     }
-    if (/<(?:\w+:)?(slicerList|slicer|timelineRefs|timelineRef)[\s>]/.test(miolo)) avisar("segmentação de dados e linha do tempo");
   }
 }
 
@@ -158,6 +151,45 @@ export function limparSparklines(xml: string): string | null {
   return /<(?:\w+:)?sparkline>/.test(r) ? r : null;
 }
 
+/** Leva uma ponta de desenho (índice e deslocamento) para depois da mudança; `final`: a ponta de baixo ou da direita. */
+function movedor(em: number, n: number, modo: Modo): (i: number, off: number, final: boolean) => [number, number] {
+  const sumiu = (i: number): boolean => modo === "excluir" && i >= em && i < em + n;
+  // a ponta que termina exatamente na divisa não cresce quando se insere ali
+  return (i, off, final) => (sumiu(i) ? [em, 0] : modo === "inserir" ? [i > em || (i === em && !(final && off === 0)) ? i + n : i, off] : [i < em ? i : i - n, off]);
+}
+
+/** O que aponta para outras partes do arquivo, no lugar novo. */
+function deslocarGuardados(g: GuardadosDaAba, eixo: Eixo, em: number, n: number, modo: Modo): GuardadosDaAba | undefined {
+  const r: GuardadosDaAba = { ...g };
+  const mover = movedor(em, n, modo);
+  const some = (i: number): boolean => modo === "excluir" && i >= em && i < em + n;
+  if (g.objetos) {
+    const l = g.objetos.flatMap((o) => {
+      const vml = deslocarVml(o.vml, (i, off, final) => (some(i) ? null : mover(i, off, final)), eixo);
+      const xml = o.xml === undefined ? undefined : /<(?:\w+:)?from>/.test(o.xml) ? deslocarAncora(o.xml, eixo, em, n, modo) : o.xml;
+      return vml === null || xml === null ? [] : [{ ...o, vml, ...(xml !== undefined ? { xml } : {}) }];
+    });
+    r.objetos = l.length ? l : undefined;
+  }
+  if (g.dinamicas) {
+    const [a, b] = eixo === "l" ? (["l1", "l2"] as const) : (["c1", "c2"] as const);
+    // mexer no meio de uma tabela dinâmica muda o tamanho dela: aí ficam só os valores
+    const l = g.dinamicas.flatMap((d) => {
+      const f = faixa(d.local[a], d.local[b], em, n, modo);
+      return f && f[1] - f[0] === d.local[b] - d.local[a] ? [{ ...d, local: { ...d.local, [a]: f[0], [b]: f[1] } }] : [];
+    });
+    r.dinamicas = l.length ? l : undefined;
+  }
+  if (g.erros) r.erros = naoVazia(g.erros.map((x) => noSqref(x, eixo, em, n, modo)));
+  return Object.values(r).some((v) => v !== undefined) ? r : undefined;
+}
+
+/** O elemento com o atributo `sqref` deslocado; null se não sobrou célula. */
+function noSqref(x: string, eixo: Eixo, em: number, n: number, modo: Modo): string | null {
+  const novo = x.replace(/(\ssqref=")([^"]*)/, (_, a: string, s: string) => a + deslocarSqref(s, eixo, em, n, modo));
+  return /\ssqref="\s*"/.test(novo) ? null : novo;
+}
+
 function deslocarAncora(xml: string, eixo: Eixo, em: number, n: number, modo: Modo): string | null {
   const raiz = raizDe(xml);
   if (/absoluteAnchor/.test(raiz) || /\seditAs="absolute"/.test(raiz)) return xml;
@@ -167,8 +199,7 @@ function deslocarAncora(xml: string, eixo: Eixo, em: number, n: number, modo: Mo
   if (!de) return xml;
   const ate = re("to").exec(xml);
   const sumiu = (i: number): boolean => modo === "excluir" && i >= em && i < em + n;
-  // a ponta que termina exatamente na divisa não cresce quando se insere ali
-  const mover = (i: number, off: number, final: boolean): [number, number] => (sumiu(i) ? [em, 0] : modo === "inserir" ? [i > em || (i === em && !(final && off === 0)) ? i + n : i, off] : [i < em ? i : i - n, off]);
+  const mover = movedor(em, n, modo);
   const f = Number(de[2]);
   const [nf, of] = mover(f, Number(de[4]), false);
   const troca = (x: string, ponta: string, i: number, off: number): string => x.replace(re(ponta), (_, a: string, _i: string, b: string) => `${a}${i}${b}${off}`);
@@ -209,12 +240,8 @@ export function deslocarPosicoes(p: Preservado, eixo: Eixo, em: number, n: numbe
   if (p.sparklines) r.sparklines = naoVazia(p.sparklines.map((x) => limparSparklines(comSqref(x))));
   if (p.condicionais14) r.condicionais14 = naoVazia(p.condicionais14.map(comSqref).map((x) => (/<(?:\w+:)?sqref>\s*</.test(x) ? null : x)));
   if (p.formas) r.formas = naoVazia(p.formas.map((x) => deslocarAncora(x, eixo, em, n, modo)));
-  if (p.intervalosEditaveis) {
-    r.intervalosEditaveis = naoVazia(p.intervalosEditaveis.map((x) => {
-      const novo = x.replace(/(\ssqref=")([^"]*)/, (_, a: string, s: string) => a + deslocarSqref(s, eixo, em, n, modo));
-      return /\ssqref="\s*"/.test(novo) ? null : novo;
-    }));
-  }
+  if (p.intervalosEditaveis) r.intervalosEditaveis = naoVazia(p.intervalosEditaveis.map((x) => noSqref(x, eixo, em, n, modo)));
+  if (p.guardados) r.guardados = deslocarGuardados(p.guardados, eixo, em, n, modo);
   return r;
 }
 
@@ -245,6 +272,23 @@ function trocarFormulas(p: Preservado, f: (formula: string) => string): Preserva
       }),
     );
   }
+  const g = p.guardados;
+  if (g?.dinamicas || g?.objetos) {
+    r.guardados = {
+      ...g,
+      ...(g.dinamicas ? { dinamicas: g.dinamicas.map((d) => {
+        const fonte = d.fonte && f(d.fonte);
+        if (fonte === d.fonte) return d;
+        mudou = true;
+        return { ...d, fonte };
+      }) } : {}),
+      // célula ligada e lista de um controle
+      ...(g.objetos ? { objetos: g.objetos.map((o) => ({ ...o, vml: o.vml.replace(/<x:(FmlaLink|FmlaRange)>([^<]*)<\/x:\1>/g, (_, tag: string, s: string) => {
+        const nova = troca(s);
+        return nova.includes("#REF!") ? "" : `<x:${tag}>${nova}</x:${tag}>`;
+      }) })) } : {}),
+    };
+  }
   return mudou ? r : p;
 }
 
@@ -256,9 +300,17 @@ export const renomearNoPreservado = (p: Preservado, de: string, para: string | n
 
 // ------------------------------------------------------------------ gravação
 
-export function xmlExtensoes(p: Preservado | undefined, outras: string[] = []): string {
+/** Os ids das barras de dados que têm um bloco x14. */
+export const barrasComDetalhes = (p: Preservado | undefined): Set<string> => new Set((p?.condicionais14 ?? []).flatMap((x) => [...x.matchAll(/<(?:\w+:)?cfRule\s[^>]*type="dataBar"[^>]*>/g)].flatMap((m) => /\sid="([^"]*)"/.exec(m[0])?.[1] ?? [])));
+
+/** `barras`: os ids que as regras comuns da aba ainda usam (a regra apagada leva os detalhes junto). */
+export function xmlExtensoes(p: Preservado | undefined, outras: string[] = [], barras: Set<string> = new Set()): string {
   const partes = [...outras];
-  if (p?.condicionais14) partes.push(`<ext uri="${URI_CONDICIONAIS}" xmlns:x14="${NS_X14}"><x14:conditionalFormattings>${p.condicionais14.join("")}</x14:conditionalFormattings></ext>`);
+  const c14 = (p?.condicionais14 ?? []).flatMap((x) => {
+    const limpo = x.replace(/<((?:\w+:)?)cfRule\s[^>]*type="dataBar"[\s\S]*?<\/\1cfRule>/g, (e) => (barras.has(/\sid="([^"]*)"/.exec(e)?.[1] ?? "") ? e : ""));
+    return /<(?:\w+:)?cfRule[\s>]/.test(limpo) ? [limpo] : [];
+  });
+  if (c14.length) partes.push(`<ext uri="${URI_CONDICIONAIS}" xmlns:x14="${NS_X14}"><x14:conditionalFormattings>${c14.join("")}</x14:conditionalFormattings></ext>`);
   if (p?.sparklines) partes.push(`<ext uri="${URI_SPARKLINES}" xmlns:x14="${NS_X14}"><x14:sparklineGroups xmlns:xm="${NS_XM}">${p.sparklines.join("")}</x14:sparklineGroups></ext>`);
   return partes.length ? `<extLst>${partes.join("")}</extLst>` : "";
 }

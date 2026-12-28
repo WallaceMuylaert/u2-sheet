@@ -61,7 +61,8 @@ import { atualizarGraficosDinamicos, seriesDaDinamica } from "./graficoDinamico"
 import { criarFerramentas, type DicionarioExterno, type Ferramenta, type ItemDeObjeto, type ModoDeDesenho, type TipoDeCopia } from "./ferramentas";
 import { alinhar, type Alinhamento } from "./objetos";
 import { celulasInvalidas } from "./analise";
-import { criarFaixa, TAMANHOS_DA_FAIXA, type AcaoTabela, type EstadoTabela, type AcoesEdicao, type EstadoEdicao, type Faixa } from "./faixa";
+import { atalhosDaTecla, atalhosGuardados, definirAtalhosDasDicas, guardarAtalhos, lerAtalhos, mapaDeTeclas, soMudancas, type AtalhosDoUsuario } from "./atalhos";
+import { criarFaixa, TAMANHOS_DA_FAIXA, type AcaoTabela, type AcoesFaixa, type EstadoTabela, type AcoesEdicao, type EstadoEdicao, type Faixa } from "./faixa";
 import { aplicarVariaveis, corContraste, legivelNoFundo, resolverTema, TEMAS, v, type NomeTema, type OpcaoTema, type Tema } from "./tema";
 import { quebrarTexto, textoDeNumero } from "./texto";
 import { cobertoPeloTeclado, ehCompacto, ESTILOS_COMPACTOS } from "./compacto";
@@ -119,6 +120,14 @@ export interface OpcoesVisualizador extends OpcoesLeitura {
    * erradas, com sugestões. Sem isto, valem a lista de erros comuns e a lista pequena de sinônimos que vêm junto.
    */
   dicionario?: DicionarioExterno;
+  /**
+   * Atalhos de teclado que diferem do padrão: `{ mesclar: ["Ctrl+M"], link: [] }` (lista vazia = nenhum). Os nomes dos
+   * comandos estão em `COMANDOS_DE_TECLADO`. Sem isto e sem `aoMudarAtalhos`, o que a pessoa escolher em
+   * Exibir → Atalhos fica guardado no navegador.
+   */
+  atalhos?: AtalhosDoUsuario;
+  /** Chamado quando a pessoa muda os atalhos, para o sistema guardar na conta dela. */
+  aoMudarAtalhos?: (atalhos: AtalhosDoUsuario) => void;
   /** Idioma da interface: "pt-BR" (padrão), "en", "es" ou um dos parciais ("fr", "de", "ja"…: o que falta aparece em inglês). Troca depois com `definirIdioma` ou Exibir → Idioma. */
   idioma?: Idioma;
 }
@@ -171,6 +180,21 @@ interface ArrasteGrafico {
   forma?: Forma;
 }
 /** Imagens ficam por baixo, gráficos por cima. */
+/** A imagem com o corte e o giro que veio do arquivo. */
+function desenharFigura(ctx: CanvasRenderingContext2D, b: ImageBitmap, img: Imagem, r: { x: number; y: number; w: number; h: number }): void {
+  const c = img.recorte ?? { l: 0, t: 0, r: 0, b: 0 };
+  const [fw, fh] = [1 - c.l - c.r, 1 - c.t - c.b];
+  if (fw <= 0 || fh <= 0) return;
+  ctx.save();
+  ctx.translate(r.x + r.w / 2, r.y + r.h / 2);
+  if (img.giro) ctx.rotate((img.giro * Math.PI) / 180);
+  ctx.beginPath();
+  ctx.rect(-r.w / 2, -r.h / 2, r.w, r.h);
+  if (img.recorte) ctx.clip();
+  ctx.drawImage(b, -r.w / 2 - (c.l / fw) * r.w, -r.h / 2 - (c.t / fh) * r.h, r.w / fw, r.h / fh);
+  ctx.restore();
+}
+
 const flutuantesDe = (aba: Aba): Flutuante[] => [...(aba.imagens ?? []), ...(aba.graficos ?? []), ...(aba.controles ?? [])];
 /** Uma célula com quebras de linha cabe numa linha da macro. */
 const linhaEscrever = (t: string): string => `escrever ${t.replace(/\r?\n/g, "↵")}`;
@@ -402,6 +426,8 @@ export class VisualizadorPlanilha {
   constructor(container: HTMLElement, opcoes: OpcoesVisualizador = {}) {
     this.#opcoes = opcoes;
     definirIdioma(opcoes.idioma ?? "pt-BR");
+    this.#atalhos = this.#guardaAtalhos ? atalhosGuardados() : soMudancas(lerAtalhos(opcoes.atalhos));
+    this.#teclas = mapaDeTeclas(this.#atalhos);
     this.#editavel = !!opcoes.editavel;
     this.#raiz = container;
     this.#nomeTema = resolverTema(opcoes.tema, typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: dark)").matches);
@@ -686,7 +712,12 @@ export class VisualizadorPlanilha {
   }
 
   #criarFaixa(): Faixa {
-    return criarFaixa({
+    definirAtalhosDasDicas(this.#atalhos);
+    return criarFaixa(this.#acoesDaFaixa());
+  }
+
+  #acoesDaFaixa(): AcoesFaixa {
+    return {
       copiar: () => void this.copiarSelecao(),
       idioma: (i) => this.definirIdioma(i),
       ...(this.#opcoes.assistente ? { assistente: () => this.alternarAssistente() } : {}),
@@ -706,7 +737,7 @@ export class VisualizadorPlanilha {
       imprimir: () => this.imprimir(),
       alternarTema: () => this.definirTema(this.#nomeTema === "escuro" ? "claro" : "escuro"),
       ...(this.#editavel ? { edicao: this.#acoesDeEdicao() } : {}),
-    });
+    };
   }
 
   #avisoFechadoPara: Planilha | null = null;
@@ -771,6 +802,13 @@ export class VisualizadorPlanilha {
     this.#rolagem.setAttribute("aria-label", tr("Planilha. Use as setas para andar pelas células."));
     this.#pintarAbas();
     this.#agendar();
+  }
+
+  #atalhos: AtalhosDoUsuario = {};
+  #teclas = mapaDeTeclas({});
+  /** Quem embute não passou os atalhos: ficam no navegador. */
+  get #guardaAtalhos(): boolean {
+    return !this.#opcoes.atalhos && !this.#opcoes.aoMudarAtalhos;
   }
 
   #dicasDaBarra: Array<[HTMLElement, string]> = [];
@@ -1528,10 +1566,16 @@ export class VisualizadorPlanilha {
   }
 
   #refazerDinamica(aba: Aba, def: DefinicaoDinamica, rotulo: string): void {
-    type Foto = Pick<Aba, "celulas" | "linhas" | "colunas" | "largurasColunas" | "dinamica" | "graficos">;
-    const foto = (a: Aba): Foto => ({ celulas: a.celulas, linhas: a.linhas, colunas: a.colunas, largurasColunas: a.largurasColunas, dinamica: a.dinamica, graficos: a.graficos });
+    type Foto = Pick<Aba, "celulas" | "linhas" | "colunas" | "largurasColunas" | "dinamica" | "graficos" | "preservado">;
+    const foto = (a: Aba): Foto => ({ celulas: a.celulas, linhas: a.linhas, colunas: a.colunas, largurasColunas: a.largurasColunas, dinamica: a.dinamica, graficos: a.graficos, preservado: a.preservado });
     const molde: Aba = { ...aba, largurasColunas: new Map(aba.largurasColunas) };
     if (!this.#calcularNaAba(molde, def)) return;
+    // a dinâmica que veio do Excel continua a dele se só foi atualizada, no mesmo tamanho; senão vai a que o U2 gera
+    const g = aba.preservado?.guardados;
+    if (g?.dinamicas) {
+      const mesma = JSON.stringify(def) === JSON.stringify(aba.dinamica) && molde.linhas === aba.linhas && molde.colunas === aba.colunas;
+      molde.preservado = { ...aba.preservado, guardados: { ...g, dinamicas: mesma ? g.dinamicas.map((d) => ({ ...d, atualizada: true as const })) : undefined } };
+    }
     const antes = foto(aba);
     const depois = foto(molde);
     const por = (x: Foto): void => {
@@ -4025,6 +4069,10 @@ export class VisualizadorPlanilha {
         },
         desenhar: (modo) => this.#ligarDesenho(modo),
       },
+      atalhos: {
+        atuais: () => this.#atalhos,
+        trocar: (novos) => this.#mudarAtalhos(novos),
+      },
       macros: {
         gravando: () => this.#gravador !== null,
         gravar: (m, relativas) => this.gravarMacro(m, relativas),
@@ -4309,7 +4357,7 @@ export class VisualizadorPlanilha {
     this.#linhaDaArea.style.flexDirection = this.#compacto ? "column" : "row";
     this.#area.after(el);
     const { assistente: _a, colaboracao: _c, versoes: _v, ...resto } = this.#opcoes;
-    const outra = new VisualizadorPlanilha(corpo, { ...resto, faixa: false, carregando: false, editavel: this.#editavel, tema: this.#nomeTema, idioma: idiomaAtual() });
+    const outra = new VisualizadorPlanilha(corpo, { ...resto, faixa: false, carregando: false, editavel: this.#editavel, tema: this.#nomeTema, idioma: idiomaAtual(), atalhos: this.#atalhos, aoMudarAtalhos: (novos) => this.#mudarAtalhos(novos) });
     outra.#nomeAberto = this.#nomeAberto;
     outra.#historico = this.#historico;
     outra.#planilha = p;
@@ -5765,6 +5813,59 @@ export class VisualizadorPlanilha {
     this.#aoMudarSelecao();
   }
 
+  /** Atalho de comando (os padrões ou os que a pessoa escolheu). `so`: só estes valem agora. */
+  #teclarComando(e: KeyboardEvent, so?: readonly string[]): boolean {
+    const possiveis = atalhosDaTecla(e);
+    if (!possiveis.length) return false;
+    const letra = /^Ctrl\+Shift\+([A-Z])$/.exec(possiveis[0]!)?.[1];
+    const macro = letra && this.#editavel && !so ? this.#planilha?.macrosProprias?.find((m) => m.atalho?.toUpperCase() === letra) : undefined;
+    if (macro) {
+      e.preventDefault();
+      void this.rodarMacro(macro.nome);
+      return true;
+    }
+    const c = possiveis.map((t) => this.#teclas.get(t)).find(Boolean);
+    if (!c || (so && !so.includes(c.id)) || (!this.#editavel && !c.leitura)) return false;
+    e.preventDefault();
+    if (so) this.#confirmarEdicao();
+    c.acao(this.#acoesDaFaixa(), {
+      selecionarTudo: () => this.#selecionarTudo(),
+      localizar: (sub) => this.abrirLocalizar(sub),
+      colarEspecial: () => void this.colarEspecialCompleto(),
+      colarValores: () => void this.colarEspecial("valores"),
+    }, this.#acoesDeEdicao());
+    return true;
+  }
+
+  #selecionarTudo(): void {
+    const aba = this.#aba;
+    if (!aba) return;
+    this.#sel = { l: 0, c: 0 };
+    this.#foco = { l: Math.max(0, aba.linhas - 1), c: Math.max(0, aba.colunas - 1) };
+    this.#aoMudarSelecao();
+  }
+
+  /** Atalhos que diferem do padrão: comando → combinações (lista vazia = nenhuma). */
+  get atalhos(): AtalhosDoUsuario {
+    return structuredClone(this.#atalhos);
+  }
+
+  /** Troca os atalhos (`{}` volta ao padrão). Não chama `aoMudarAtalhos` nem guarda no navegador. */
+  definirAtalhos(novos: AtalhosDoUsuario): void {
+    this.#atalhos = soMudancas(lerAtalhos(novos));
+    this.#teclas = mapaDeTeclas(this.#atalhos);
+    definirAtalhosDasDicas(this.#atalhos);
+    if (this.#faixa) this.#trocarFaixa(true);
+    this.#segunda?.v.definirAtalhos(this.#atalhos);
+  }
+
+  /** A pessoa mudou os atalhos na janela. */
+  #mudarAtalhos(novos: AtalhosDoUsuario): void {
+    this.definirAtalhos(novos);
+    if (this.#guardaAtalhos) guardarAtalhos(this.#atalhos);
+    this.#opcoes.aoMudarAtalhos?.(this.atalhos);
+  }
+
   #teclar(e: KeyboardEvent): void {
     const aba = this.#aba;
     if (!aba) return;
@@ -5779,86 +5880,7 @@ export class VisualizadorPlanilha {
       return;
     }
     if (ed && this.#graficoSel?.tipo === "forma" && this.#teclarForma(e, this.#graficoSel)) return;
-    // Ctrl+Alt+V: colar especial (o bloco de baixo ignora Alt por causa do AltGr)
-    if (ctrl && e.altKey && !e.shiftKey && k.toLowerCase() === "v" && ed) {
-      e.preventDefault();
-      void this.colarEspecialCompleto();
-      return;
-    }
-    if (ctrl && !e.altKey) {
-      const t = k.toLowerCase();
-      const macro = ed && e.shiftKey ? this.#planilha?.macrosProprias?.find((m) => m.atalho?.toLowerCase() === t) : undefined;
-      if (macro) {
-        e.preventDefault();
-        void this.rodarMacro(macro.nome);
-        return;
-      }
-      if (t === "p" && !e.shiftKey) {
-        e.preventDefault();
-        this.imprimir();
-        return;
-      }
-      if (t === "f" || (ed && t === "h")) {
-        e.preventDefault();
-        this.abrirLocalizar(t === "h");
-        return;
-      }
-      if (ed && !e.shiftKey && t === "k") {
-        e.preventDefault();
-        void this.editarLink();
-        return;
-      }
-      if (ed && !e.shiftKey && (t === "t" || t === "l")) {
-        e.preventDefault();
-        this.tabela("criar");
-        return;
-      }
-      if (ed && e.shiftKey && t === "l") {
-        e.preventDefault();
-        this.alternarFiltro();
-        return;
-      }
-      if (t === "a") {
-        this.#sel = { l: 0, c: 0 };
-        this.#foco = { l: Math.max(0, aba.linhas - 1), c: Math.max(0, aba.colunas - 1) };
-        this.#aoMudarSelecao();
-        e.preventDefault();
-        return;
-      }
-      if (ed && (t === "d" || t === "r")) {
-        e.preventDefault();
-        this.#preencher(t === "d" ? "baixo" : "direita");
-        return;
-      }
-      // Ctrl+Shift+V: só os valores (Excel 365)
-      if (ed && e.shiftKey && t === "v") {
-        e.preventDefault();
-        void this.colarEspecial("valores");
-        return;
-      }
-      if (ed && !e.shiftKey && t === "e") {
-        e.preventDefault();
-        void this.relampago();
-        return;
-      }
-      if (ed && t === "s") {
-        e.preventDefault();
-        if (e.shiftKey) this.ferramenta("salvarComo");
-        else this.salvar();
-        return;
-      }
-      if (ed && (t === "z" || t === "y")) {
-        e.preventDefault();
-        if (t === "y" || e.shiftKey) this.refazer();
-        else this.desfazer();
-        return;
-      }
-      if (ed && (t === "b" || t === "i" || t === "u")) {
-        e.preventDefault();
-        this.#alternar(t === "b" ? "negrito" : t === "i" ? "italico" : "sublinhado");
-        return;
-      }
-    }
+    if (this.#teclarComando(e)) return;
     if (e.altKey && k === "ArrowDown" && this.#regraDaLista()) {
       e.preventDefault();
       this.abrirLista();
@@ -5882,16 +5904,6 @@ export class VisualizadorPlanilha {
       this.#agendar();
       return;
     }
-    if (ed && ctrl && !e.altKey && (k === "`" || e.code === "Backquote")) {
-      e.preventDefault();
-      this.alternarFormulas();
-      return;
-    }
-    if (ed && k === "F9") {
-      e.preventDefault();
-      this.recalcularTudo();
-      return;
-    }
     const ativa = this.#sel;
     if (!ativa) return;
     if (k === "Home") {
@@ -5913,15 +5925,6 @@ export class VisualizadorPlanilha {
     } else if (k === "F6" && !ctrl && aba.dividir) {
       e.preventDefault();
       this.#proximoPainel();
-    } else if (ed && k === "F3" && e.shiftKey) {
-      e.preventDefault();
-      this.ferramenta("inserirFuncao");
-    } else if (ed && k === "F3" && e.ctrlKey) {
-      e.preventDefault();
-      void this.gerenciarNomes();
-    } else if (ed && k === "F2" && e.shiftKey) {
-      e.preventDefault();
-      void this.editarComentario();
     } else if (ed && k === "F2") {
       e.preventDefault();
       this.#iniciarEdicao();
@@ -6035,10 +6038,8 @@ export class VisualizadorPlanilha {
       this.#cancelarEdicao();
       this.#atualizarBarra();
       this.#rolagem.focus({ preventScroll: true });
-    } else if (k === "F3" && e.shiftKey) {
-      e.preventDefault();
-      this.ferramenta("inserirFuncao");
-    }
+    } else if (this.#teclarComando(e, ["inserirFuncao"])) return;
+    else if (this.#teclarComando(e, ["salvar", "salvarComo", "imprimir"])) return;
   }
 
   /** Ctrl+Shift+Enter: fórmula matricial no intervalo selecionado (ou na matriz inteira, se a célula está numa). */
@@ -7089,6 +7090,20 @@ export class VisualizadorPlanilha {
       try {
         if (g.tipo === "imagem") {
           if (!/^image\/(png|jpe?g|gif|webp|bmp|svg\+xml)$/.test(g.mime)) continue;
+          const b = g.recorte || g.giro ? this.#bitmap(g) : null;
+          if (b) {
+            const tela = document.createElement("canvas");
+            const [w, h] = g.giro ? [Math.hypot(g.largura, g.altura), Math.hypot(g.largura, g.altura)] : [g.largura, g.altura];
+            tela.width = Math.max(1, Math.round(w * 2));
+            tela.height = Math.max(1, Math.round(h * 2));
+            const cx = tela.getContext("2d");
+            if (!cx) continue;
+            cx.scale(2, 2);
+            const [fx, fy] = [(w - g.largura) / 2, (h - g.altura) / 2];
+            desenharFigura(cx, b, g, { x: fx, y: fy, w: g.largura, h: g.altura });
+            saida.push({ l: g.l, c: g.c, dx: g.dx - fx, dy: g.dy - fy, largura: w, altura: h, src: tela.toDataURL("image/png") });
+            continue;
+          }
           let bin = "";
           for (let i = 0; i < g.dados.length; i += 0x8000) bin += String.fromCharCode(...g.dados.subarray(i, i + 0x8000));
           saida.push({ l: g.l, c: g.c, dx: g.dx, dy: g.dy, largura: g.largura, altura: g.altura, src: `data:${g.mime};base64,${btoa(bin)}` });
@@ -7125,7 +7140,7 @@ export class VisualizadorPlanilha {
     // formas por baixo das imagens e dos gráficos, como na tela
     const formas = this.#formasDa(aba).filter((o) => !o.forma.oculto).flatMap((o) => {
       const folga = (o.forma.geometria === "wedgeRectCallout" ? o.altura * 0.13 + 2 : ehLinha(o.forma) ? 4 + o.forma.espessura * 3 : o.forma.espessura + 1) + (o.forma.rotacao ? Math.max(o.largura, o.altura) / 2 : 0) + alcanceDaSombra(o.forma);
-      return pintar(o, o.largura, o.altura, folga, (cx) => desenharForma(cx, o.forma, { x: 0, y: 0, w: o.largura, h: o.altura }, pilhaDeFonte("Calibri"))) ?? [];
+      return pintar(o, o.largura, o.altura, folga, (cx) => desenharForma(cx, o.forma, { x: 0, y: 0, w: o.largura, h: o.altura }, pilhaDeFonte("Calibri"), this.#figura)) ?? [];
     });
     const minis: ObjetoImpresso[] = [];
     const limites = new Map<GrupoSparkline, Limites>();
@@ -8205,7 +8220,7 @@ export class VisualizadorPlanilha {
       ctx.rect(r.clip[0], r.clip[1], Math.max(0, r.clip[2] - r.clip[0]), Math.max(0, r.clip[3] - r.clip[1]));
       ctx.clip();
       this.#desvirado(ctx, r, () => {
-        if (g.tipo === "forma") desenharForma(ctx, g.forma, r, pilhaDeFonte("Calibri"));
+        if (g.tipo === "forma") desenharForma(ctx, g.forma, r, pilhaDeFonte("Calibri"), this.#figura);
         else if (g.tipo === "imagem") this.#desenharImagem(ctx, g, r);
         else if (g.tipo === "controle") desenharControle(ctx, g, r, this.#valorDoControle(g), this.#usando?.c === g ? this.#usando.parte : null, pilhaDeFonte("Calibri"));
         else desenharGrafico(ctx, g, dadosDoGrafico(planilha, this.#abaAtual, g), r, cores, fmt);
@@ -8260,6 +8275,14 @@ export class VisualizadorPlanilha {
     return pronta ?? null;
   }
 
+  /** A figura de uma ficha (dentro de grupos e formas), pela parte guardada do arquivo. */
+  readonly #figura = (ficha: string): ImageBitmap | null => {
+    const g = this.#planilha?.guardado;
+    const alvo = g?.relacoes[ficha]?.alvo;
+    const dados = alvo && g.partes[alvo];
+    return dados ? this.#bitmap({ dados, mime: g.tipos[alvo] ?? "image/png" }) : null;
+  };
+
   #desenharImagemNaCelula(ctx: CanvasRenderingContext2D, img: ImagemNaCelula, r: { x: number; y: number; w: number; h: number }): void {
     const pronta = this.#bitmap(img);
     if (!pronta) return;
@@ -8274,7 +8297,7 @@ export class VisualizadorPlanilha {
   #desenharImagem(ctx: CanvasRenderingContext2D, img: Imagem, r: { x: number; y: number; w: number; h: number }): void {
     const pronta = this.#imagens.get(img.dados);
     if (pronta) {
-      ctx.drawImage(pronta, r.x, r.y, r.w, r.h);
+      desenharFigura(ctx, pronta, img, r);
       return;
     }
     if (pronta === undefined) {
@@ -8325,7 +8348,7 @@ export class VisualizadorPlanilha {
     const rb = this.#rolagem.getBoundingClientRect();
     const px = (this.#clienteX(e) - rb.left) / this.#zoom;
     const py = (e.clientY - rb.top) / this.#zoom;
-    return this.#formasDa(aba).filter((x) => x.forma.noGrupo && x.forma.indice === o.forma.indice && acerta(x, this.#retGrafico(aba, x), px, py, this.#dedo ? 14 : 6, this.#rtl)).at(-1) ?? null;
+    return this.#formasDa(aba).filter((x) => x.forma.noGrupo && x.forma.parte !== undefined && x.forma.indice === o.forma.indice && acerta(x, this.#retGrafico(aba, x), px, py, this.#dedo ? 14 : 6, this.#rtl)).at(-1) ?? null;
   }
 
   /** O grupo `o`, ou uma forma dele, é o que está selecionado? */

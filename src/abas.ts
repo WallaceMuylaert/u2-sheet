@@ -1,3 +1,4 @@
+import { semVinculosUnicos } from "./guardar";
 import { resolverCor, TEMA_PADRAO } from "./cores";
 import type { Comando } from "./edicao";
 import { renomearAbaNaFormula } from "./formulas";
@@ -241,6 +242,7 @@ export function copiarAba(p: Planilha, aba: Aba): Aba {
       for (const [de, para] of trocas) cel.formula = cel.formula.replace(new RegExp(`\\b${de.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=\\[)`, "g"), para);
     }
   }
+  semVinculosUnicos(copia);
   if (copia.preservado) copia.preservado = renomearNoPreservado(copia.preservado, aba.nome, copia.nome);
   for (const c of copia.controles ?? []) if (c.celula) c.celula = renomearAbaNaFormula(c.celula, aba.nome, copia.nome);
   for (const g of copia.graficos ?? []) {

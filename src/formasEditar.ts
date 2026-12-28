@@ -425,8 +425,8 @@ export function diagramaComoGrupo(ancora: string, desenho: string): string | nul
     x
       .replace(/<dsp:sp(?:\s[^>]*)?>/, '<dsp:sp macro="" textlink="">')
       .replace(/<dsp:txXfrm[\s>][\s\S]*?<\/dsp:txXfrm>/, "")
-      // figuras e links moram em arquivos à parte, que não vêm junto
-      .replace(/<a:blipFill[\s>][\s\S]*?<\/a:blipFill>/g, "<a:noFill/>")
+      // figura sem a parte dela
+      .replace(/<a:blipFill[\s>](?:(?!"u2r)[\s\S])*?<\/a:blipFill>/g, "<a:noFill/>")
       .replace(/<a:(hlinkClick|hlinkHover)(\s[^>]*?)?(\/>|>[\s\S]*?<\/a:\1>)/g, "")
       .replace(/<(\/?)dsp:/g, "<$1xdr:"));
   const quadro = elementoDaAncora(ancora);

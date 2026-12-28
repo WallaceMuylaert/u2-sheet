@@ -1,4 +1,5 @@
 import { lerColunasDoFiltro, xmlColunasDoFiltro } from "./filtro";
+import { colunasGuardadas } from "./guardar";
 import type { Aba, EstiloCondicional, Filtro, Intervalo, Planilha, Tabela } from "./model";
 import { chave } from "./model";
 import { attr, els, primeiro } from "./xml";
@@ -61,7 +62,8 @@ export function nomesDasColunas(aba: Aba, t: Tabela): string[] {
   return nomes;
 }
 
-export function xmlTabela(aba: Aba, t: Tabela, id: number, ref: (i: Intervalo) => string): string {
+/** `comConsulta`: a tabela continua ligada à consulta que a preenche. */
+export function xmlTabela(aba: Aba, t: Tabela, id: number, ref: (i: Intervalo) => string, comConsulta = false): string {
   const nomes = nomesDasColunas(aba, t);
   const i = t.intervalo;
   let filtro = "";
@@ -71,13 +73,18 @@ export function xmlTabela(aba: Aba, t: Tabela, id: number, ref: (i: Intervalo) =
     const colunas = f ? xmlColunasDoFiltro(f, i.c1) : "";
     filtro = `<autoFilter ref="${ref(area)}">${colunas}</autoFilter>`;
   }
+  const guardadas = colunasGuardadas(aba, t);
+  const semConsulta = (x: string): string => (comConsulta ? x : x.replace(/(?:^|\s)(?:tableType|connectionId|insertRow|insertRowShift|queryTableFieldId|uniqueName)="[^"]*"/g, ""));
+  const junto = (x: string | undefined): string => (x && semConsulta(x).trim() ? ` ${semConsulta(x).trim()}` : "");
   const cols = nomes.map((n, k) => {
+    const g = guardadas[k]!;
     const tot = t.totais ? t.totaisColunas?.[k] : undefined;
     const extra = (tot?.funcao ? ` totalsRowFunction="${tot.funcao}"` : "") + (tot?.rotulo ? ` totalsRowLabel="${escaparXml(tot.rotulo)}"` : "");
-    return `<tableColumn id="${k + 1}" name="${escaparXml(n)}"${extra}/>`;
+    const miolo = (g.calculada ? `<calculatedColumnFormula>${g.calculada}</calculatedColumnFormula>` : "") + (tot?.funcao === "custom" && g.total ? `<totalsRowFormula>${g.total}</totalsRowFormula>` : "");
+    return `<tableColumn id="${g.id}" name="${escaparXml(n)}"${extra}${junto(g.attrs)}${miolo ? `>${miolo}</tableColumn>` : "/>"}`;
   });
   const estilo = t.estilo ? `<tableStyleInfo name="${escaparXml(t.estilo)}" showFirstColumn="${+t.primeiraColuna}" showLastColumn="${+t.ultimaColuna}" showRowStripes="${+t.linhasZebradas}" showColumnStripes="${+t.colunasZebradas}"/>` : "";
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><table xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" id="${id}" name="${escaparXml(t.nome)}" displayName="${escaparXml(t.nome)}" ref="${ref(i)}"${t.cabecalho ? "" : ' headerRowCount="0"'}${t.totais ? ' totalsRowCount="1"' : ' totalsRowShown="0"'}>${filtro}<tableColumns count="${cols.length}">${cols.join("")}</tableColumns>${estilo}</table>`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><table xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" id="${id}" name="${escaparXml(t.nome)}" displayName="${escaparXml(t.nome)}" ref="${ref(i)}"${t.cabecalho ? "" : ' headerRowCount="0"'}${t.totais ? ' totalsRowCount="1"' : ' totalsRowShown="0"'}${junto(t.guardada?.attrs)}>${filtro}<tableColumns count="${cols.length}">${cols.join("")}</tableColumns>${estilo}</table>`;
 }
 
 // ---- aparência dos estilos prontos (TableStyleLight1..21, Medium1..28, Dark1..11)

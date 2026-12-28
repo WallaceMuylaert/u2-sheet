@@ -7,6 +7,7 @@ import { lerCsv } from "../src/csv";
 import { calcularDinamica, preencherAba, URI_DINAMICA, type DefinicaoDinamica } from "../src/dinamica";
 import { escreverXlsx } from "../src/escrever";
 import { lerXlsx } from "../src/xlsx";
+import { problemasDoPacote } from "./pacoteInteiro";
 
 /** Um .xlsx com tabela dinâmica "de fora": gravado pelo U2 e depois sem a marca do U2, com o XML mexido. */
 function deFora(mexer: { tabela?: (x: string) => string; cache?: (x: string) => string; aba?: (x: string) => string } = {}, def: Partial<DefinicaoDinamica> = {}): Uint8Array {
@@ -26,6 +27,13 @@ function deFora(mexer: { tabela?: (x: string) => string; cache?: (x: string) => 
   return zipSync(z);
 }
 
+/** A tabela dinâmica do arquivo salvo de novo, com o pacote conferido. */
+function voltou(p: ReturnType<typeof lerXlsx>): string {
+  const b = escreverXlsx(p);
+  expect(problemasDoPacote(b)).toEqual([]);
+  return Object.entries(unzipSync(b)).filter(([n]) => /pivotTables\/[^/]+\.xml$/.test(n)).map(([, v]) => strFromU8(v)).join("");
+}
+
 describe("tabela dinâmica que vem do Excel ou do LibreOffice", () => {
   it("arquivo gravado pelo LibreOffice: as três voltam como dinâmicas do U2, sem aviso", () => {
     const p = lerXlsx(new Uint8Array(readFileSync(new URL("./fixtures/dinamicas-libreoffice.xlsx", import.meta.url))));
@@ -41,7 +49,7 @@ describe("tabela dinâmica que vem do Excel ou do LibreOffice", () => {
     expect(p.abas.find((a) => a.dinamica)!.dinamica).toMatchObject({ linhas: [{ coluna: 0, agrupar: "ano" }], valores: [{ coluna: 3, resumo: "soma" }] });
   });
 
-  it("filtro de página e itens escondidos viram filtros do U2 (e o aviso fica: ao salvar, vai como células)", () => {
+  it("filtro de página e itens escondidos viram filtros do U2 (e a do arquivo volta como veio)", () => {
     const b = deFora({
       tabela: (x) => x
         .replace('<pivotField compact="0" outline="0" showAll="0"/><pivotField axis="axisRow"', '<pivotField compact="0" outline="0" showAll="0"/><pivotField axis="axisRow"')
@@ -53,7 +61,8 @@ describe("tabela dinâmica que vem do Excel ou do LibreOffice", () => {
     });
     const p = lerXlsx(b);
     expect(p.abas[1]!.dinamica).toMatchObject({ linhas: [{ coluna: 1 }], filtros: [{ coluna: 2, ocultos: ["b"] }, { coluna: 1, ocultos: ["pg"] }] });
-    expect(p.naoGravados).toEqual(["tabela dinâmica (os valores ficam)"]);
+    expect(p.naoGravados).toBeUndefined();
+    expect(voltou(p)).toMatch(/<pageField fld="2" item="0"/);
   });
 
   it("campo calculado do Excel vira campo calculado do U2 (com vírgula decimal)", () => {
@@ -64,7 +73,7 @@ describe("tabela dinâmica que vem do Excel ou do LibreOffice", () => {
     expect(lerXlsx(b).abas[1]!.dinamica).toMatchObject({ valores: [{ coluna: 3, resumo: "soma" }], calculados: [{ nome: "Meio", formula: "=Valor*0,5" }] });
   });
 
-  it("o que o U2 não reproduz fica só com os valores, como antes", () => {
+  it("o que o U2 não reproduz aparece só com os valores, e a do arquivo volta como veio", () => {
     const casos: Array<[string, Parameters<typeof deFora>[0]]> = [
       ["outra coisa na aba (o U2 apagaria ao atualizar)", { aba: (x) => x.replace("</sheetData>", '<row r="20"><c r="H20" t="inlineStr"><is><t>nota</t></is></c></row></sheetData>') }],
       ["agrupamento que não é de data no próprio campo", { cache: (x) => x.replace("</sharedItems></cacheField>", '</sharedItems><fieldGroup base="1"/></cacheField>') }],
@@ -74,7 +83,8 @@ describe("tabela dinâmica que vem do Excel ou do LibreOffice", () => {
     for (const [nome, mexer] of casos) {
       const p = lerXlsx(deFora(mexer));
       expect(p.abas[1]!.dinamica, nome).toBeUndefined();
-      expect(p.naoGravados, nome).toEqual(["tabela dinâmica (os valores ficam)"]);
+      expect(p.naoGravados, nome).toBeUndefined();
+      expect(voltou(p), nome).toContain("<pivotTableDefinition");
       expect(p.abas[1]!.celulas.get("1,1")?.valor, nome).toBe(70); // os valores continuam
     }
   });

@@ -1,3 +1,4 @@
+import { mapaDeTeclas } from "./atalhos";
 import { botaoSimples, campoDe, ESTILO_CAMPO, linha, listaDe, marca, nota } from "./caixa";
 import { celulaLigada, controleNovo, MAX_CONTROLE } from "./controles";
 import type { Anfitriao } from "./ferramentas";
@@ -12,9 +13,8 @@ import { indiceParaColuna } from "./xlsx";
 
 export type FerramentaDeMacros = "gravarMacro" | "macros" | "controleBotao" | "controleGiro" | "controleRolagem" | "formatarControle";
 
-/** Ctrl+Shift+letra já ocupados por outros comandos (os do navegador também). */
-const OCUPADAS = "CIJLNPRTVWZ";
-const LETRAS = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"].filter((l) => !OCUPADAS.includes(l));
+/** Ctrl+Shift+letra que o navegador usa; as dos outros comandos vêm dos atalhos em uso. */
+const DO_NAVEGADOR = "CIJNPRTW";
 
 export const textoDoErro = (e: unknown): string => (e instanceof ErroDeMacro ? `${tr("Linha")} ${e.linha}: ${tr(e.motivo)}${e.detalhe}` : e instanceof Error ? tr(e.message) : String(e));
 
@@ -26,7 +26,9 @@ export function criarMacros(h: Anfitriao, { caixa, erro, alternarPainel, lerNume
   /** Nome e atalho, já conferidos. `de`: a macro que está sendo editada. */
   const identidade = (m: Partial<MacroPropria>, de?: MacroPropria): { els: HTMLElement[]; ler: () => { nome: string; atalho?: string } } => {
     const nome = campoDe("Nome", m.nome ?? nomeLivre());
-    const atalho = listaDe("Atalho Ctrl+Shift+", [["", "nenhum"], ...LETRAS.map((l): [string, string] => [l, l])], m.atalho ?? "");
+    const teclas = mapaDeTeclas(h.atalhos.atuais());
+    const letras = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"].filter((l) => l === m.atalho || (!DO_NAVEGADOR.includes(l) && !teclas.has(`Ctrl+Shift+${l}`)));
+    const atalho = listaDe("Atalho Ctrl+Shift+", [["", "nenhum"], ...letras.map((l): [string, string] => [l, l])], m.atalho ?? "");
     return {
       els: [nome.el, atalho.el],
       ler: () => {

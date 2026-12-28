@@ -1,6 +1,7 @@
 import { aplicarTint } from "./cores";
 import { desenharEquacao, lerOmml, temEquacao, type No } from "./equacao";
 import { deforma, desenharDeformado } from "./wordart";
+import { segmentacaoDaForma } from "./guardar";
 import type { Aba } from "./model";
 import { posicaoAbsoluta } from "./grafico";
 import { attr, decodificar, els, primeiro, type El } from "./xml";
@@ -93,6 +94,8 @@ export interface Forma {
   oculto?: boolean | undefined;
   nome?: string | undefined;
   alt?: string | undefined;
+  /** Figura que preenche a forma: a ficha dela em `Guardado.relacoes`. */
+  imagem?: string | undefined;
   /** A moldura de um grupo inteiro (invisível): é ela que se seleciona, move, redimensiona e desagrupa. */
   grupo?: boolean | undefined;
 }
@@ -174,6 +177,19 @@ function lerTexto(sp: string, tema: string[], corPadrao: string): { paragrafos: 
 
 /** O que a forma tem (cor, contorno, texto…), lido do miolo de `sp` ou `cxnSp`. Posição e tamanho ficam de fora. */
 type Visual = Omit<Forma, "de" | "ate" | "largura" | "altura" | "indice" | "noGrupo" | "parte">;
+
+const caixaSimples = { geometria: "rect", fundo: null, linha: null, espessura: 1, conector: false, virarH: false, virarV: false, rotacao: 0, paragrafos: [], ancoraTexto: "ctr" as const, caixaDeTexto: false, setaInicio: false, setaFim: false };
+const figuraDe = (xml: string): string | undefined => /<(?:\w+:)?blip\s[^>]*?r:embed="(u2r\d+)"/.exec(xml)?.[1];
+/** Uma figura dentro de um grupo, ou a que fica no lugar de um objeto que o U2 não desenha. */
+function visualDaFigura(pic: string): Visual | null {
+  const imagem = figuraDe(pic);
+  return imagem ? { ...caixaSimples, rotacao: Number(attr(primeiro(pic, "xfrm"), "rot") ?? 0) / 60000, imagem } : null;
+}
+/** A segmentação do arquivo aparece como um quadro com o nome dela: para filtrar, o U2 usa o filtro ou o painel dele. */
+const visualDaSegmentacao = (nome: string): Visual => ({
+  ...caixaSimples, fundo: "#FFFFFF", linha: "#A5A5A5", ancoraTexto: "t",
+  paragrafos: [{ texto: nome, negrito: true, italico: false, tamanho: 11, cor: "#404040", alinhamento: "left" }],
+});
 
 /** Sombra externa (`outerShdw`) ou brilho (`glow`). Reflexo, borda suave, sombra interna e 3D não são desenhados. */
 function sombraDe(spPr: string, tema: string[]): Sombra | undefined {
@@ -280,6 +296,7 @@ function visualDoSp(sp: string, conector: boolean, tema: string[]): Visual {
   const ponta = (nome: string): boolean => (attr(primeiro(ln?.miolo ?? "", nome), "type") ?? "none") !== "none";
   const w = Number(attr(ln, "w") ?? 12700) / EMU_POR_PX;
   const tracado = lerTracado(spPr);
+  const imagem = figuraDe(primeiro(spPr, "blipFill")?.miolo ?? "");
   const alfa = Number(attr(primeiro(primeiro(ln?.miolo ?? "", "solidFill")?.miolo ?? "", "alpha"), "val") ?? 100000) / 100000;
   const deformacao = attr(primeiro(primeiro(primeiro(sp, "txBody")?.miolo ?? "", "bodyPr")?.miolo ?? "", "prstTxWarp"), "prst") ?? undefined;
   const eq = temEquacao(sp) ? lerOmml(sp) : null;
@@ -287,6 +304,7 @@ function visualDoSp(sp: string, conector: boolean, tema: string[]): Visual {
   return {
     geometria,
     ...(tracado ? { tracado } : {}),
+    ...(imagem ? { imagem } : {}),
     ...(deforma(deformacao) ? { deformacao } : {}),
     ...(eq ? { equacao: { no: eq.no, tamanho: eq.tamanho, cor: eq.cor ?? corFonteTema ?? "#000000" } } : {}),
     ...(alfa < 1 ? { opacidadeLinha: alfa } : {}),
@@ -354,7 +372,7 @@ function mapaDoGrupo(xfrm: El | undefined): ((c: Caixa) => Caixa) | null {
 export const ABRE_FORMA = /<(?:\w+:)?(?:sp|cxnSp)[\s>]/g;
 
 /** As formas de um grupo (e dos grupos dentro dele), cada uma com a caixa dela nas coordenadas do grupo de cima. */
-function formasDoGrupo(miolo: string, mapa: (c: Caixa) => Caixa, tema: string[], saida: Array<{ v: Visual; caixa: Caixa; parte: number }>, conta = { n: 0 }): void {
+function formasDoGrupo(miolo: string, mapa: (c: Caixa) => Caixa, tema: string[], saida: Array<{ v: Visual; caixa: Caixa; parte?: number }>, conta = { n: 0 }): void {
   for (const f of filhosDiretos(miolo)) {
     if (f.nome === "grpSp") {
       const m = mapaDoGrupo(xfrmDoGrupo(f.miolo));
@@ -364,6 +382,10 @@ function formasDoGrupo(miolo: string, mapa: (c: Caixa) => Caixa, tema: string[],
       const c = caixaDoXfrm(primeiro(primeiro(f.miolo, "spPr")?.miolo ?? "", "xfrm"));
       if (c) saida.push({ v: visualDoSp(f.miolo, f.nome === "cxnSp", tema), caixa: mapa(c), parte: conta.n });
       conta.n++;
+    } else if (f.nome === "pic") {
+      const v = visualDaFigura(f.miolo);
+      const c = caixaDoXfrm(primeiro(primeiro(f.miolo, "spPr")?.miolo ?? "", "xfrm"));
+      if (v && c) saida.push({ v, caixa: mapa(c) });
     }
   }
 }
@@ -385,11 +407,11 @@ export function lerFormas(xmls: string[], tema: string[]): Forma[] {
       const topo = caixaDoXfrm(xfrm);
       const mapa = mapaDoGrupo(xfrm);
       if (!topo || !mapa) continue;
-      const partes: Array<{ v: Visual; caixa: Caixa; parte: number }> = [];
+      const partes: Array<{ v: Visual; caixa: Caixa; parte?: number }> = [];
       formasDoGrupo(grupo.miolo, mapa, tema, partes);
       const fr = (v: number, i: 0 | 1): number => (topo[i + 2] ? (v - topo[i]) / topo[i + 2]! : 0);
       for (const { v, parte, caixa: [x, y, w, h] } of partes)
-        saida.push({ ...lugar, ...v, parte, noGrupo: { x: fr(x, 0), y: fr(y, 1), w: topo[2] ? w / topo[2] : 0, h: topo[3] ? h / topo[3] : 0 } });
+        saida.push({ ...lugar, ...v, ...(parte !== undefined ? { parte } : {}), noGrupo: { x: fr(x, 0), y: fr(y, 1), w: topo[2] ? w / topo[2] : 0, h: topo[3] ? h / topo[3] : 0 } });
       // depois das partes: por cima na hora de clicar
       saida.push({
         ...lugar, geometria: "rect", fundo: null, linha: null, espessura: 1, conector: false, virarH: false, virarV: false, rotacao: 0,
@@ -399,7 +421,12 @@ export function lerFormas(xmls: string[], tema: string[]): Forma[] {
     }
     const conector = !!primeiro(xml, "cxnSp");
     const sp = primeiro(xml, conector ? "cxnSp" : "sp");
-    // imagens dentro de formas ficam de fora: só formas simples, conectores e grupos deles
+    const segmentacao = segmentacaoDaForma(xml);
+    const outro = segmentacao ? visualDaSegmentacao(decodificar(attr(id, "name") ?? segmentacao)) : !sp?.miolo ? visualDaFigura(primeiro(xml, "pic")?.miolo ?? "") : null;
+    if (outro) {
+      saida.push({ ...lugar, ...outro });
+      continue;
+    }
     if (!sp?.miolo) continue;
     saida.push({ ...lugar, ...visualDoSp(sp.miolo, conector, tema) });
   }
@@ -577,8 +604,8 @@ function escreverLetra(ctx: CanvasRenderingContext2D, p: Paragrafo, t: string, x
 /** O texto começa por uma letra de escrita da direita para a esquerda (árabe, hebraico…)? */
 export const daDireita = (t: string): boolean => /^[^\p{L}]*[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/u.test(t);
 
-/** Desenha a forma no retângulo dado (px de tela, já com a rolagem). */
-export function desenharForma(ctx: CanvasRenderingContext2D, f: Forma, r: { x: number; y: number; w: number; h: number }, fonte: string): void {
+/** Desenha a forma no retângulo dado (px de tela, já com a rolagem). `figura`: a imagem de uma ficha, quando já estiver pronta. */
+export function desenharForma(ctx: CanvasRenderingContext2D, f: Forma, r: { x: number; y: number; w: number; h: number }, fonte: string, figura?: (ficha: string) => CanvasImageSource | null): void {
   if (f.grupo || (r.w <= 0 && r.h <= 0)) return; // a moldura do grupo não aparece: as partes já foram desenhadas
   ctx.save();
   if (f.sombra) porSombra(ctx, f.sombra);
@@ -630,6 +657,14 @@ export function desenharForma(ctx: CanvasRenderingContext2D, f: Forma, r: { x: n
     ctx.fillStyle = f.fundo;
     ctx.fill();
     ctx.shadowColor = "transparent"; // o contorno não faz outra sombra por cima do preenchimento
+  }
+  const pronta = f.imagem && figura?.(f.imagem);
+  if (pronta) {
+    ctx.save();
+    if (!f.tracado) ctx.clip();
+    ctx.drawImage(pronta, x, y, r.w, r.h);
+    ctx.restore();
+    if (!f.tracado) caminho(ctx, f.geometria, x, y, r.w, r.h);
   }
   if (f.linha && !f.tracado) {
     ctx.strokeStyle = f.linha;

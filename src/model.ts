@@ -164,6 +164,8 @@ export interface Grafico {
   altura: number;
   /** XML original do arquivo: se o gráfico não foi alterado na estrutura, é gravado como veio (preserva o estilo do Excel). */
   xmlOriginal?: string | undefined;
+  /** Partes que acompanham `xmlOriginal` sem serem citadas nele (cores e estilo do gráfico). */
+  anexos?: string[] | undefined;
   /** Veio no formato novo do Excel ("chartEx"): o que o desenho exige para ele aparecer. Só vale junto com `xmlOriginal`. */
   moderno?: { prefixo: string; uri: string } | undefined;
   /** Nome no painel de seleção. */
@@ -291,6 +293,79 @@ export interface Preservado {
   condicionais14?: string[] | undefined;
   /** Formas, caixas de texto e conectores (âncora inteira). */
   formas?: string[] | undefined;
+  /** O que aponta para outras partes do arquivo (ver `guardar.ts`). */
+  guardados?: GuardadosDaAba | undefined;
+}
+
+/** Trechos da aba que o U2 devolve como vieram. Os `rId` deles são fichas de `Guardado.relacoes`. */
+export interface GuardadosDaAba {
+  /** `sheetId` no arquivo: é por ele que as segmentações acham a tabela dinâmica e as folhas de gráfico, o lugar delas. */
+  id?: number | undefined;
+  /** `<ext>` com as listas de segmentações e linhas do tempo. */
+  extensoes?: string[] | undefined;
+  dinamicas?: DinamicaGuardada[] | undefined;
+  /** Partes ligadas à aba que nenhum elemento cita (consultas). */
+  soltas?: string[] | undefined;
+  propriedades?: string | undefined;
+  /** `<ignoredError …/>`: avisos de erro que a pessoa mandou esconder no Excel. */
+  erros?: string[] | undefined;
+  /** Imagens do cabeçalho e do rodapé. */
+  cabecalhoVml?: string | undefined;
+  /** Objetos incorporados e controles que o U2 não conhece. */
+  objetos?: ObjetoGuardado[] | undefined;
+}
+
+export interface ObjetoGuardado {
+  /** A forma no desenho VML e o `shapetype` que ela usa. */
+  vml: string;
+  tipo?: string | undefined;
+  /** O elemento dela em `<controls>` ou `<oleObjects>`. */
+  xml?: string | undefined;
+  especie?: "controle" | "objeto" | undefined;
+}
+
+/** Tabela dinâmica que veio pronta do arquivo. */
+export interface DinamicaGuardada {
+  ficha: string;
+  nome: string;
+  /** O lugar dela na aba. */
+  local: Intervalo;
+  /** Os dados de origem, como fórmula ('Vendas'!A1:D9), ou o nome da tabela de origem. */
+  fonte?: string | undefined;
+  tabela?: string | undefined;
+  /** Atualizada no U2: o Excel deve refazer ao abrir. */
+  atualizada?: true | undefined;
+}
+
+export interface Relacionado {
+  tipo: string;
+  alvo: string;
+  externa?: true;
+  crua?: true;
+}
+
+/** Partes do .xlsx aberto que o U2 não edita. Nunca muda depois de lido. */
+export interface Guardado {
+  relacoes: Record<string, Relacionado>;
+  partes: Record<string, Uint8Array>;
+  tipos: Record<string, string>;
+  /** Vínculos com outros arquivos, na ordem das fórmulas ([1], [2]…). */
+  vinculos: string[];
+  soltas: string[];
+  extensoes: string[];
+  caches: Array<{ id: number; ficha: string }>;
+  raiz: string[];
+  /** Folhas que não são de células (só um gráfico, diálogo): não aparecem no U2. `depoisDe`: a aba de antes (0 = era a primeira). */
+  folhas: Array<{ nome: string; ficha: string; estado?: string; depoisDe: number }>;
+  /** Nome que cada aba tinha, pelo id dela, quando há folhas: os gráficos delas citam as abas. */
+  nomesDasAbas?: Record<number, string> | undefined;
+  dxfs?: string[] | undefined;
+  estilosDeTabela?: string | undefined;
+  extensoesDeEstilo?: string[] | undefined;
+  /** Formatos de número pelo id que tinham. */
+  formatos?: Record<string, string> | undefined;
+  /** SmartArt que na tela é um grupo de formas, pela assinatura do grupo. */
+  originais?: Record<string, { xml: string; dados?: string; desenho?: string }> | undefined;
 }
 
 /** Nome definido: `ref` é a fórmula do Excel que ele representa (ex.: Dados!$A$1:$B$5, ou 1.21), sem o "=". */
@@ -353,6 +428,8 @@ export interface Planilha {
   vistas?: Array<{ id: string; nome: string }> | undefined;
   /** Cálculo manual (Fórmulas → Opções de cálculo): as fórmulas só são refeitas com F9. */
   calculoManual?: true | undefined;
+  /** O que o U2 não edita e devolve ao salvar. */
+  guardado?: Guardado | undefined;
   /** O que o arquivo tinha e que o U2 não grava, em palavras (ex.: "tabela dinâmica"). */
   naoGravados?: string[] | undefined;
 }
@@ -376,6 +453,12 @@ export interface Imagem {
   dy: number;
   largura: number;
   altura: number;
+  /** Parte cortada de cada lado, de 0 a 1 (negativa: sobra). */
+  recorte?: { l: number; t: number; r: number; b: number } | undefined;
+  /** Graus. */
+  giro?: number | undefined;
+  /** O `<xdr:pic>` do arquivo, quando tem mais do que a figura: corte, efeitos, link. A figura é "principal". */
+  quadro?: string | undefined;
 }
 
 export type EspecieDeControle = "botao" | "giro" | "rolagem";
@@ -460,6 +543,8 @@ export interface RegraCondicional {
   icones?: string | undefined;
   inverter?: boolean | undefined;
   mostrarValor?: boolean | undefined;
+  /** Barra de dados: o id do bloco x14 (em `Preservado.condicionais14`) com a cor dos negativos, o eixo… */
+  detalhes?: string | undefined;
 }
 
 /** Filtro da aba: a primeira linha do intervalo é o cabeçalho. Em cada coluna, os textos que continuam visíveis. */
@@ -510,6 +595,17 @@ export interface Tabela {
   /** Colunas (pelo título) com um painel de segmentação aberto. É do U2: não vai para o arquivo. */
   segmentacoes?: string[] | undefined;
   totaisColunas?: Array<{ funcao?: string | undefined; rotulo?: string | undefined }> | undefined;
+  /** O que veio no arquivo e o U2 não edita: números que segmentações e consultas citam, colunas calculadas… */
+  guardada?:
+    | {
+        id: number;
+        /** Nome que tinha no arquivo. */
+        nome?: string | undefined;
+        attrs: string;
+        colunas: Array<{ nome: string; id: number; attrs: string; calculada?: string; total?: string }>;
+        consulta?: string | undefined;
+      }
+    | undefined;
 }
 
 /** Nota presa a uma célula (o "comentário" clássico do Excel). */

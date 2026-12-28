@@ -1474,7 +1474,10 @@ await secao("Arquivo com recursos que o U2 não edita", async () => {
   await p.waitForTimeout(300);
   ok((await avisos(p)) === 0, "só vendo: sem aviso");
   await p.evaluate(() => window.__v.definirEditavel(true));
-  ok((await avisos(p)) === 1 && (await p.locator("[data-aviso-nao-gravados]").innerText()).includes("barras de dados"), "ao editar: avisa o que não será gravado");
+  ok((await avisos(p)) === 0, "ao editar: nada deste arquivo se perde, sem aviso");
+  // o que ainda se perde (raro) continua avisado
+  await p.evaluate(() => { window.__v.planilha.naoGravados = ["algumas formas"]; window.__v.definirEditavel(false); window.__v.definirEditavel(true); });
+  ok((await avisos(p)) === 1 && (await p.locator("[data-aviso-nao-gravados]").innerText()).includes("algumas formas"), "ao editar: avisa o que não será gravado");
   if (process.env.FOTOS) await p.screenshot({ path: `${process.env.FOTOS}/nao-gravados.png` });
   const coberto = await p.evaluate(() => {
     const a = document.querySelector("[data-aviso-nao-gravados]").getBoundingClientRect();
@@ -3894,6 +3897,89 @@ await secao("Controles e macros", async () => {
   ok((await cel.evaluate(() => window.__v.planilha.abas[0].controles[0].l)) === 3, "e o controle não sai do lugar");
   await ctx.close();
   ok(p.erros.length === 0, `sem erros no console (${p.erros[0] ?? ""})`);
+  await p.close();
+});
+
+await secao("Salvar devolve o que o U2 não edita", async () => {
+  const { unzipSync } = await import("fflate");
+  const bytes = [...readFileSync(new URL("../fixtures/guardado.xlsx", import.meta.url))];
+  const p = await abrir();
+  await p.evaluate((arr) => window.__v.abrir(new Uint8Array(arr)), bytes);
+  await p.waitForTimeout(400);
+  ok((await p.locator("[data-aviso-nao-gravados]").count()) === 0, "sem aviso de perda");
+  if (process.env.FOTOS) await p.screenshot({ path: `${process.env.FOTOS}/guardado.png` });
+  await clicar(p, 5, 0);
+  await p.keyboard.type("mudei");
+  await p.keyboard.press("Enter");
+  const [d] = await Promise.all([p.waitForEvent("download"), p.keyboard.press("Control+s")]);
+  const partes = Object.keys(unzipSync(readFileSync(await d.path())));
+  for (const x of ["slicers/", "slicerCaches/", "timelines/", "pivotTables/", "pivotCache/", "externalLinks/", "connections.xml", "queryTables/"]) ok(partes.some((n) => n.includes(x)), `voltou ${x}`);
+  await p.evaluate((arr) => window.__v.abrir(new Uint8Array(arr)), [...readFileSync(await d.path())]);
+  ok((await celula(p, 5, 0))?.texto === "mudei", "e a mudança também");
+  ok(p.erros.length === 0, `sem erros no console ${p.erros[0] ?? ""}`);
+  await p.close();
+});
+
+await secao("Atalhos do teclado escolhidos pela pessoa", async () => {
+  const p = await abrir();
+  p.setDefaultTimeout(6000);
+  const guia = (n) => p.locator("[data-u2-guias] button", { hasText: n }).first().click();
+  const campo = (id) => p.locator(`[data-atalho="${id}"]`);
+  const janela = p.locator("[role=dialog][aria-label='Atalhos do teclado']");
+  await clicar(p, 1, 1);
+  await p.keyboard.press("Control+/");
+  ok(await janela.isVisible(), "Ctrl+/ abre a janela");
+  await campo("mesclar").click();
+  await p.keyboard.press("Control+m");
+  ok((await campo("mesclar").innerText()) === "Ctrl+M", "apertar as teclas troca o atalho");
+  await campo("tachado").click();
+  await p.keyboard.press("Control+c");
+  ok((await janela.innerText()).includes("fixa"), "Ctrl+C é recusado");
+  await p.keyboard.press("x");
+  ok((await janela.innerText()).includes("Use Ctrl ou Alt"), "tecla sozinha é recusada");
+  await p.keyboard.press("Control+b");
+  ok((await janela.innerText()).includes("já é de Negrito") && (await campo("tachado").innerText()) === "nenhum", "avisa de quem é a tecla antes de tirar");
+  await janela.getByText("Usar aqui").click();
+  ok((await campo("tachado").innerText()) === "Ctrl+B" && (await campo("negrito").innerText()) === "nenhum", "a tecla muda de dono");
+  await campo("link").click();
+  await p.keyboard.press("Escape");
+  ok(await janela.isVisible() && (await campo("link").innerText()) === "Ctrl+K", "Esc desiste da troca sem fechar a janela");
+  await janela.locator("input[type=search]").fill("zoom");
+  ok((await janela.locator("[data-atalho]").count()) === 3 && (await campo("link").count()) === 0, "a busca filtra");
+  await janela.locator("input[type=search]").fill("");
+  if (process.env.FOTOS) await p.screenshot({ path: `${process.env.FOTOS}/atalhos.png` });
+  await janela.getByText("OK", { exact: true }).click();
+  await clicar(p, 1, 1);
+  const negrito = !!(await celula(p, 1, 1))?.estilo.negrito;
+  await p.keyboard.press("Control+b");
+  const e = (await celula(p, 1, 1))?.estilo;
+  ok(e?.tachado && !!e.negrito === negrito, "a tecla nova vale na grade");
+  const antes = await p.evaluate(() => window.__v.planilha.abas[0].mesclagens.length);
+  await clicar(p, 30, 1);
+  await p.keyboard.press("Shift+ArrowRight");
+  await p.keyboard.press("Control+m");
+  ok((await p.evaluate(() => window.__v.planilha.abas[0].mesclagens.length)) === antes + 1, "comando que não tinha atalho ganhou um");
+  await guia("Início");
+  ok((await p.locator("button[aria-label='Mesclar']").first().getAttribute("title")).endsWith("(Ctrl+M)") && (await p.locator("button[aria-label='Negrito']").first().getAttribute("title")) === "Negrito", "as dicas mostram o atalho escolhido");
+  await p.reload();
+  await p.waitForFunction(() => window.__v?.planilha);
+  ok(JSON.stringify(await p.evaluate(() => window.__v.atalhos)) === JSON.stringify({ negrito: [], tachado: ["Ctrl+B"], mesclar: ["Ctrl+M"] }), "ficam guardados no navegador");
+  await guia("Exibir");
+  await p.locator("button[aria-label='Atalhos do teclado']").first().click();
+  await janela.getByText("Voltar tudo ao padrão").click();
+  await janela.getByText("OK", { exact: true }).click();
+  ok((await p.evaluate(() => Object.keys(window.__v.atalhos).length + Object.keys(localStorage).filter((k) => k.includes("atalhos")).length)) === 0, "volta tudo ao padrão");
+  // escrevendo na célula: salvar grava o que foi digitado
+  await clicar(p, 2, 9);
+  await p.keyboard.type("5");
+  await p.keyboard.press("Enter");
+  await p.keyboard.type("7");
+  const [baixou] = await Promise.all([p.waitForEvent("download"), p.keyboard.press("Control+s")]);
+  ok(!!baixou && (await celula(p, 3, 9))?.texto === "7", "Ctrl+S no meio da digitação grava e salva");
+  await clicar(p, 4, 9);
+  await p.keyboard.press("Alt+=");
+  ok(/SUM|SOMA/i.test((await celula(p, 4, 9))?.formula ?? ""), "Alt+= soma");
+  ok(p.erros.length === 0, `sem erros no console ${p.erros[0] ?? ""}`);
   await p.close();
 });
 

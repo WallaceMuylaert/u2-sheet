@@ -1,5 +1,6 @@
 import { ajustarDiagrama } from "./formasEditar";
 import { strFromU8, unzipSync } from "fflate";
+import { Guardador } from "./guardar";
 import { Construtor } from "./construir";
 import { lerTema, resolverCor, type CorXml } from "./cores";
 import { LIMITE_DE_CELULAS, type Borda, type Celula, type Estilo, type EstiloCondicional, type Intervalo, type Planilha, type Valor } from "./model";
@@ -77,10 +78,11 @@ function corDe(d: DataView, o: number, tema: string[]): string | null {
 export function lerXlsb(bytes: Uint8Array, opcoes: OpcoesXlsb = {}): Planilha {
   let zip: Record<string, Uint8Array>;
   try {
-    zip = unzipSync(bytes, { filter: (f) => /^xl\/(workbook\.bin|_rels\/workbook\.bin\.rels|sharedStrings\.bin|styles\.bin|theme\/theme1\.xml|worksheets\/[^/]+\.bin|worksheets\/_rels\/[^/]+\.rels|drawings\/[^/]+\.xml|drawings\/_rels\/[^/]+\.rels|charts\/chart[^/]*\.xml|diagrams\/(?:data|drawing)[^/]*\.xml|media\/[^/]+|tables\/[^/]+\.bin)$/.test(f.name) });
+    zip = unzipSync(bytes, { filter: (f) => /\.rels$|^\[Content_Types\]\.xml$/.test(f.name) || /^xl\/(workbook\.bin|_rels\/workbook\.bin\.rels|sharedStrings\.bin|styles\.bin|theme\/theme1\.xml|worksheets\/[^/]+\.bin|worksheets\/_rels\/[^/]+\.rels|drawings\/[^/]+\.xml|drawings\/_rels\/[^/]+\.rels|charts\/chart[^/]*\.xml|diagrams\/(?:data|drawing)[^/]*\.xml|media\/[^/]+|tables\/[^/]+\.bin)$/.test(f.name) });
   } catch {
     throw new Error("Arquivo .xlsb inválido.");
   }
+  const guardador = new Guardador((c) => (zip[c] ? strFromU8(zip[c]!) : null));
   const wb = zip["xl/workbook.bin"];
   if (!wb) throw new Error("Arquivo .xlsb inválido: falta xl/workbook.bin.");
   const tema = lerTema(zip["xl/theme/theme1.xml"] ? strFromU8(zip["xl/theme/theme1.xml"]!) : null);
@@ -415,10 +417,11 @@ export function lerXlsb(bytes: Uint8Array, opcoes: OpcoesXlsb = {}): Planilha {
     }
     if (links.size) aba.links = links;
     try { // imagens e gráficos ficam em desenhos XML, como no .xlsx
-      const dz = lerDesenhosDaAba(`xl/${info.alvo}`, (c) => (zip[c] ? strFromU8(zip[c]!) : null), (c) => zip[c] ?? null);
+      const dz = lerDesenhosDaAba(`xl/${info.alvo}`, (c) => (zip[c] ? strFromU8(zip[c]!) : null), (c) => zip[c] ?? null, guardador);
       if (dz.graficos.length) aba.graficos = dz.graficos.map((g) => resolverTamanho(aba, g));
       if (dz.imagens.length) aba.imagens = dz.imagens.map((g) => resolverTamanho(aba, g));
       if (dz.formas.length) aba.preservado = { ...aba.preservado, formas: dz.formas.map((x) => ajustarDiagrama(aba, x)) };
+      for (const x of dz.diagramas) x.refazer(aba.preservado!.formas![x.forma]!);
     } catch {
       // desenho mal formado não impede abrir
     }
@@ -438,5 +441,7 @@ export function lerXlsb(bytes: Uint8Array, opcoes: OpcoesXlsb = {}): Planilha {
     }
   }
   if (!b.planilha.abas.length) throw new Error("Nenhuma planilha neste .xlsb.");
+  const guardado = guardador.concluir(bytes, zip, { vinculos: [], soltas: [], extensoes: [], caches: [], raiz: [], folhas: [] });
+  if (guardado) b.planilha.guardado = guardado;
   return b.planilha;
 }
