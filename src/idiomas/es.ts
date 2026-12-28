@@ -251,6 +251,7 @@ export const ES: Record<string, string> = {
   "Engenharia": "Ingeniería", "Banco de dados": "Base de datos", "Matriz dinâmica": "Matriz dinámica", "Mesclar através (cada linha)": "Combinar horizontalmente (cada fila)",
   "Inserir células…": "Insertar celdas…", "Excluir células…": "Eliminar celdas…", "Série…": "Serie…", "Ir para especial…": "Ir a especial…",
   "Limpar círculos": "Borrar círculos", "Automático": "Automático", "Manual (F9)": "Manual (F9)", "Zoom na seleção": "Zoom a la selección",
+  "Dividir janela": "Dividir ventana", "Divide a tela em painéis que rolam separados, na célula selecionada (F6 passa de um para o outro)": "Divide la pantalla en paneles que se desplazan por separado, en la celda seleccionada (F6 pasa de uno a otro)",
   "Ajusta o zoom para a seleção encher a tela": "Ajusta el zoom para que la selección llene la pantalla", "Quebras de página": "Saltos de página",
   "Mostra onde cada página impressa começa e termina": "Muestra dónde empieza y termina cada página impresa", "Página": "Página", "Congelar linha de cima": "Inmovilizar fila superior",
   "Mantém visível só a primeira linha": "Mantiene visible solo la primera fila", "Congelar primeira coluna": "Inmovilizar primera columna",

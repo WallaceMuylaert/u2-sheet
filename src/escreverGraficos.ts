@@ -1,6 +1,7 @@
 import { ancoraDePosicao, PALETA, posicaoAbsoluta } from "./grafico";
 import type { DadosGrafico } from "./grafico";
 import { comoClassico, marcaDoGrafico, URI_GRAFICO } from "./graficosExtras";
+import { quadroModerno, voltaComoVeio } from "./graficosModernos";
 import { xmlFormas } from "./preservar";
 import { URI_CASCATA, type Aba, type Flutuante, type Grafico, type SerieGrafico } from "./model";
 
@@ -59,8 +60,9 @@ const eixoVal = (id: number, cruza: number, pos: string, grade = true, lim?: Pic
  * `dados` são os números de agora: os tipos calculados (histograma, Pareto…) vão com eles escritos.
  */
 export function xmlDoGrafico(original: Grafico, dados?: DadosGrafico): string {
+  if (voltaComoVeio(original)) return original.xmlOriginal!;
   const marca = marcaDoGrafico(original);
-  if (!marca && original.xmlOriginal && !/\sr:id="/.test(original.xmlOriginal)) return original.xmlOriginal;
+  if (!marca && !original.moderno && original.xmlOriginal && !/\sr:id="/.test(original.xmlOriginal)) return original.xmlOriginal;
   const g = dados ? comoClassico(original, dados) : original;
   const series = g.series.map((s, i) => xmlSerie(g, s, i)).join("");
   let plot = "";
@@ -128,6 +130,8 @@ export function xmlDoDesenho(aba: Aba, objetos: Flutuante[], formas: string[] = 
     const corpo =
       g.tipo === "imagem"
         ? `<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${i + 2}" name="${X(g.nome ?? `Imagem ${i + 1}`)}"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="rId${i + 1}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${e(g.largura)}" cy="${e(g.altura)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic>`
+        : voltaComoVeio(g)
+          ? quadroModerno(g, i + 2, `Gráfico ${i + 1}`, e(g.largura), e(g.altura))
         : `<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${i + 2}" name="Gráfico ${i + 1}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rId${i + 1}"/></a:graphicData></a:graphic></xdr:graphicFrame>`;
     return `<xdr:oneCellAnchor><xdr:from><xdr:col>${a.c}</xdr:col><xdr:colOff>${e(a.dx)}</xdr:colOff><xdr:row>${a.l}</xdr:row><xdr:rowOff>${e(a.dy)}</xdr:rowOff></xdr:from><xdr:ext cx="${e(g.largura)}" cy="${e(g.altura)}"/>${corpo}<xdr:clientData/></xdr:oneCellAnchor>`;
   });

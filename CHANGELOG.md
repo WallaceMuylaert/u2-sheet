@@ -2,6 +2,13 @@
 
 Segue [Versionamento Semântico](https://semver.org/lang/pt-BR/). Enquanto a versão começa com `0.`, a API pode mudar entre versões.
 
+## [0.7.1] - 2026-12-28
+
+### Novo
+
+- **Dividir a janela** (Exibir → Dividir janela) em 2 ou 4 painéis que rolam separados. A barra se arrasta, dois cliques nela juntam de novo, F6 passa de um painel para o outro e Ctrl+Z desfaz. Abre e grava no `.xlsx`; nos outros formatos a divisão não vai para o arquivo.
+- **Gráficos do Excel 2016 em diante** (histograma, Pareto, caixa, treemap, explosão solar, funil e cascata) agora aparecem ao abrir um `.xlsx`. Antes ficavam de fora, com um aviso. Sem mudança, voltam ao arquivo no formato do Excel; mudados aqui, vão como o gráfico comum mais parecido. O gráfico de mapa ainda não abre.
+
 ## [0.7.0] - 2026-12-28
 
 ### Novo

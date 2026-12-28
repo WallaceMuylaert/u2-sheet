@@ -26,7 +26,7 @@ Abre o arquivo que a pessoa já tem, deixa editar e salva de volta em formato do
 
 ## Sumário
 
-[Uso](#uso) · [Edição](#edição) · [Fórmulas](#fórmulas) · [Tabelas, validação, notas e links](#tabelas-validação-notas-e-links) · [Tabela dinâmica](#tabela-dinâmica) · [Gráficos, imagens e formas](#gráficos-imagens-formas-e-minigráficos) · [Imprimir e PDF](#imprimir-e-pdf) · [Formatos](#formatos-que-abre) · [Arquivos grandes](#arquivos-grandes-e-desempenho) · [Celular e acessibilidade](#celular-e-acessibilidade) · [Faixa, tema e carregamento](#faixa-de-ferramentas-tema-e-tela-de-carregamento) · [Idiomas](#idiomas) · [Assistente de IA](#assistente-de-ia-mcp-e-linha-de-comando) · [Tempo real e versões](#versões-tempo-real-e-macros) · [API](#api) · [Desenvolvimento](#desenvolvimento) · [Limites](#o-que-ainda-não-tem)
+[Uso](#uso) · [Edição](#edição) · [Fórmulas](#fórmulas) · [Tabelas, validação, notas e links](#tabelas-validação-notas-e-links) · [Tabela dinâmica](#tabela-dinâmica) · [Gráficos, imagens e formas](#gráficos-imagens-formas-e-minigráficos) · [Imprimir e PDF](#imprimir-e-pdf) · [Formatos](#formatos-que-abre) · [Arquivos grandes](#arquivos-grandes-e-desempenho) · [Celular e acessibilidade](#celular-e-acessibilidade) · [Faixa, tema e carregamento](#faixa-de-ferramentas-tema-e-tela-de-carregamento) · [Idiomas](#idiomas) · [Assistente de IA](#assistente-de-ia-mcp-e-linha-de-comando) · [Tempo real e versões](#versões-tempo-real-e-macros) · [API](#api) · [Desenvolvimento](#desenvolvimento) · [Limites](#o-que-ainda-não-tem) · [Apoie](#-me-pague-um-café)
 
 ## Instalação
 
@@ -292,9 +292,9 @@ O `e2e` precisa do `npm run dev -- --port 5199` ligado e de `PLAYWRIGHT_CHROMIUM
 
 - **Análise:** cenários, Solver, tabela de dados e previsão.
 - **Fórmulas:** avaliar passo a passo e janela de inspeção.
-- **Gráficos:** histograma, Pareto, caixa, treemap, explosão solar e funil são salvos no `.xlsx` como o gráfico comum mais parecido (no U2 voltam iguais); os que o Excel cria nesses tipos ainda não são lidos. O gráfico dinâmico, no Excel, é um gráfico comum.
+- **Gráficos:** histograma, Pareto, caixa, treemap, explosão solar e funil são salvos no `.xlsx` como o gráfico comum mais parecido (no U2 voltam iguais). Os que o Excel cria nesses tipos abrem e, sem mudança, voltam como vieram. Falta o gráfico de mapa. O gráfico dinâmico, no Excel, é um gráfico comum.
 - **Objetos:** equação, WordArt, ícones, desenho à mão e caixas de seleção.
-- **Revisão e exibição:** ortografia, verificar acessibilidade, dividir a janela e gravar macros.
+- **Revisão e exibição:** ortografia, verificar acessibilidade e gravar macros.
 - **Conferência no Excel 365:** os arquivos salvos foram conferidos com LibreOffice e leitores independentes; a conferência no Excel de verdade está [em andamento](docs/TESTES-MANUAIS.md).
 - Excel 4 e anteriores; gravar `.xls` com senha (abrir funciona). Nos `.xls` e `.xlsb`, as matrizes literais (o `.xlsx` lê).
 - Tabela dinâmica do Excel: a do U2 vai para o `.xlsx` como tabela dinâmica de verdade, e as do Excel abrem como dinâmicas do U2. Vão só como células as que usam valores distintos, ano e mês juntos, filtro de um campo que não está nas linhas nem nas colunas, ou campo calculado com função; uma dinâmica do Excel com algo que o U2 não reproduz (outros resumos, grupos de números, várias na mesma aba ou a aba com outras coisas) abre só com os valores. A segmentação é um painel do U2 (no Excel não aparece).
@@ -306,6 +306,14 @@ Alguns recursos do arquivo original **não são gravados** ao salvar: segmentaç
 ## Contribua
 
 Achou uma planilha que não abre direito, ou sentiu falta de algo? [Abra uma issue](https://github.com/WallaceMuylaert/u2-sheet/issues), de preferência com um arquivo de exemplo sem dados pessoais. Se o U2 foi útil, uma ⭐ no repositório ajuda outras pessoas a encontrá-lo.
+
+## ☕ Me pague um café
+
+O U2 é gratuito e de código aberto, e vai continuar assim. Se ele ajudou você e puder apoiar, qualquer valor ajuda a manter o projeto:
+
+[**☕ Apoiar pelo GitHub Sponsors**](https://github.com/sponsors/WallaceMuylaert) (cartão, em dólar, de qualquer país)
+
+*Enjoying U2 Sheet? You can [buy me a coffee on GitHub Sponsors](https://github.com/sponsors/WallaceMuylaert).*
 
 ## Licença
 

@@ -20,7 +20,7 @@ Legenda do U2: ✅ feito · 🟡 parcial · ❌ falta. Caixinha: `[x]` quando o 
 ## Comparação com o checklist do próprio GridCraft (28/12/2026)
 
 Fonte: `docs/parity-checklist.md` e `docs/file-format-parity.md` do repositório deles (commit `62c8582`). Eles listam 296 comandos do Excel e
-declaram 282 prontos. O programa não foi aberto. **O U2 não tem tudo o que eles têm.** O que faltava aqui, conferido no nosso código (o marcado entrou na 0.7.0):
+declaram 282 prontos. O programa não foi aberto. **O U2 não tem tudo o que eles têm.** O que faltava aqui, conferido no nosso código (o marcado entrou na 0.7.0 ou na 0.7.1):
 
 | Área | Tem no GridCraft e falta no U2 | Prioridade | OK |
 | --- | --- | --- | --- |
@@ -37,13 +37,13 @@ declaram 282 prontos. O programa não foi aberto. **O U2 não tem tudo o que ele
 | Revisão | proteger a estrutura da pasta, intervalos editáveis, painel de comentários (próximo, anterior) | M | [ ] |
 | Revisão | ortografia, sinônimos, estatísticas da pasta, verificar acessibilidade | M | [ ] |
 | Exibir | visualização de quebra de página, congelar só a linha de cima ou a primeira coluna, zoom na seleção | A | [x] |
-| Exibir | dividir a janela em painéis que rolam separados | A | [ ] |
+| Exibir | dividir a janela em painéis que rolam separados | A | [x] |
 | Exibir | modos de exibição personalizados, nova janela, da direita para a esquerda | B | [ ] |
 | Automação | gravar, editar e rodar macros próprias | B | [ ] |
 | Arquivo | exportar HTML, abrir SYLK, senha para modificar | B | [ ] |
 | Idiomas | mais de 20 idiomas (a maioria só em parte; o U2 tem 3, completos) | B | [ ] |
 
-Ressalva: histograma, Pareto, caixa, treemap, explosão solar e funil são gravados no `.xlsx` como o gráfico comum mais parecido (o U2 reabre o original), e os que o Excel cria nesses tipos ainda não são lidos.
+Ressalva: histograma, Pareto, caixa, treemap, explosão solar e funil são gravados no `.xlsx` como o gráfico comum mais parecido (o U2 reabre o original). Os que o Excel cria nesses tipos abrem e, sem mudança, voltam ao arquivo como vieram (falta o de mapa).
 
 O que o **U2 tem e eles declaram não ter ou ter só em parte**:
 

@@ -1,5 +1,6 @@
 import { diagramaComoGrupo } from "./formasEditar";
 import { lerMarca, URI_GRAFICO } from "./graficosExtras";
+import { exigencia, lerModerno, REL_CHARTEX, resolverNomes } from "./graficosModernos";
 import { URI_CASCATA } from "./model";
 import { attr, decodificar, els, primeiro } from "./xml";
 import { autossuficiente } from "./preservar";
@@ -172,13 +173,15 @@ export function lerDesenhosDaAba(caminhoDaAba: string, ler: (p: string) => strin
       const ch = /<(?:\w+:)?chart\s[^>]*?r:id="([^"]+)"/.exec(a);
       if (ch) {
         const alvo = relsDes.get(ch[1]!);
-        const xmlChart = alvo ? ler(alvo.alvo) : null;
-        const dados = xmlChart ? lerGrafico(xmlChart) : null;
+        const moderno = !!alvo && alvo.tipo === REL_CHARTEX;
+        const cru = alvo ? ler(alvo.alvo) : null;
+        const xmlChart = cru && moderno ? resolverNomes(cru, ler("xl/workbook.xml")) : cru;
+        const dados = !xmlChart ? null : moderno ? lerModerno(xmlChart, avisos) : lerGrafico(xmlChart);
         if (!xmlChart || !dados) {
           avisos.push("gráficos de tipos que o U2 não conhece");
           continue;
         }
-        const g: Grafico = { ...dados, ...posicao, ...tamanho, xmlOriginal: xmlChart };
+        const g: Grafico = { ...dados, ...posicao, ...tamanho, xmlOriginal: xmlChart, ...(moderno ? { moderno: exigencia(a, desenho) } : {}) };
         if (fim || (g.largura > 0 && g.altura > 0)) graficos.push(completar(g));
         continue;
       }

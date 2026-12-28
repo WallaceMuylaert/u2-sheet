@@ -255,6 +255,7 @@ export const EN: Record<string, string> = {
   "Engenharia": "Engineering", "Banco de dados": "Database", "Matriz dinâmica": "Dynamic array", "Mesclar através (cada linha)": "Merge across (each row)",
   "Inserir células…": "Insert cells…", "Excluir células…": "Delete cells…", "Série…": "Series…", "Ir para especial…": "Go to special…", "Limpar círculos": "Clear circles", "Automático": "Automatic",
   "Manual (F9)": "Manual (F9)", "Zoom na seleção": "Zoom to selection", "Ajusta o zoom para a seleção encher a tela": "Adjusts the zoom so the selection fills the screen",
+  "Dividir janela": "Split window", "Divide a tela em painéis que rolam separados, na célula selecionada (F6 passa de um para o outro)": "Splits the screen into panes that scroll separately, at the selected cell (F6 moves between them)",
   "Quebras de página": "Page breaks", "Mostra onde cada página impressa começa e termina": "Shows where each printed page starts and ends", "Página": "Page", "Congelar linha de cima": "Freeze top row",
   "Mantém visível só a primeira linha": "Keeps only the first row visible", "Congelar primeira coluna": "Freeze first column",
   "Mantém visível só a primeira coluna": "Keeps only the first column visible", "Primeira coluna": "First column",

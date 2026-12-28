@@ -158,6 +158,8 @@ export interface Grafico {
   altura: number;
   /** XML original do arquivo: se o gráfico não foi alterado na estrutura, é gravado como veio (preserva o estilo do Excel). */
   xmlOriginal?: string | undefined;
+  /** Veio no formato novo do Excel ("chartEx"): o que o desenho exige para ele aparecer. Só vale junto com `xmlOriginal`. */
+  moderno?: { prefixo: string; uri: string } | undefined;
 }
 
 export interface Aba {
@@ -176,6 +178,8 @@ export interface Aba {
   mesclagens: Mesclagem[];
   congelarLinhas: number;
   congelarColunas: number;
+  /** Janela dividida em painéis que rolam separados (não vale junto com os congelados). */
+  dividir?: Divisao | undefined;
   ocultaLinhas: Set<number>;
   ocultaColunas: Set<number>;
   /** Nível de agrupamento de cada linha e coluna (1 a 7); o que não está no mapa está fora de grupos. */
@@ -212,6 +216,19 @@ export interface FaixaDeEstilo {
 }
 
 /** Partes do arquivo guardadas para não se perderem ao salvar. Os textos são XML do próprio arquivo. */
+/** Medidas em px sem zoom. */
+export interface Divisao {
+  /** Largura do painel da esquerda e altura do de cima (0 = sem divisão naquele sentido). */
+  x: number;
+  y: number;
+  /** Rolagem do painel da esquerda e do de cima. */
+  sx: number;
+  sy: number;
+  /** Rolagem do painel da direita e do de baixo. */
+  dx: number;
+  dy: number;
+}
+
 export interface Preservado {
   protecao?: string | undefined;
   corAba?: string | undefined;

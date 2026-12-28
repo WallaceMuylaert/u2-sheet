@@ -2855,6 +2855,107 @@ await secao("Gráficos recomendados, tipos novos e gráfico dinâmico", async ()
   await p.close();
 });
 
+await secao("Dividir a janela em painéis", async () => {
+  const p = await abrir();
+  p.setDefaultTimeout(8000);
+  await comDados(p, Array.from({ length: 200 }, (_, i) => Array.from({ length: 30 }, (_, j) => `${i + 1}.${j + 1}`).join(";")).join("\n"));
+  const div = () => p.evaluate(() => window.__v.planilha.abas[0].dividir ?? null);
+  const sel = () => ativa(p);
+  await clicar(p, 6, 3);
+  await guia(p, "Exibir");
+  const caixa = await p.locator("canvas").first().boundingBox();
+  await p.getByRole("button", { name: "Dividir janela" }).click();
+  const d = await div();
+  ok(d && d.x > 100 && d.y > 100 && d.sx === 0 && Math.abs(d.dy - d.y) < 2, `divide na célula selecionada, sem nada sair do lugar (${JSON.stringify(d)})`);
+  const [cx, cy] = [caixa.x + 46 + d.x, caixa.y + 24 + d.y];
+  // rodinha: cada painel rola sozinho
+  await p.mouse.move(cx + 80, cy + 80);
+  await p.mouse.wheel(0, 1000);
+  await p.waitForTimeout(150);
+  let v = await div();
+  ok(v.sy === 0 && v.dy > d.dy + 900, "a rodinha embaixo não mexe no painel de cima");
+  await p.mouse.move(cx + 80, cy - 40);
+  await p.mouse.wheel(0, 200);
+  await p.waitForTimeout(150);
+  const w = await div();
+  ok(w.sy === 200 && w.dy === v.dy, "a rodinha em cima não mexe no de baixo");
+  // clicar em cada painel acerta a célula daquele painel
+  await p.mouse.click(cx - 20, cy - 12);
+  const emCima = await sel();
+  await p.mouse.click(cx + 20, cy + 12);
+  const embaixo = await sel();
+  const conta = await p.evaluate(({ x, y }) => { const a = window.__v.planilha.abas[0]; let l = 0; let s = 0; while (s + (a.alturasLinhas.get(l) ?? a.alturaPadrao) <= y) s += a.alturasLinhas.get(l++) ?? a.alturaPadrao; return l; }, { x: 0, y: w.sy + d.y - 12 });
+  ok(emCima.l === conta && emCima.c === 2 && embaixo.l > 45 && embaixo.c === 3, `o clique acerta a célula de cada painel (${JSON.stringify([emCima, embaixo, conta])})`);
+  // teclado rola o painel em uso; digitar grava na célula certa
+  await p.mouse.click(cx + 20, cy - 12);
+  const antes = await div();
+  for (let i = 0; i < 6; i++) await p.keyboard.press("ArrowDown");
+  v = await div();
+  ok(v.sy > antes.sy && v.dy === antes.dy, "as setas rolam só o painel onde está a célula");
+  const alvo = await sel();
+  await p.keyboard.type("oi");
+  const ed = await p.locator("[data-editor]").first().boundingBox();
+  ok(ed && ed.y > caixa.y + 20 && ed.y + ed.height <= cy + 2, `o campo de digitar aparece no painel em uso (${JSON.stringify([ed, caixa.y, cy])})`);
+  if (process.env.FOTOS) await p.screenshot({ path: `${process.env.FOTOS}/dividida.png` });
+  await p.keyboard.press("Enter");
+  ok(await p.evaluate((a) => window.__v.planilha.abas[0].celulas.get(`${a.l},${a.c}`).texto === "oi", alvo), "e grava na célula certa");
+  await p.keyboard.press("F6");
+  await p.keyboard.press("ArrowDown");
+  v = await div();
+  const f6 = await sel();
+  ok(f6.l === alvo.l + 2, "F6 passa para outro painel sem perder a célula");
+  // arrastar a barra muda o tamanho; até a borda, some
+  await p.mouse.move(cx - 2, caixa.y + 200);
+  await p.mouse.down();
+  await p.mouse.move(cx + 60, caixa.y + 200, { steps: 4 });
+  await p.mouse.up();
+  ok(Math.abs((await div()).x - d.x - 62) < 2, "arrastar a barra muda o tamanho do painel");
+  await p.keyboard.press("Control+z");
+  ok(Math.abs((await div()).x - d.x) < 1, "Ctrl+Z volta");
+  await p.mouse.move(cx - 2, caixa.y + 200);
+  await p.mouse.down();
+  await p.mouse.move(caixa.x + 48, caixa.y + 200, { steps: 4 });
+  await p.mouse.up();
+  v = await div();
+  ok(v.x === 0 && v.y > 0, "arrastar até a borda tira a divisão daquele lado");
+  ok(await p.evaluate(() => { const x = window.__lib.lerXlsx(window.__v.exportar("xlsx")).abas[0].dividir; return x && x.x === 0 && Math.abs(x.y - window.__v.planilha.abas[0].dividir.y) < 1; }), "grava no .xlsx e volta dividida");
+  await p.mouse.dblclick(caixa.x + 300, cy - 2);
+  ok((await div()) === null, "dois cliques na barra juntam os painéis");
+  await clicar(p, 1, 1);
+  await p.getByRole("button", { name: "Dividir janela" }).click();
+  await guia(p, "Layout");
+  await p.getByRole("button", { name: "Congelar linha de cima" }).click();
+  ok(await p.evaluate(() => { const a = window.__v.planilha.abas[0]; return !a.dividir && a.congelarLinhas === 1; }), "congelar tira a divisão");
+  ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
+  await p.close();
+});
+
+await secao("Janela dividida no celular", async () => {
+  const { ctx, p, dedo } = await abrirCelular(390, 664);
+  await p.evaluate(() => {
+    const v = window.__v;
+    v.planilha.abas[0].dividir = { x: 0, y: 160, sx: 0, sy: 0, dx: 0, dy: 0 };
+    v.definirZoom(1.01); v.definirZoom(1);
+  });
+  await p.waitForTimeout(150);
+  const c = await p.locator("canvas").first().boundingBox();
+  const div = () => p.evaluate(() => window.__v.planilha.abas[0].dividir);
+  const arrastar = async (y1, y2) => {
+    await dedo("touchStart", [[c.x + 150, y1]]);
+    for (let i = 1; i <= 6; i++) { await dedo("touchMove", [[c.x + 150, y1 + ((y2 - y1) * i) / 6]]); await p.waitForTimeout(16); }
+    await dedo("touchEnd", []);
+    await p.waitForTimeout(300);
+  };
+  const a = await div();
+  await arrastar(c.y + 150, c.y + 50);
+  const d = await div();
+  ok(d.sy > 60 && Math.abs(d.dy - a.dy) < 2, `o dedo rola só o painel de cima (${JSON.stringify([a, d])})`);
+  await arrastar(c.y + 300, c.y + 200);
+  const e = await div();
+  ok(e.sy === d.sy && e.dy > d.dy + 40, `e só o de baixo (${JSON.stringify(e)})`);
+  await ctx.close();
+});
+
 await b.close();
 console.log(`\n${total - falhas}/${total} verificações ok`);
 process.exit(falhas ? 1 : 0);

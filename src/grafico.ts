@@ -261,6 +261,10 @@ export interface Retangulo {
   h: number;
 }
 
+/** O que o Excel soma à divisão da janela por causa dos cabeçalhos (1/20 de ponto). */
+export const CABECALHO_X = 390;
+export const CABECALHO_Y = 300;
+
 /** Quantos px do canto (0,0) da planilha até o canto superior esquerdo do gráfico. */
 export function posicaoAbsoluta(aba: Aba, g: { l: number; c: number; dx: number; dy: number }): { x: number; y: number } {
   let x = g.dx;

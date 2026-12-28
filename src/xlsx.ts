@@ -3,7 +3,7 @@ import { nomeDoPronto } from "./estilosPadrao";
 import { strFromU8, unzipSync } from "fflate";
 import { lerImagensNaCelula, type ImagemNaCelula } from "./imagemNaCelula";
 import { PAPEL_PADRAO, papelDoCodigo } from "./papel";
-import { ancoraDePosicao, posicaoAbsoluta } from "./grafico";
+import { ancoraDePosicao, CABECALHO_X, CABECALHO_Y, posicaoAbsoluta } from "./grafico";
 import { lerCondicionais, lerDxfs } from "./condicionalXlsx";
 import { lerValidacoes } from "./validacao";
 import { caminhoDasRelacoes, lerDesenhosDaAba, relacoes } from "./leitorGraficos";
@@ -244,6 +244,19 @@ interface ContextoDaAba {
   imagensVm?: Map<number, ImagemNaCelula>;
 }
 
+/** Janela dividida: a medida vem em 1/20 de ponto e conta os cabeçalhos. Só depois de ler larguras e alturas. */
+function lerDivisao(aba: Aba, pane: El, cima: string | null): void {
+  const px = (k: string, cab: number): number => {
+    const n = Number(attr(pane, k) ?? 0);
+    return n > 0 && Number.isFinite(n) ? Math.max(8, (n - cab) / 15) : 0;
+  };
+  const [x, y] = [px("xSplit", CABECALHO_X), px("ySplit", CABECALHO_Y)];
+  if (!x && !y) return;
+  const canto = (ref: string | null): { x: number; y: number } => posicaoAbsoluta(aba, { ...lerReferencia(ref ?? "A1"), dx: 0, dy: 0 });
+  const [a, b] = [canto(cima), canto(attr(pane, "topLeftCell"))];
+  aba.dividir = { x, y, sx: x ? a.x : 0, sy: y ? a.y : 0, dx: b.x, dy: b.y };
+}
+
 function lerAba(nome: string, xmlCompleto: string, { compartilhadas, estilos, regiao, maxCelulas, base1904, avisar, imagensVm }: ContextoDaAba): Aba {
   const aba: Aba = {
     nome, linhas: 0, colunas: 0, celulas: new Map(), largurasColunas: new Map(), alturasLinhas: new Map(),
@@ -259,7 +272,7 @@ function lerAba(nome: string, xmlCompleto: string, { compartilhadas, estilos, re
   const view = primeiro(xml, "sheetView");
   if (attr(view, "showGridLines") === "0" || attr(view, "showGridLines") === "false") aba.mostrarGrade = false;
   const pane = primeiro(view?.miolo ?? "", "pane");
-  if (pane && attr(pane, "state") === "frozen") {
+  if (pane && /^frozen/.test(attr(pane, "state") ?? "")) {
     aba.congelarColunas = Number(attr(pane, "xSplit") ?? 0);
     aba.congelarLinhas = Number(attr(pane, "ySplit") ?? 0);
   }
@@ -395,6 +408,7 @@ function lerAba(nome: string, xmlCompleto: string, { compartilhadas, estilos, re
     const f = lerReferencia(b ?? a);
     aba.mesclagens.push({ l1: i.l, c1: i.c, l2: f.l, c2: f.c });
   }
+  if (pane && !/^frozen/.test(attr(pane, "state") ?? "")) lerDivisao(aba, pane, attr(view, "topLeftCell"));
   return aba;
 }
 
@@ -446,7 +460,7 @@ function lerNomesDefinidos(workbook: string, porIndice: Map<number, Aba>): NomeD
   for (const d of els(workbook, "definedName")) {
     const nome = attr(d, "name");
     const ref = decodificar(d.miolo).trim();
-    if (!nome || nome.startsWith("_xlnm.") || !ref || /#REF!/.test(ref)) continue;
+    if (!nome || nome.startsWith("_xlnm.") || nome.startsWith("_xlchart.") || !ref || /#REF!/.test(ref)) continue;
     const local = attr(d, "localSheetId");
     if (local === null || local === undefined) globais.push({ nome, ref });
     else {

@@ -181,6 +181,7 @@ export interface AcoesFaixa {
   congelarPrimeira(qual: "linha" | "coluna"): void;
   /** Aumenta (ou diminui) o zoom até a seleção encher a tela. */
   zoomSelecao(): void;
+  alternarDivisao(): void;
   /** Mostra onde cada página impressa começa e termina. */
   alternarPaginas(): void;
   alternarTema(): void;
@@ -199,6 +200,7 @@ export interface EstadoFaixa {
   barraDeFormula: boolean;
   congelado: boolean;
   paginas: boolean;
+  dividida: boolean;
   mostrarFormulas: boolean;
   calculoManual: boolean;
   temSelecao: boolean;
@@ -292,6 +294,7 @@ const ICONES: Record<string, string> = {
   preencherBaixo: "M12 4v14 M7 13l5 5 5-5 M5 21h14",
   direita: "M4 12h14 M13 7l5 5-5 5 M21 5v14",
   congelar: "M3 4h18v16H3z M3 10h18 M9 10v10",
+  dividir: "M3 4h18v6H3z M3 14h18v6H3z",
   ocultar: "M3 12s4-7 9-7 9 7 9 7-4 7-9 7-9-7-9-7z M4 4l16 16",
   reexibir: "M3 12s4-7 9-7 9 7 9 7-4 7-9 7-9-7-9-7z M12 9a3 3 0 100 6 3 3 0 000-6",
   larguras: "M4 12h16 M7 9l-3 3 3 3 M17 9l3 3-3 3 M12 4v16",
@@ -535,6 +538,7 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
   const bBarra = botao("Barra de fórmulas", "Mostra ou esconde a barra com o conteúdo da célula", a.alternarBarraDeFormula, { texto: "fx", grande: true, rotulo: "Barra de fórmulas" });
   const bTema = botao("Tema escuro", "Alterna entre o tema claro e o escuro", a.alternarTema, { icone: "tema", grande: true, rotulo: "Tema escuro" });
   const bZoomSel = botao("Zoom na seleção", "Ajusta o zoom para a seleção encher a tela", a.zoomSelecao, { icone: "lupa", grande: true, rotulo: "Zoom na seleção" });
+  const bDividir = botao("Dividir janela", "Divide a tela em painéis que rolam separados, na célula selecionada (F6 passa de um para o outro)", a.alternarDivisao, { icone: "dividir", grande: true, rotulo: "Dividir janela" });
   const bPaginas = botao("Quebras de página", "Mostra onde cada página impressa começa e termina", a.alternarPaginas, { icone: "area", grande: true, rotulo: "Quebras de página" });
   const bCongLinha = botao("Congelar linha de cima", "Mantém visível só a primeira linha", () => a.congelarPrimeira("linha"), { icone: "congelar", grande: true, rotulo: "Linha de cima" });
   const bCongColuna = botao("Congelar primeira coluna", "Mantém visível só a primeira coluna", () => a.congelarPrimeira("coluna"), { icone: "congelar", grande: true, rotulo: "Primeira coluna" });
@@ -803,7 +807,7 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
 
   layout = [grupo(bImprimir), ...layout.slice(0, ed ? 1 : 0), grupo(bCongelar, bCongLinha, bCongColuna), grupo(bColunas, bLinhas), ...layout.slice(ed ? 1 : 0)];
   const bIdioma = a.idioma ? botao("Idioma", "Idioma da interface", (e) => menu(e.currentTarget as HTMLElement, NOMES_IDIOMAS.map(([i, nome]): ItemMenu => [nome, () => a.idioma!(i), i === idiomaAtual()])), { icone: "globo", grande: true, rotulo: "Idioma" }) : null;
-  const exibir = [grupo(bMenos, bZoom, bMais, bZoomSel), grupo(bPaginas), grupo(bGrade, bCab, bBarra), grupo(bTema, ...(bIdioma ? [bIdioma] : []))];
+  const exibir = [grupo(bMenos, bZoom, bMais, bZoomSel), grupo(bPaginas, bDividir), grupo(bGrade, bCab, bBarra), grupo(bTema, ...(bIdioma ? [bIdioma] : []))];
 
   const nomes = ["Início", ...(ed ? ["Inserir", "Dados", "Fórmulas", "Revisão"] : []), "Layout", "Exibir"];
   const paineis = [inicio, ...(ed ? [inserir, dados, formulas, revisao] : []), layout, exibir];
@@ -1025,6 +1029,7 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
       marcar(bBarra, e.barraDeFormula);
       marcar(bTema, e.escuro);
       marcar(bPaginas, e.paginas);
+      marcar(bDividir, e.dividida);
       manual = e.calculoManual;
       if (ctl.verFormulas) marcar(ctl.verFormulas, e.mostrarFormulas);
       const rot = bCongelar.querySelector<HTMLElement>("[data-rotulo]");

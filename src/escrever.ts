@@ -11,7 +11,8 @@ function recolhidaAbaixo(aba: Aba, eixo: Eixo, k: number): boolean {
   return !!g && recolhido(aba, eixo, g);
 }
 import { indiceParaColuna } from "./xlsx";
-import type { Aba, Borda, Celula, Estilo, Planilha } from "./model";
+import { ancoraDePosicao, CABECALHO_X, CABECALHO_Y } from "./grafico";
+import type { Aba, Borda, Celula, Divisao, Estilo, Planilha } from "./model";
 import { precisaDeMarcaDinamica } from "./formulas";
 import { FORMATOS_EMBUTIDOS } from "./numfmt";
 import { xmlCondicionais } from "./condicionalXlsx";
@@ -23,6 +24,7 @@ import { xmlValidacoes } from "./validacao";
 import { xmlTabela } from "./tabela";
 import { novoGuid, xmlComentarios, xmlConversas, xmlLinks, xmlPessoas, xmlVmlDasNotas } from "./notas";
 import { xmlDoDesenho, xmlDoGrafico } from "./escreverGraficos";
+import { MIME_CHARTEX, REL_CHARTEX, voltaComoVeio } from "./graficosModernos";
 
 /** Grava a planilha em .xlsx. Guarda o que o leitor entende: valores, fórmulas, estilos, mesclagens, tamanhos, painéis congelados. */
 
@@ -184,11 +186,29 @@ function xmlAba(aba: Aba, compartilhadas: Map<string, number>, lista: string[], 
   const topo = `${indiceParaColuna(aba.congelarColunas)}${aba.congelarLinhas + 1}`;
   const painel = congelado
     ? `<pane${aba.congelarColunas ? ` xSplit="${aba.congelarColunas}"` : ""}${aba.congelarLinhas ? ` ySplit="${aba.congelarLinhas}"` : ""} topLeftCell="${topo}" activePane="${aba.congelarLinhas && aba.congelarColunas ? "bottomRight" : aba.congelarLinhas ? "bottomLeft" : "topRight"}" state="frozen"/>`
-    : "";
+    : aba.dividir
+      ? xmlDivisao(aba, aba.dividir)
+      : "";
   const mesclas = aba.mesclagens.map((m) => `<mergeCell ref="${indiceParaColuna(m.c1)}${m.l1 + 1}:${indiceParaColuna(m.c2)}${m.l2 + 1}"/>`);
 
   const ajuste = ajusteDePagina(aba);
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet ${NS} ${NS_R}>${guardado?.corAba || ajuste || aba.codigoVba ? `<sheetPr${aba.codigoVba ? ` codeName="${escaparXml(aba.codigoVba)}"` : ""}>${guardado?.corAba ?? ""}${ajuste ? '<pageSetUpPr fitToPage="1"/>' : ""}</sheetPr>` : ""}<sheetViews><sheetView workbookViewId="0"${aba.mostrarGrade ? "" : ' showGridLines="0"'}${guardado?.vista ?? ""}>${painel}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="${aba.alturaPadrao * 0.75}" defaultColWidth="${larguraEmCaracteres(aba.larguraPadrao)}"${nivelMaximo(aba, "linhas") ? ` outlineLevelRow="${nivelMaximo(aba, "linhas")}"` : ""}${nivelMaximo(aba, "colunas") ? ` outlineLevelCol="${nivelMaximo(aba, "colunas")}"` : ""}/>${cols.length ? `<cols>${cols.join("")}</cols>` : ""}<sheetData>${linhas.join("")}</sheetData>${guardado?.protecao ?? ""}${xmlFiltro(aba)}${mesclas.length ? `<mergeCells count="${mesclas.length}">${mesclas.join("")}</mergeCells>` : ""}${condicionais}${xmlValidacoes(aba.validacoes ?? [], (m) => `${indiceParaColuna(m.c1)}${m.l1 + 1}:${indiceParaColuna(m.c2)}${m.l2 + 1}`)}${links}${xmlPagina(aba)}${temDesenho ? '<drawing r:id="rId1"/>' : ""}${vml ? `<legacyDrawing r:id="${vml}"/>` : ""}${tabelas.length ? `<tableParts count="${tabelas.length}">${tabelas.map((id) => `<tablePart r:id="${id}"/>`).join("")}</tableParts>` : ""}${xmlExtensoes(guardado, xmlDinamica(aba))}</worksheet>`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet ${NS} ${NS_R}>${guardado?.corAba || ajuste || aba.codigoVba ? `<sheetPr${aba.codigoVba ? ` codeName="${escaparXml(aba.codigoVba)}"` : ""}>${guardado?.corAba ?? ""}${ajuste ? '<pageSetUpPr fitToPage="1"/>' : ""}</sheetPr>` : ""}<sheetViews><sheetView workbookViewId="0"${aba.mostrarGrade ? "" : ' showGridLines="0"'}${aba.dividir && !congelado ? ` topLeftCell="${cantoDaDivisao(aba, aba.dividir).cima}"` : ""}${guardado?.vista ?? ""}>${painel}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="${aba.alturaPadrao * 0.75}" defaultColWidth="${larguraEmCaracteres(aba.larguraPadrao)}"${nivelMaximo(aba, "linhas") ? ` outlineLevelRow="${nivelMaximo(aba, "linhas")}"` : ""}${nivelMaximo(aba, "colunas") ? ` outlineLevelCol="${nivelMaximo(aba, "colunas")}"` : ""}/>${cols.length ? `<cols>${cols.join("")}</cols>` : ""}<sheetData>${linhas.join("")}</sheetData>${guardado?.protecao ?? ""}${xmlFiltro(aba)}${mesclas.length ? `<mergeCells count="${mesclas.length}">${mesclas.join("")}</mergeCells>` : ""}${condicionais}${xmlValidacoes(aba.validacoes ?? [], (m) => `${indiceParaColuna(m.c1)}${m.l1 + 1}:${indiceParaColuna(m.c2)}${m.l2 + 1}`)}${links}${xmlPagina(aba)}${temDesenho ? '<drawing r:id="rId1"/>' : ""}${vml ? `<legacyDrawing r:id="${vml}"/>` : ""}${tabelas.length ? `<tableParts count="${tabelas.length}">${tabelas.map((id) => `<tablePart r:id="${id}"/>`).join("")}</tableParts>` : ""}${xmlExtensoes(guardado, xmlDinamica(aba))}</worksheet>`;
+}
+
+/** Células do canto de cima de cada lado da divisão. */
+function cantoDaDivisao(aba: Aba, d: Divisao): { cima: string; baixo: string } {
+  const ref = (x: number, y: number): string => {
+    const a = ancoraDePosicao(aba, x, y);
+    return `${indiceParaColuna(a.c)}${a.l + 1}`;
+  };
+  return { cima: ref(d.x ? d.sx : d.dx, d.y ? d.sy : d.dy), baixo: ref(d.dx, d.dy) };
+}
+
+/** Divisão que rola: medida em 1/20 de ponto, contando os cabeçalhos (como o Excel grava). */
+function xmlDivisao(aba: Aba, d: Divisao): string {
+  const x = d.x ? ` xSplit="${Math.round(d.x * 15) + CABECALHO_X}"` : "";
+  const y = d.y ? ` ySplit="${Math.round(d.y * 15) + CABECALHO_Y}"` : "";
+  return `<pane${x}${y} topLeftCell="${cantoDaDivisao(aba, d).baixo}" activePane="${d.x && d.y ? "bottomRight" : d.y ? "bottomLeft" : "topRight"}"/>`;
 }
 
 /** A definição da tabela dinâmica do U2, numa extensão que os outros programas ignoram. */
@@ -315,6 +335,11 @@ export function escreverXlsx(p: Planilha): Uint8Array {
         return rel(k + 1, "image", `../media/${nome}`);
       }
       const n = ++nGraficos;
+      if (voltaComoVeio(g)) {
+        arquivos[`xl/charts/chartEx${n}.xml`] = strToU8(g.xmlOriginal!);
+        extras.push(`<Override PartName="/xl/charts/chartEx${n}.xml" ContentType="${MIME_CHARTEX}"/>`);
+        return rel(k + 1, "chart", `../charts/chartEx${n}.xml`).replace(/Type="[^"]*"/, `Type="${REL_CHARTEX}"`);
+      }
       arquivos[`xl/charts/chart${n}.xml`] = strToU8(xmlDoGrafico(g, dadosDoGrafico(p, i, g)));
       extras.push(`<Override PartName="/xl/charts/chart${n}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>`);
       return rel(k + 1, "chart", `../charts/chart${n}.xml`);

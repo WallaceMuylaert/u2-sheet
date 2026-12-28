@@ -1,4 +1,4 @@
-import { chave, type Aba, type Celula, type Estilo, type Flutuante, type Grafico, type Imagem, type RegraCondicional, type Intervalo, type Validacao, type Tabela, type EstiloCondicional, type Comentario, type Link, type TipoGrafico, type Planilha, type Preservado, type Filtro } from "./model";
+import { chave, type Aba, type Celula, type Estilo, type Flutuante, type Grafico, type Imagem, type RegraCondicional, type Intervalo, type Validacao, type Tabela, type EstiloCondicional, type Comentario, type Divisao, type Link, type TipoGrafico, type Planilha, type Preservado, type Filtro } from "./model";
 import { ajusteDoEstiloPronto } from "./estilosPadrao";
 import { comandoAgrupar, comandoAlternarGrupo, comandoDesagrupar, comandoMostrarNivel, grupoDoResumo, nivelDe, nivelMaximo, recolhido } from "./grupos";
 import { MARGENS_PRONTAS, PAPEIS, PAPEL_PADRAO, POLEGADA_EM_CM, type Papel } from "./papel";
@@ -115,6 +115,8 @@ const LARG_CAB_PADRAO = 46;
 /** Lado do quadradinho de + e − do resumo de um grupo. */
 const SINAL = 10;
 const ALT_CAB_PADRAO = 24;
+/** Grossura da barra que divide a janela, em px da tela. */
+const BARRA_DIVISAO = 5;
 const PX = 96 / 72;
 /** Teto de linhas/colunas desenhadas na rolagem (o navegador limita a altura de uma área rolável). */
 /** p1 e p2 são as duas pontas de uma linha. */
@@ -235,6 +237,7 @@ interface FotoVista {
   alturas: Map<number, number>;
   recolhidas: Set<number>;
   congelar: [number, number];
+  dividir: Divisao | undefined;
 }
 
 const diferencas = (a: Map<number, number>, b: Map<number, number>): number[] => [...new Set([...a.keys(), ...b.keys()])].filter((k) => a.get(k) !== b.get(k));
@@ -515,12 +518,51 @@ export class VisualizadorPlanilha {
     }, true);
     if (this.#carregando) container.append(this.#carregando.el);
     if (opcoes.colaboracao) this.#iniciarColaboracao(opcoes.colaboracao);
-    this.#rolagem.addEventListener("scroll", () => this.#agendar());
-    this.#rolagem.addEventListener("pointerdown", (e) => this.#apertar(e));
-    this.#rolagem.addEventListener("pointermove", (e) => this.#mover(e));
-    this.#rolagem.addEventListener("pointerup", (e) => this.#soltar(e));
+    this.#rolagem.addEventListener("scroll", () => {
+      const aba = this.#aba;
+      if (aba?.dividir) aba.dividir = { ...aba.dividir, dx: this.#rolagem.scrollLeft / this.#zoom, dy: this.#rolagem.scrollTop / this.#zoom };
+      this.#agendar();
+    });
+    this.#rolagem.addEventListener("wheel", (e) => this.#rodinha(e), { passive: false });
+    this.#rolagem.addEventListener("pointerdown", (e) => {
+      const barra = e.button === 0 ? this.#barraSob(e) : null;
+      if (barra && this.#aba) {
+        e.preventDefault();
+        this.#confirmarEdicao();
+        this.#esconderAcoes();
+        // a barra não pula para baixo do ponteiro: guarda a distância de onde foi pega
+        const p = this.#pontoDe(e);
+        this.#arrasteDivisao = { ...barra, px: this.#divisao!.x - p.px, py: this.#divisao!.y - p.py, antes: this.#fotoDaVista(this.#aba) };
+        this.#rolagem.setPointerCapture(e.pointerId);
+        return;
+      }
+      if (this.#divisao && !this.#toques.size) {
+        const novo = this.#painelSob(e);
+        // o texto que está sendo digitado é gravado antes de a célula ativa mudar de painel
+        if (novo.d !== this.#painel.d || novo.b !== this.#painel.b) {
+          if (!this.#apontando) this.#confirmarEdicao();
+          this.#painel = novo;
+          this.#agendar();
+        }
+        this.#dedoNoPainel = e.pointerType === "touch" && !(novo.d && novo.b) ? { x: e.clientX, y: e.clientY } : null;
+      }
+      this.#apertar(e);
+    });
+    this.#rolagem.addEventListener("pointermove", (e) => {
+      if (this.#arrasteDivisao) return this.#moverDivisao(e);
+      if (!this.#divisao || e.buttons) return this.#mover(e);
+      this.#noPainel(this.#painelSob(e), () => this.#mover(e));
+      const barra = this.#barraSob(e);
+      if (barra) this.#rolagem.style.cursor = barra.x && barra.y ? "move" : barra.x ? "col-resize" : "row-resize";
+    });
+    this.#rolagem.addEventListener("pointerup", (e) => {
+      this.#dedoNoPainel = null;
+      if (this.#arrasteDivisao) this.#soltarDivisao();
+      else this.#soltar(e);
+    });
     this.#rolagem.addEventListener("dblclick", (e) => {
       if (Date.now() - this.#duploToqueEm < 800) return; // o duplo toque já editou a célula
+      if (this.#barraSob(e)) return this.alternarDivisao();
       this.#duploClique(e);
     });
     // deixa o navegador rolar com um dedo, mas a pinça é nossa (zoom da planilha, não da página)
@@ -531,10 +573,14 @@ export class VisualizadorPlanilha {
     this.#rolagem.addEventListener("touchend", (e) => {
       if (Date.now() - this.#tocouEm < 50 && e.cancelable) e.preventDefault();
     }, { passive: false });
-    this.#rolagem.addEventListener("pointercancel", (e) => this.#cancelarToque(e));
+    this.#rolagem.addEventListener("pointercancel", (e) => {
+      this.#dedoNoPainel = null;
+      if (this.#arrasteDivisao) this.#soltarDivisao();
+      this.#cancelarToque(e);
+    });
     // segurando e arrastando para selecionar, o dedo não pode rolar a página
     this.#rolagem.addEventListener("touchmove", (e) => {
-      if ((this.#selecionandoPorToque || this.#selecionando || this.#arraste || this.#alca || this.#arrasteGrafico) && e.cancelable) e.preventDefault();
+      if ((this.#dedoNoPainel || this.#arrasteDivisao || this.#selecionandoPorToque || this.#selecionando || this.#arraste || this.#alca || this.#arrasteGrafico) && e.cancelable) e.preventDefault();
     }, { passive: false });
     this.#rolagem.addEventListener("keydown", (e) => this.#teclar(e));
     this.#rolagem.addEventListener("copy", (e) => this.#aoCopiar(e, false));
@@ -611,6 +657,7 @@ export class VisualizadorPlanilha {
       alternarCongelar: () => this.alternarCongelar(),
       congelarPrimeira: (q) => this.congelarPrimeira(q),
       zoomSelecao: () => this.zoomNaSelecao(),
+      alternarDivisao: () => this.alternarDivisao(),
       alternarPaginas: () => this.alternarPaginas(),
       imprimir: () => this.imprimir(),
       alternarTema: () => this.definirTema(this.#nomeTema === "escuro" ? "claro" : "escuro"),
@@ -1595,8 +1642,8 @@ export class VisualizadorPlanilha {
     if (l + 1 >= y.length || aba.ocultaLinhas.has(l)) return [];
     const fc = Math.min(aba.congelarColunas, x.length - 1);
     const fr = Math.min(aba.congelarLinhas, y.length - 1);
-    const sx = this.#rolagem.scrollLeft / this.#zoom;
-    const sy = this.#rolagem.scrollTop / this.#zoom;
+    const sx = this.#sx;
+    const sy = this.#sy;
     const saida: Array<{ c: number; x: number; y: number; lado: number }> = [];
     for (let c = f.intervalo.c1; c <= Math.min(f.intervalo.c2, x.length - 2); c++) {
       const largura = x[c + 1]! - x[c]!;
@@ -1604,7 +1651,7 @@ export class VisualizadorPlanilha {
       if (lado < 8) continue;
       const px = this.#lc + x[c + 1]! - (c < fc ? 0 : sx) - lado - 1;
       const py = this.#ac + y[l + 1]! - (l < fr ? 0 : sy) - lado - 1;
-      if ((c >= fc && px < this.#lc + x[fc]!) || (l >= fr && py < this.#ac + y[fr]!)) continue;
+      if ((c >= fc && px < this.#lc + this.#bordaX(x[fc]!)) || (l >= fr && py < this.#ac + this.#bordaY(y[fr]!))) continue;
       saida.push({ c, x: px, y: py, lado });
     }
     return saida;
@@ -2099,8 +2146,8 @@ export class VisualizadorPlanilha {
     const fc = Math.min(aba.congelarColunas, x.length - 1);
     const fr = Math.min(aba.congelarLinhas, y.length - 1);
     const lado = Math.max(12, Math.min(18, y[m.l2 + 1]! - y[m.l1]!));
-    const px = this.#lc + x[m.c2 + 1]! - (m.c2 < fc ? 0 : this.#rolagem.scrollLeft / this.#zoom) + 2;
-    const py = this.#ac + y[m.l2 + 1]! - (m.l2 < fr ? 0 : this.#rolagem.scrollTop / this.#zoom) - lado;
+    const px = this.#lc + x[m.c2 + 1]! - (m.c2 < fc ? 0 : this.#sx) + 2;
+    const py = this.#ac + y[m.l2 + 1]! - (m.l2 < fr ? 0 : this.#sy) - lado;
     return { x: px, y: py, lado };
   }
 
@@ -2186,7 +2233,7 @@ export class VisualizadorPlanilha {
     const m = expandirMesclagens(aba, { l1: a.l, c1: a.c, l2: a.l, c2: a.c });
     const { x } = this.#geo;
     const fc = Math.min(aba.congelarColunas, x.length - 1);
-    const esquerda = this.#lc + x[m.c1]! - (m.c1 < fc ? 0 : this.#rolagem.scrollLeft / this.#zoom);
+    const esquerda = this.#lc + x[m.c1]! - (m.c1 < fc ? 0 : this.#sx);
     this.#posicionarFlutuante(caixa, r.left + esquerda * this.#zoom, r.top + ((b?.y ?? 0) + (b?.lado ?? 0)) * this.#zoom + 2);
     this.#fecharAoClicarFora(caixa);
     (itens.find((o) => o.getAttribute("aria-selected") === "true") ?? itens[0])?.focus();
@@ -2290,8 +2337,8 @@ export class VisualizadorPlanilha {
     const fc = Math.min(aba.congelarColunas, x.length - 1);
     const fr = Math.min(aba.congelarLinhas, y.length - 1);
     const r = this.#rolagem.getBoundingClientRect();
-    const px = this.#lc + x[m.c1]! - (m.c1 < fc ? 0 : this.#rolagem.scrollLeft / this.#zoom);
-    const py = this.#ac + y[m.l2 + 1]! - (m.l2 < fr ? 0 : this.#rolagem.scrollTop / this.#zoom);
+    const px = this.#lc + x[m.c1]! - (m.c1 < fc ? 0 : this.#sx);
+    const py = this.#ac + y[m.l2 + 1]! - (m.l2 < fr ? 0 : this.#sy);
     this.#raiz.append(dica);
     this.#dica = dica;
     dica.style.left = `${r.left + px * this.#zoom + 12}px`;
@@ -2487,8 +2534,8 @@ export class VisualizadorPlanilha {
     if (r.c2 >= x.length - 1 || r.l2 >= y.length - 1) return null; // coluna ou linha inteira
     const fc = Math.min(aba.congelarColunas, x.length - 1);
     const fr = Math.min(aba.congelarLinhas, y.length - 1);
-    const px = this.#lc + x[r.c2 + 1]! - (r.c2 < fc ? 0 : this.#rolagem.scrollLeft / this.#zoom);
-    const py = this.#ac + y[r.l2 + 1]! - (r.l2 < fr ? 0 : this.#rolagem.scrollTop / this.#zoom);
+    const px = this.#lc + x[r.c2 + 1]! - (r.c2 < fc ? 0 : this.#sx);
+    const py = this.#ac + y[r.l2 + 1]! - (r.l2 < fr ? 0 : this.#sy);
     return { x: px, y: py };
   }
 
@@ -2510,10 +2557,10 @@ export class VisualizadorPlanilha {
     if (r.c2 >= x.length - 1 || r.l2 >= y.length - 1) return []; // coluna ou linha inteira
     const fc = Math.min(aba.congelarColunas, x.length - 1);
     const fr = Math.min(aba.congelarLinhas, y.length - 1);
-    const px = (c: number, borda: number): number => this.#lc + x[borda]! - (c < fc ? 0 : this.#rolagem.scrollLeft / this.#zoom);
-    const py = (l: number, borda: number): number => this.#ac + y[borda]! - (l < fr ? 0 : this.#rolagem.scrollTop / this.#zoom);
+    const px = (c: number, borda: number): number => this.#lc + x[borda]! - (c < fc ? 0 : this.#sx);
+    const py = (l: number, borda: number): number => this.#ac + y[borda]! - (l < fr ? 0 : this.#sy);
     // rolada para trás dos painéis congelados (ou dos cabeçalhos), a alça some
-    const visivel = (l: number, c: number, ax: number, ay: number): boolean => ax >= (c < fc ? this.#lc : this.#lc + x[fc]!) - 1 && ay >= (l < fr ? this.#ac : this.#ac + y[fr]!) - 1;
+    const visivel = (l: number, c: number, ax: number, ay: number): boolean => ax >= (c < fc ? this.#lc : this.#lc + this.#bordaX(x[fc]!)) - 1 && ay >= (l < fr ? this.#ac : this.#ac + this.#bordaY(y[fr]!)) - 1;
     const saida: Array<["ini" | "fim", number, number]> = [["ini", px(r.c1, r.c1), py(r.l1, r.l1)], ["fim", px(r.c2, r.c2 + 1), py(r.l2, r.l2 + 1)]];
     return saida.filter(([q, ax, ay]) => (q === "ini" ? visivel(r.l1, r.c1, ax, ay) : visivel(r.l2, r.c2, ax, ay)));
   }
@@ -2584,7 +2631,8 @@ export class VisualizadorPlanilha {
     this.#avaliador = null;
     this.#atualizarBarra();
     if (aba) this.#montarGeometria(aba);
-    this.#rolagem.scrollTo(0, 0);
+    this.#painel = { d: true, b: true };
+    this.#rolagem.scrollTo((aba?.dividir?.dx ?? 0) * this.#zoom, (aba?.dividir?.dy ?? 0) * this.#zoom);
     this.#atualizarSegmentacoes();
     this.#agendar();
   }
@@ -2611,8 +2659,8 @@ export class VisualizadorPlanilha {
       x: acumular(nc, (c) => (aba.ocultaColunas.has(c) ? 0 : (aba.largurasColunas.get(c) ?? aba.larguraPadrao))),
       y: acumular(nl, (l) => (aba.ocultaLinhas.has(l) ? 0 : (aba.alturasLinhas.get(l) ?? aba.alturaPadrao))),
     };
-    this.#espaco.style.width = `${(this.#lc + this.#geo.x[nc]!) * this.#zoom}px`;
-    this.#espaco.style.height = `${(this.#ac + this.#geo.y[nl]!) * this.#zoom}px`;
+    this.#espaco.style.width = `${(this.#lc + this.#geo.x[nc]! + (aba.dividir?.x ?? 0)) * this.#zoom}px`;
+    this.#espaco.style.height = `${(this.#ac + this.#geo.y[nl]! + (aba.dividir?.y ?? 0)) * this.#zoom}px`;
   }
 
   /** Divisas visíveis nos cabeçalhos, em px na tela, para achar onde o mouse pode arrastar. */
@@ -2624,15 +2672,15 @@ export class VisualizadorPlanilha {
     const py = (e.clientY - r.top) / this.#zoom;
     if (px < 0 || py < 0 || px > this.#cw || py > this.#ch) return null;
     const { x, y } = this.#geo;
-    const sx = this.#rolagem.scrollLeft / this.#zoom;
-    const sy = this.#rolagem.scrollTop / this.#zoom;
+    const sx = this.#sx;
+    const sy = this.#sy;
     const fc = Math.min(aba.congelarColunas, x.length - 1);
     const fr = Math.min(aba.congelarLinhas, y.length - 1);
     if (py < this.#ac && px >= this.#lc) {
       const bordas: Array<{ indice: number; pos: number; tamanho: number }> = [];
       for (let c = 0; c < x.length - 1; c++) {
         const pos = this.#lc + x[c + 1]! - (c < fc ? 0 : sx);
-        if (c >= fc && pos < this.#lc + x[fc]!) continue;
+        if (c >= fc && pos < this.#lc + this.#bordaX(x[fc]!)) continue;
         if (pos > px + 20) break;
         bordas.push({ indice: c, pos, tamanho: x[c + 1]! - x[c]! });
       }
@@ -2643,7 +2691,7 @@ export class VisualizadorPlanilha {
       const bordas: Array<{ indice: number; pos: number; tamanho: number }> = [];
       for (let l = 0; l < y.length - 1; l++) {
         const pos = this.#ac + y[l + 1]! - (l < fr ? 0 : sy);
-        if (l >= fr && pos < this.#ac + y[fr]!) continue;
+        if (l >= fr && pos < this.#ac + this.#bordaY(y[fr]!)) continue;
         if (pos > py + 20) break;
         bordas.push({ indice: l, pos, tamanho: y[l + 1]! - y[l]! });
       }
@@ -2894,6 +2942,12 @@ export class VisualizadorPlanilha {
       if (t.timer) clearTimeout(t.timer);
       t.timer = null;
     }
+    const d = this.#dedoNoPainel;
+    if (d && t?.rolou && !this.#selecionandoPorToque) {
+      this.#rolarX(this.#sx + (d.x - e.clientX) / this.#zoom);
+      this.#rolarY(this.#sy + (d.y - e.clientY) / this.#zoom);
+      this.#dedoNoPainel = { x: e.clientX, y: e.clientY };
+    }
     return false;
   }
 
@@ -3026,8 +3080,8 @@ export class VisualizadorPlanilha {
     else {
       const { x, y } = this.#geo;
       const n = { l2: Math.min(s!.l2, y.length - 2), c2: Math.min(s!.c2, x.length - 2) };
-      const px = (c: number, b: number): number => this.#lc + x[b]! - (c < aba.congelarColunas ? 0 : this.#rolagem.scrollLeft / z);
-      const py = (l: number, b: number): number => this.#ac + y[b]! - (l < aba.congelarLinhas ? 0 : this.#rolagem.scrollTop / z);
+      const px = (c: number, b: number): number => this.#lc + x[b]! - (c < aba.congelarColunas ? 0 : this.#sx);
+      const py = (l: number, b: number): number => this.#ac + y[b]! - (l < aba.congelarLinhas ? 0 : this.#sy);
       const [x1, y1] = [px(s!.c1, s!.c1), py(s!.l1, s!.l1)];
       q = { x: x1, y: y1, w: px(n.c2, n.c2 + 1) - x1, h: py(n.l2, n.l2 + 1) - y1 };
     }
@@ -3169,9 +3223,11 @@ export class VisualizadorPlanilha {
       aba.congelarLinhas = 0;
       aba.congelarColunas = 0;
     } else if (this.#sel) {
+      aba.dividir = undefined;
       aba.congelarLinhas = this.#sel.l;
       aba.congelarColunas = this.#sel.c;
     }
+    this.#montarGeometria(aba);
     this.#atualizarFaixa();
     this.#agendar();
     this.#registrarVista("Congelar painéis", aba, antes);
@@ -3185,10 +3241,221 @@ export class VisualizadorPlanilha {
     const ja = qual === "linha" ? aba.congelarLinhas === 1 && !aba.congelarColunas : aba.congelarColunas === 1 && !aba.congelarLinhas;
     aba.congelarLinhas = !ja && qual === "linha" ? 1 : 0;
     aba.congelarColunas = !ja && qual === "coluna" ? 1 : 0;
+    if (!ja) aba.dividir = undefined;
+    this.#montarGeometria(aba);
     this.#atualizarFaixa();
     this.#agendar();
     this.#registrarVista("Congelar painéis", aba, antes);
   }
+
+  /** A divisão da janela, já presa ao tamanho da tela; null sem divisão. */
+  get #divisao(): Divisao | null {
+    const d = this.#aba?.dividir;
+    if (!d) return null;
+    const x = d.x ? Math.max(8, Math.min(d.x, this.#cw - this.#lc - 24)) : 0;
+    const y = d.y ? Math.max(8, Math.min(d.y, this.#ch - this.#ac - 24)) : 0;
+    return { ...d, x, y };
+  }
+
+  /** O painel onde a pessoa está trabalhando (`d` = o da direita, `b` = o de baixo). */
+  #painel = { d: true, b: true };
+  /** Painel em uso só durante um desenho ou uma passada do mouse. */
+  #painelDaVez: { d: boolean; b: boolean } | null = null;
+
+  #noPainel(p: { d: boolean; b: boolean }, f: () => void): void {
+    const antes = this.#painelDaVez;
+    this.#painelDaVez = p;
+    try {
+      f();
+    } finally {
+      this.#painelDaVez = antes;
+    }
+  }
+
+  /** Na esquerda (em cima) da divisão? Sem divisão naquele sentido, nunca. */
+  get #naEsquerda(): boolean {
+    return !!this.#aba?.dividir?.x && !(this.#painelDaVez ?? this.#painel).d;
+  }
+
+  get #emCima(): boolean {
+    return !!this.#aba?.dividir?.y && !(this.#painelDaVez ?? this.#painel).b;
+  }
+
+  /** Quanto o conteúdo do painel em uso está rolado (px sem zoom): na tela, x = cabeçalho + x da coluna - isto. */
+  get #sx(): number {
+    if (this.#naEsquerda) return this.#aba!.dividir!.sx;
+    return this.#rolagem.scrollLeft / this.#zoom - (this.#divisao?.x ?? 0);
+  }
+
+  get #sy(): number {
+    if (this.#emCima) return this.#aba!.dividir!.sy;
+    return this.#rolagem.scrollTop / this.#zoom - (this.#divisao?.y ?? 0);
+  }
+
+  #rolarX(v: number): void {
+    const aba = this.#aba;
+    if (this.#naEsquerda && aba) {
+      aba.dividir = { ...aba.dividir!, sx: Math.max(0, Math.min(v, this.#geo.x[this.#geo.x.length - 1]! - this.#divisao!.x)) };
+      this.#agendar();
+    } else this.#rolagem.scrollLeft = Math.max(0, (v + (this.#divisao?.x ?? 0)) * this.#zoom);
+  }
+
+  #rolarY(v: number): void {
+    const aba = this.#aba;
+    if (this.#emCima && aba) {
+      aba.dividir = { ...aba.dividir!, sy: Math.max(0, Math.min(v, this.#geo.y[this.#geo.y.length - 1]! - this.#divisao!.y)) };
+      this.#agendar();
+    } else this.#rolagem.scrollTop = Math.max(0, (v + (this.#divisao?.y ?? 0)) * this.#zoom);
+  }
+
+  /** Onde o painel em uso começa, depois do cabeçalho; sem divisão, no fim da parte congelada. */
+  #bordaX(congelado: number): number {
+    const d = this.#divisao;
+    return d?.x ? (this.#naEsquerda ? 0 : d.x) : congelado;
+  }
+
+  #bordaY(congelado: number): number {
+    const d = this.#divisao;
+    return d?.y ? (this.#emCima ? 0 : d.y) : congelado;
+  }
+
+  /** Onde o painel em uso termina. */
+  get #fimX(): number {
+    return this.#naEsquerda ? this.#lc + this.#divisao!.x - BARRA_DIVISAO / this.#zoom : this.#cw;
+  }
+
+  get #fimY(): number {
+    return this.#emCima ? this.#ac + this.#divisao!.y - BARRA_DIVISAO / this.#zoom : this.#ch;
+  }
+
+  #painelSob(e: MouseEvent): { d: boolean; b: boolean } {
+    const dv = this.#divisao;
+    const { px, py } = this.#pontoDe(e);
+    return { d: !dv?.x || px >= this.#lc + dv.x, b: !dv?.y || py >= this.#ac + dv.y };
+  }
+
+  /** Divide a janela na célula selecionada, em painéis que rolam separados; se já estiver dividida, junta. */
+  alternarDivisao(): void {
+    const aba = this.#aba;
+    if (!aba) return;
+    this.#confirmarEdicao();
+    const antes = this.#fotoDaVista(aba);
+    if (aba.dividir) this.#juntarPaineis(aba);
+    else {
+      const [sx, sy] = [this.#sx, this.#sy];
+      const { x, y } = this.#geo;
+      const [larg, alt] = [this.#cw - this.#lc, this.#ch - this.#ac];
+      const solta = aba.congelarLinhas > 0 || aba.congelarColunas > 0;
+      const a = this.#sel ?? { l: 0, c: 0 };
+      let dx = solta ? 0 : (x[a.c] ?? 0) - sx;
+      let dy = solta ? 0 : (y[a.l] ?? 0) - sy;
+      // célula fora da tela ou no canto: divide no meio, na borda da célula mais próxima
+      const meio = (v: number[], s: number, t: number): number => v[buscar(v, s + t / 2)]! - s;
+      if (dx < 0 || dx > larg - 40) dx = 0;
+      if (dy < 0 || dy > alt - 40) dy = 0;
+      if (dx < 8 && dy < 8) [dx, dy] = [meio(x, sx, larg), meio(y, sy, alt)];
+      dx = dx < 8 ? 0 : dx;
+      dy = dy < 8 ? 0 : dy;
+      if (!dx && !dy) return;
+      aba.congelarLinhas = 0;
+      aba.congelarColunas = 0;
+      // nada sai do lugar: cada painel começa mostrando o que já estava ali
+      const novo: Divisao = { x: dx, y: dy, sx: dx ? sx : 0, sy: dy ? sy : 0, dx: sx + dx, dy: sy + dy };
+      aba.dividir = novo;
+      this.#painel = { d: true, b: true };
+      this.#montarGeometria(aba);
+      this.#rolagem.scrollTo(novo.dx * this.#zoom, novo.dy * this.#zoom);
+    }
+    this.#atualizarFaixa();
+    this.#agendar();
+    this.#registrarVista("Dividir janela", aba, antes);
+  }
+
+  /** Fica o que o painel de cima e da esquerda mostrava. */
+  #juntarPaineis(aba: Aba): void {
+    const d = aba.dividir;
+    if (!d) return;
+    aba.dividir = undefined;
+    this.#painel = { d: true, b: true };
+    this.#montarGeometria(aba);
+    if (d.x) this.#rolagem.scrollLeft = d.sx * this.#zoom;
+    if (d.y) this.#rolagem.scrollTop = d.sy * this.#zoom;
+  }
+
+  #arrasteDivisao: { x: boolean; y: boolean; px: number; py: number; antes: FotoVista } | null = null;
+
+  /** A barra da divisão sob o ponteiro (no cruzamento, as duas). */
+  #barraSob(e: PointerEvent | MouseEvent): { x: boolean; y: boolean } | null {
+    const dv = this.#divisao;
+    if (!dv) return null;
+    const { px, py } = this.#pontoDe(e);
+    if (px < 0 || py < 0 || px > this.#cw || py > this.#ch) return null;
+    const meia = BARRA_DIVISAO / this.#zoom / 2;
+    const folga = meia + (this.#dedo ? 10 : 1);
+    const x = !!dv.x && Math.abs(px - (this.#lc + dv.x - meia)) <= folga;
+    const y = !!dv.y && Math.abs(py - (this.#ac + dv.y - meia)) <= folga;
+    return x || y ? { x, y } : null;
+  }
+
+  #moverDivisao(e: PointerEvent): void {
+    const a = this.#arrasteDivisao;
+    const aba = this.#aba;
+    if (!a || !aba?.dividir) return;
+    const { px, py } = this.#pontoDe(e);
+    const d = { ...aba.dividir };
+    if (a.x) d.x = Math.max(1, Math.min(px + a.px, this.#cw - this.#lc));
+    if (a.y) d.y = Math.max(1, Math.min(py + a.py, this.#ch - this.#ac));
+    aba.dividir = d;
+    this.#montarGeometria(aba);
+    this.#agendar();
+  }
+
+  /** Soltou a barra: encostada na borda, a divisão daquele sentido some. */
+  #soltarDivisao(): void {
+    const a = this.#arrasteDivisao;
+    const aba = this.#aba;
+    this.#arrasteDivisao = null;
+    if (!a || !aba?.dividir) return;
+    const d = { ...aba.dividir };
+    const fora = (v: number, t: number): boolean => v < 16 || v > t - 24;
+    if (a.x && fora(d.x, this.#cw - this.#lc)) d.x = 0;
+    if (a.y && fora(d.y, this.#ch - this.#ac)) d.y = 0;
+    if (!d.x && !d.y) this.#juntarPaineis(aba);
+    else aba.dividir = d;
+    this.#montarGeometria(aba);
+    this.#atualizarFaixa();
+    this.#agendar();
+    this.#registrarVista("Dividir janela", aba, a.antes);
+  }
+
+  /** F6: passa para o próximo painel e deixa a célula ativa à vista nele. */
+  #proximoPainel(): void {
+    const dv = this.#divisao;
+    if (!dv) return;
+    const ordem = (dv.y ? [false, true] : [true]).flatMap((b) => (dv.x ? [false, true] : [true]).map((d) => ({ d, b })));
+    const i = ordem.findIndex((p) => p.d === (this.#painel.d || !dv.x) && p.b === (this.#painel.b || !dv.y));
+    this.#painel = ordem[(i + 1) % ordem.length]!;
+    if (this.#sel) this.#garantirVisivel(this.#sel.l, this.#sel.c);
+    this.#agendar();
+  }
+
+  /** Rodinha sobre um painel de cima ou da esquerda: rola só ele. */
+  #rodinha(e: WheelEvent): void {
+    if (!this.#divisao || e.ctrlKey || e.metaKey) return;
+    const p = this.#painelSob(e);
+    if (p.d && p.b) return; // o navegador cuida
+    e.preventDefault();
+    const passo = e.deltaMode === 1 ? 20 : e.deltaMode === 2 ? 300 : 1;
+    let [dx, dy] = [e.deltaX * passo, e.deltaY * passo];
+    if (e.shiftKey && !dx) [dx, dy] = [dy, 0];
+    this.#noPainel(p, () => {
+      if (dx) this.#rolarX(this.#sx + dx / this.#zoom);
+      if (dy) this.#rolarY(this.#sy + dy / this.#zoom);
+    });
+  }
+
+  /** Dedo rolando um painel que não é o do navegador: última posição. */
+  #dedoNoPainel: { x: number; y: number } | null = null;
 
   /** Zoom em que a seleção enche a tela (de 25% a 400%), já rolada até ela. */
   zoomNaSelecao(): void {
@@ -3202,8 +3469,8 @@ export class VisualizadorPlanilha {
     if (w <= 0 || h <= 0) return;
     this.definirZoom(Math.min(this.#rolagem.clientWidth / (w + this.#lc), this.#rolagem.clientHeight / (h + this.#ac)) * 0.98);
     const g = this.#geo;
-    this.#rolagem.scrollLeft = (g.x[r.c1]! - g.x[Math.min(aba.congelarColunas, r.c1)]!) * this.#zoom;
-    this.#rolagem.scrollTop = (g.y[r.l1]! - g.y[Math.min(aba.congelarLinhas, r.l1)]!) * this.#zoom;
+    this.#rolarX(g.x[r.c1]! - this.#bordaX(g.x[Math.min(aba.congelarColunas, r.c1)]!));
+    this.#rolarY(g.y[r.l1]! - this.#bordaY(g.y[Math.min(aba.congelarLinhas, r.l1)]!));
     this.#agendar();
   }
 
@@ -3442,6 +3709,7 @@ export class VisualizadorPlanilha {
       alturas: new Map(aba.alturasLinhas),
       recolhidas: new Set(this.#colunasRecolhidas.get(aba)),
       congelar: [aba.congelarLinhas, aba.congelarColunas],
+      dividir: aba.dividir,
     };
   }
 
@@ -3454,7 +3722,7 @@ export class VisualizadorPlanilha {
     const depois = this.#fotoDaVista(aba);
     const larguras = diferencas(antes.larguras, depois.larguras);
     const alturas = diferencas(antes.alturas, depois.alturas);
-    const congelou = antes.congelar.some((n, i) => n !== depois.congelar[i]);
+    const congelou = antes.congelar.some((n, i) => n !== depois.congelar[i]) || antes.dividir?.x !== depois.dividir?.x || antes.dividir?.y !== depois.dividir?.y;
     if (!larguras.length && !alturas.length && !congelou) return;
     const aplicar = (foto: FotoVista): void => {
       const marcadas = this.#colunasRecolhidas.get(aba) ?? new Set<number>();
@@ -3465,7 +3733,10 @@ export class VisualizadorPlanilha {
       }
       this.#colunasRecolhidas.set(aba, marcadas);
       for (const l of alturas) repor(aba.alturasLinhas, l, foto.alturas.get(l));
-      if (congelou) [aba.congelarLinhas, aba.congelarColunas] = foto.congelar;
+      if (congelou) {
+        [aba.congelarLinhas, aba.congelarColunas] = foto.congelar;
+        aba.dividir = foto.dividir;
+      }
     };
     // o texto ainda não confirmado na barra de fórmulas não pode sumir por causa de um ajuste de largura
     const digitado = this.#barraMexida ? this.#conteudo.value : null;
@@ -4840,7 +5111,7 @@ export class VisualizadorPlanilha {
       this.#irPara({ l: Math.max(0, aba.linhas - 1), c: Math.max(0, aba.colunas - 1) }, e.shiftKey);
     } else if (k === "PageDown" || k === "PageUp") {
       e.preventDefault();
-      const passo = Math.max(1, Math.floor(this.#ch / aba.alturaPadrao) - 1);
+      const passo = Math.max(1, Math.floor((this.#emCima ? this.#fimY : this.#ch - this.#bordaY(0)) / aba.alturaPadrao) - 1);
       const f = e.shiftKey ? (this.#foco ?? ativa) : ativa;
       this.#irPara({ l: f.l + (k === "PageDown" ? passo : -passo), c: f.c }, e.shiftKey);
     } else if (k === "Enter" || k === "Tab") {
@@ -4848,6 +5119,9 @@ export class VisualizadorPlanilha {
       const f = this.#foco && !e.shiftKey ? ativa : ativa;
       const r = k === "Enter" ? (e.shiftKey ? "ArrowUp" : "ArrowDown") : e.shiftKey ? "ArrowLeft" : "ArrowRight";
       this.#irPara(this.#moverDe(f, r, false, true), false);
+    } else if (k === "F6" && !ctrl && aba.dividir) {
+      e.preventDefault();
+      this.#proximoPainel();
     } else if (ed && k === "F3" && e.shiftKey) {
       e.preventDefault();
       this.ferramenta("inserirFuncao");
@@ -4919,8 +5193,8 @@ export class VisualizadorPlanilha {
     const { x, y } = this.#geo;
     const fc = Math.min(aba.congelarColunas, x.length - 1);
     const fr = Math.min(aba.congelarLinhas, y.length - 1);
-    const sx = this.#rolagem.scrollLeft / this.#zoom;
-    const sy = this.#rolagem.scrollTop / this.#zoom;
+    const sx = this.#sx;
+    const sy = this.#sy;
     const m = aba.mesclagens.find((mm) => mm.l1 === e.l && mm.c1 === e.c);
     const c2 = Math.min(m ? m.c2 : e.c, x.length - 2);
     const l2 = Math.min(m ? m.l2 : e.l, y.length - 2);
@@ -5339,6 +5613,7 @@ export class VisualizadorPlanilha {
       congelado: !!aba && (aba.congelarLinhas > 0 || aba.congelarColunas > 0),
       temSelecao: this.#sel !== null,
       paginas: this.#verPaginas,
+      dividida: !!aba?.dividir,
       mostrarFormulas: this.#mostrandoFormulas,
       calculoManual: !!this.#planilha?.calculoManual,
       escuro: this.#nomeTema === "escuro",
@@ -5396,12 +5671,12 @@ export class VisualizadorPlanilha {
     let px = (e.clientX - r.left) / this.#zoom;
     let py = (e.clientY - r.top) / this.#zoom;
     if (preso) {
-      px = Math.min(Math.max(px, this.#lc), this.#cw - 1);
-      py = Math.min(Math.max(py, this.#ac), this.#ch - 1);
+      px = Math.min(Math.max(px, this.#lc + this.#bordaX(0)), this.#fimX - 1);
+      py = Math.min(Math.max(py, this.#ac + this.#bordaY(0)), this.#fimY - 1);
     } else if (px < 0 || py < 0 || px > this.#cw || py > this.#ch) return null;
     const { x, y } = this.#geo;
-    const sx = this.#rolagem.scrollLeft / this.#zoom;
-    const sy = this.#rolagem.scrollTop / this.#zoom;
+    const sx = this.#sx;
+    const sy = this.#sy;
     const fc = aba.congelarColunas;
     const fr = aba.congelarLinhas;
     const gx = Math.max(0, px - this.#lc);
@@ -5499,22 +5774,21 @@ export class VisualizadorPlanilha {
     const aba = this.#aba;
     if (!aba) return;
     const { x, y } = this.#geo;
-    const z = this.#zoom;
     const fc = Math.min(aba.congelarColunas, x.length - 1);
     const fr = Math.min(aba.congelarLinhas, y.length - 1);
     const ci = Math.min(c, x.length - 2);
     const li = Math.min(l, y.length - 2);
     if (ci >= fc) {
-      let sx = this.#rolagem.scrollLeft / z;
-      if (sx > x[ci]! - x[fc]!) sx = x[ci]! - x[fc]!;
-      else if (sx < this.#lc + x[ci + 1]! - this.#cw) sx = this.#lc + x[ci + 1]! - this.#cw;
-      this.#rolagem.scrollLeft = Math.max(0, sx * z);
+      let sx = this.#sx;
+      if (sx > x[ci]! - this.#bordaX(x[fc]!)) sx = x[ci]! - this.#bordaX(x[fc]!);
+      else if (sx < this.#lc + x[ci + 1]! - this.#fimX) sx = this.#lc + x[ci + 1]! - this.#fimX;
+      this.#rolarX(sx);
     }
     if (li >= fr) {
-      let sy = this.#rolagem.scrollTop / z;
-      if (sy > y[li]! - y[fr]!) sy = y[li]! - y[fr]!;
-      else if (sy < this.#ac + y[li + 1]! - this.#ch) sy = this.#ac + y[li + 1]! - this.#ch;
-      this.#rolagem.scrollTop = Math.max(0, sy * z);
+      let sy = this.#sy;
+      if (sy > y[li]! - this.#bordaY(y[fr]!)) sy = y[li]! - this.#bordaY(y[fr]!);
+      else if (sy < this.#ac + y[li + 1]! - this.#fimY) sy = this.#ac + y[li + 1]! - this.#fimY;
+      this.#rolarY(sy);
     }
   }
 
@@ -5844,10 +6118,15 @@ export class VisualizadorPlanilha {
     ctx.fillRect(0, 0, w, h);
     if (!aba || !planilha) return;
 
+    if (this.#divisao) {
+      this.#desenharDividida(ctx, aba, planilha, w, h);
+      this.#posicionarFlutuantes();
+      return;
+    }
     const larguraVisivel = this.#cw;
     const alturaVisivel = this.#ch;
-    const sx = this.#rolagem.scrollLeft / z;
-    const sy = this.#rolagem.scrollTop / z;
+    const sx = this.#sx;
+    const sy = this.#sy;
     const { x, y } = this.#geo;
     const fc = Math.min(aba.congelarColunas, x.length - 1);
     const fr = Math.min(aba.congelarLinhas, y.length - 1);
@@ -5886,6 +6165,12 @@ export class VisualizadorPlanilha {
     if (fr > 0) this.#linha(ctx, this.#lc, this.#ac + y[fr]!, w, this.#ac + y[fr]!);
 
     if (this.#cabecalhos) this.#desenharCabecalhos(ctx, aba, w, h, fx, fy, colIni, colFim, linIni, linFim, fc, fr);
+    this.#desenharPorCima(ctx, aba, fx, fy);
+    this.#posicionarFlutuantes();
+  }
+
+  /** Seleção, setas, filtro… o que vai por cima das células. */
+  #desenharPorCima(ctx: CanvasRenderingContext2D, aba: Aba, fx: (c: number) => number, fy: (l: number) => number): void {
     this.#desenharFiltro(ctx, aba);
     this.#desenharQuebras(ctx, aba, fx, fy);
     this.#desenharCirculos(ctx, fx, fy);
@@ -5894,6 +6179,60 @@ export class VisualizadorPlanilha {
     this.#desenharOutros(ctx, aba, fx, fy);
     this.#desenharSetas(ctx, fx, fy);
     this.#desenharSetaLista(ctx);
+  }
+
+  /** Janela dividida: a mesma aba em 2 ou 4 painéis, cada um com a sua rolagem. */
+  #desenharDividida(ctx: CanvasRenderingContext2D, aba: Aba, planilha: Planilha, w: number, h: number): void {
+    const dv = this.#divisao!;
+    const { x, y } = this.#geo;
+    for (const b of dv.y ? [false, true] : [true]) {
+      for (const d of dv.x ? [false, true] : [true]) {
+        this.#noPainel({ d, b }, () => {
+          const [sx, sy] = [this.#sx, this.#sy];
+          const [x0, y0, x1, y1] = [this.#lc + this.#bordaX(0), this.#ac + this.#bordaY(0), this.#fimX, this.#fimY];
+          const fx = (c: number): number => this.#lc + x[c]! - sx;
+          const fy = (l: number): number => this.#ac + y[l]! - sy;
+          const c1 = buscar(x, Math.max(0, x0 - this.#lc + sx));
+          const c2 = Math.min(x.length - 2, buscar(x, Math.max(0, x1 - this.#lc + sx)));
+          const l1 = buscar(y, Math.max(0, y0 - this.#ac + sy));
+          const l2 = Math.min(y.length - 2, buscar(y, Math.max(0, y1 - this.#ac + sy)));
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(x0, y0, x1 - x0, y1 - y0);
+          ctx.clip();
+          this.#desenharRegiao(ctx, aba, planilha.estilos, l1, l2, c1, c2, fx, fy, x1, y1);
+          this.#desenharGraficos(ctx, aba, planilha);
+          this.#desenharPorCima(ctx, aba, fx, fy);
+          ctx.restore();
+          if (!this.#cabecalhos) return;
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(x0, 0, x1 - x0, this.#ac + 1);
+          ctx.rect(0, y0, this.#lc + 1, y1 - y0);
+          ctx.rect(0, 0, this.#lc, this.#ac);
+          ctx.clip();
+          this.#desenharCabecalhos(ctx, aba, w, h, fx, fy, c1, c2, l1, l2, 0, 0);
+          ctx.restore();
+        });
+      }
+    }
+    // a barra que separa (e que se arrasta)
+    const g = BARRA_DIVISAO / this.#zoom;
+    ctx.fillStyle = this.#t.cab;
+    ctx.strokeStyle = this.#t.separador;
+    ctx.lineWidth = 1;
+    if (dv.x) {
+      const px = this.#lc + dv.x - g;
+      ctx.fillRect(px, 0, g, h);
+      this.#linha(ctx, px, 0, px, h);
+      this.#linha(ctx, px + g, 0, px + g, h);
+    }
+    if (dv.y) {
+      const py = this.#ac + dv.y - g;
+      ctx.fillRect(0, py, w, g);
+      this.#linha(ctx, 0, py, w, py);
+      this.#linha(ctx, 0, py + g, w, py + g);
+    }
   }
 
   #linha(ctx: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y2: number): void {
@@ -6721,7 +7060,7 @@ export class VisualizadorPlanilha {
     for (const c of colunas) {
       const cx = fx(c);
       const cw = x[c + 1]! - x[c]!;
-      if (cw === 0 || (c >= fc && cx < this.#lc + x[fc]!)) continue;
+      if (cw === 0 || (fc > 0 && c >= fc && cx < this.#lc + x[fc]!)) continue;
       const ativo = !!sel && c >= sel.c1 && c <= sel.c2;
       if (ativo) {
         ctx.fillStyle = this.#t.cabAtivo;
@@ -6739,7 +7078,7 @@ export class VisualizadorPlanilha {
     for (const l of linhas) {
       const ly = fy(l);
       const lh = y[l + 1]! - y[l]!;
-      if (lh === 0 || (l >= fr && ly < this.#ac + y[fr]!)) continue;
+      if (lh === 0 || (fr > 0 && l >= fr && ly < this.#ac + y[fr]!)) continue;
       const ativo = !!sel && l >= sel.l1 && l <= sel.l2;
       if (ativo) {
         ctx.fillStyle = this.#t.cabAtivo;
@@ -6806,11 +7145,11 @@ export class VisualizadorPlanilha {
     let cmd: Comando | null = null;
     if (alvo.zona === "linha") {
       const fr = aba.congelarLinhas;
-      const topo = this.#ac + y[alvo.l]! - (alvo.l < fr ? 0 : this.#rolagem.scrollTop / this.#zoom);
+      const topo = this.#ac + y[alvo.l]! - (alvo.l < fr ? 0 : this.#sy);
       if (px >= 2 - f && px <= 5 + SINAL + f && py >= topo + (y[alvo.l + 1]! - y[alvo.l]! - SINAL) / 2 - 2 - f && py <= topo + (y[alvo.l + 1]! - y[alvo.l]! + SINAL) / 2 + 2 + f) cmd = comandoAlternarGrupo(aba, "linhas", alvo.l);
     } else {
       const fc = aba.congelarColunas;
-      const esq = this.#lc + x[alvo.c]! - (alvo.c < fc ? 0 : this.#rolagem.scrollLeft / this.#zoom);
+      const esq = this.#lc + x[alvo.c]! - (alvo.c < fc ? 0 : this.#sx);
       if (px - esq >= 2 - f && px - esq <= 5 + SINAL + f && py >= (this.#ac - SINAL) / 2 - 2 - f && py <= (this.#ac + SINAL) / 2 + 2 + f) cmd = comandoAlternarGrupo(aba, "colunas", alvo.c);
     }
     if (!cmd) return false;
@@ -6853,8 +7192,8 @@ export class VisualizadorPlanilha {
     const { x, y } = this.#geo;
     const fc = Math.min(aba.congelarColunas, x.length - 1);
     const fr = Math.min(aba.congelarLinhas, y.length - 1);
-    const sx = this.#rolagem.scrollLeft / this.#zoom;
-    const sy = this.#rolagem.scrollTop / this.#zoom;
+    const sx = this.#sx;
+    const sy = this.#sy;
     const p = posicaoAbsoluta(aba, g);
     const presoX = g.c < fc;
     const presoY = g.l < fr;
@@ -6864,10 +7203,10 @@ export class VisualizadorPlanilha {
       w: g.largura,
       h: g.altura,
       clip: [
-        presoX ? this.#lc : this.#lc + x[fc]!,
-        presoY ? this.#ac : this.#ac + y[fr]!,
-        presoX ? this.#lc + x[fc]! : this.#cw,
-        presoY ? this.#ac + y[fr]! : this.#ch,
+        presoX ? this.#lc : this.#lc + this.#bordaX(x[fc]!),
+        presoY ? this.#ac : this.#ac + this.#bordaY(y[fr]!),
+        presoX ? this.#lc + x[fc]! : this.#fimX,
+        presoY ? this.#ac + y[fr]! : this.#fimY,
       ],
     };
   }
@@ -8330,6 +8669,11 @@ export class VisualizadorPlanilha {
       ctx.fillRect(alca.x - 3, alca.y - 3, 6, 6);
     }
     ctx.restore();
+  }
+
+  /** O que flutua sobre a grade segue a célula no painel em uso. */
+  #posicionarFlutuantes(): void {
+    if (!this.#sel) return;
     this.#posicionarEditor();
     this.#posicionarTextoDaForma();
     this.#posicionarAcoes();

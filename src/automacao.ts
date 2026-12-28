@@ -299,11 +299,18 @@ export class SessaoPlanilha {
     const aba = this.aba(nomeDaAba);
     const p = celula ? lerReferencia(celula.toUpperCase()) : { l: 0, c: 0 };
     const antes = [aba.congelarLinhas, aba.congelarColunas] as const;
+    const dividida = aba.dividir;
     this.executar({
       rotulo: celula ? "Congelar painéis" : "Descongelar painéis",
       afetadas: [],
-      fazer: () => ([aba.congelarLinhas, aba.congelarColunas] = [p.l, p.c]),
-      desfazer: () => ([aba.congelarLinhas, aba.congelarColunas] = antes),
+      fazer: () => {
+        [aba.congelarLinhas, aba.congelarColunas] = [p.l, p.c];
+        aba.dividir = undefined;
+      },
+      desfazer: () => {
+        [aba.congelarLinhas, aba.congelarColunas] = antes;
+        aba.dividir = dividida;
+      },
     });
   }
 
