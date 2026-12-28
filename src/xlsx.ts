@@ -1,3 +1,5 @@
+import { lerControles } from "./controles";
+import { lerXmlDasMacros } from "./macros";
 import { ajustarDiagrama } from "./formasEditar";
 import { nomeDoPronto } from "./estilosPadrao";
 import { strFromU8, unzipSync } from "fflate";
@@ -534,7 +536,7 @@ const PARTES_NAO_GRAVADAS: Array<[RegExp, string]> = [
   [/^xl\/pivotTables\//, AVISO_DINAMICA],
   [/^xl\/(slicers|timelines)\//, "segmentação de dados e linha do tempo"],
   [/^xl\/externalLinks\//, "vínculos com outros arquivos"],
-  [/^xl\/(ctrlProps|activeX|embeddings)\//, "controles e objetos incorporados"],
+  [/^xl\/(activeX|embeddings)\//, "controles e objetos incorporados"],
   [/^xl\/charts\/chartEx/, "gráficos de tipos que o U2 não conhece"],
   [/^xl\/(connections\.xml$|queryTables\/)/, "conexões e consultas a dados"],
 ];
@@ -549,7 +551,7 @@ export function lerXlsx(bytes: Uint8Array, opcoes: OpcoesLeitura = {}): Planilha
   const zip = unzipSync(bytes, { filter: (f) => {
     if (/^xl\/pivotTables\/[^/]+\.xml$/.test(f.name)) tabelasDinamicas++;
     for (const [re, o] of PARTES_NAO_GRAVADAS) if (re.test(f.name)) avisar(o);
-    return /^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|styles\.xml|theme\/theme1\.xml|worksheets\/[^/]+\.xml|worksheets\/_rels\/[^/]+\.rels|drawings\/[^/]+\.xml|drawings\/_rels\/[^/]+\.rels|charts\/chart[^/]*\.xml|diagrams\/(?:data|drawing)[^/]*\.xml|tables\/[^/]+\.xml|comments[^/]*\.xml|comments\/[^/]+\.xml|threadedComments\/[^/]+\.xml|persons\/[^/]+\.xml|media\/[^/]+|metadata\.xml|richData\/[^/]+\.xml|richData\/_rels\/[^/]+\.rels|vbaProject\.bin|vbaProjectSignature\.bin|pivotTables\/[^/]+\.xml|pivotTables\/_rels\/[^/]+\.rels|pivotCache\/pivotCacheDefinition[^/]*\.xml)$/.test(f.name);
+    return /^customXml\/item\d+\.xml$|^xl\/drawings\/[^/]+\.vml$/.test(f.name) || /^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|styles\.xml|theme\/theme1\.xml|worksheets\/[^/]+\.xml|worksheets\/_rels\/[^/]+\.rels|drawings\/[^/]+\.xml|drawings\/_rels\/[^/]+\.rels|charts\/chart[^/]*\.xml|diagrams\/(?:data|drawing)[^/]*\.xml|tables\/[^/]+\.xml|comments[^/]*\.xml|comments\/[^/]+\.xml|threadedComments\/[^/]+\.xml|persons\/[^/]+\.xml|media\/[^/]+|metadata\.xml|richData\/[^/]+\.xml|richData\/_rels\/[^/]+\.rels|vbaProject\.bin|vbaProjectSignature\.bin|pivotTables\/[^/]+\.xml|pivotTables\/_rels\/[^/]+\.rels|pivotCache\/pivotCacheDefinition[^/]*\.xml)$/.test(f.name);
   } });
   const ler = (p: string): string | null => (zip[p] ? strFromU8(zip[p]!) : null);
   const workbook = ler("xl/workbook.xml");
@@ -592,6 +594,10 @@ export function lerXlsx(bytes: Uint8Array, opcoes: OpcoesLeitura = {}): Planilha
     } catch {
       // Desenho mal formado não pode impedir a abertura da planilha.
     }
+    // controles de formulário: vêm do VML; o "espelho" deles no desenho comum não é uma forma de verdade
+    if (aba.preservado?.formas?.some((f) => f.includes("compatExt"))) aba.preservado = { ...aba.preservado, formas: aba.preservado.formas.filter((f) => !f.includes("compatExt")) };
+    const noVml = lerControlesDaAba(aba, `xl/${alvo}`, xml, ler);
+    if (noVml < new Set(els(primeiro(xml, "controls")?.miolo ?? "", "control").map((e) => attr(e, "shapeId"))).size) avisar("alguns controles (só botão, controle giratório e barra de rolagem são gravados)");
     const fundoImagem = lerFundoDaAba(`xl/${alvo}`, xml, ler, (c) => zip[c] ?? null);
     if (fundoImagem) aba.fundoImagem = fundoImagem;
     const regras = lerCondicionais(xml, dxfs, (e) => corDe(e, tema), (ref) => {
@@ -651,6 +657,11 @@ export function lerXlsx(bytes: Uint8Array, opcoes: OpcoesLeitura = {}): Planilha
   if (leitura?.attrs.trim()) pasta.compartilhamento = `<fileSharing ${leitura.attrs.replace(/\s[\w.-]+:[\w.-]+="[^"]*"/g, "").trim()}/>`;
   const protecao = primeiro(workbook, "workbookProtection");
   if (protecao?.attrs.trim()) pasta.protecao = `<workbookProtection ${protecao.attrs.replace(/\s[\w.-]+:[\w.-]+="[^"]*"/g, "").trim()}/>`;
+  for (const caminho of Object.keys(zip)) {
+    if (!/^customXml\/item\d+\.xml$/.test(caminho)) continue;
+    const proprias = lerXmlDasMacros(ler(caminho) ?? "");
+    if (proprias.length) pasta.macrosProprias = proprias;
+  }
   // macros: vão de volta ao salvar, intactas (nunca são executadas)
   if (zip["xl/vbaProject.bin"]) {
     els(workbook, "sheet").forEach((s, i) => {
@@ -688,6 +699,16 @@ export function lerXlsx(bytes: Uint8Array, opcoes: OpcoesLeitura = {}): Planilha
   if (naoGravados.size) pasta.naoGravados = [...naoGravados];
   marcarDerrames(pasta);
   return pasta;
+}
+
+/** Quantos controles foram lidos. */
+function lerControlesDaAba(aba: Aba, caminho: string, xml: string, ler: (p: string) => string | null): number {
+  if (!/<(?:\w+:)?legacyDrawing[\s/>]/.test(xml)) return 0;
+  const id = attr(primeiro(xml, "legacyDrawing"), "id");
+  const alvo = id ? relacoes(ler(caminhoDasRelacoes(caminho)), caminho).get(id)?.alvo : undefined;
+  const lidos = lerControles((alvo && ler(alvo)) || "", aba);
+  if (lidos.length) aba.controles = lidos;
+  return lidos.length;
 }
 
 function lerNotasELinks(aba: Aba, caminho: string, xml: string, ler: (p: string) => string | null): void {

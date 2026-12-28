@@ -39,6 +39,12 @@ Com o assistente: `http://localhost:5199/?ia=http://servidor:8000`.
 - [ ] **.xlsb do Excel com escalas de cor, barras e ícones:** abrir e ver as cores, barras e ícones iguais aos do Excel.
 - [ ] **Tabela dinâmica:** campo calculado com nome que tem espaço e acento; recolher/expandir com três campos nas linhas; segmentação com muitos valores (rolagem do painel) e em tema escuro; salvar, fechar e reabrir: tudo volta.
 
+### Novidades da 0.7.9 no Excel de verdade
+
+- [ ] Abrir no Excel um `.xlsx` com botão, controle giratório e barra de rolagem feitos no U2: aparecem no lugar certo, o giratório e a barra mudam a célula ligada, e uma nota na mesma aba continua lá.
+- [ ] Salvar esse arquivo no Excel e reabrir no U2: os controles e as macros do U2 continuam.
+- [ ] Abrir no U2 um arquivo com esses três controles feitos no Excel e conferir posição, limites e célula ligada.
+
 ### Novidades da 0.7.8 no Excel de verdade
 
 - [ ] Planilha da direita para a esquerda: salvar em `.xlsx` com bordas e alinhamentos diferentes de cada lado e comparar com o Excel.

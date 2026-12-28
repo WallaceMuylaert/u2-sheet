@@ -1,10 +1,11 @@
 import { deslocarFiltro } from "./filtro";
 import { deslocarFormulasPreservadas, deslocarPosicoes } from "./preservar";
-import { chave, type NomeDefinido, type Aba, type Borda, type Celula, type Estilo, type Intervalo, type Flutuante, type Grafico, type SerieGrafico, type RegraCondicional, type Validacao, type Tabela, type Comentario, type Link, type Filtro, type Planilha, type Preservado, type Valor } from "./model";
+import { chave, type NomeDefinido, type Aba, type Borda, type Celula, type Controle, type Estilo, type Intervalo, type Flutuante, type Grafico, type SerieGrafico, type RegraCondicional, type Validacao, type Tabela, type Comentario, type Link, type Filtro, type Planilha, type Preservado, type Valor } from "./model";
 import { formatarValor, PT_BR, type Regiao } from "./numfmt";
 import { serialDeData } from "./datas";
 import { indiceParaColuna } from "./xlsx";
 import { deslocarDinamica } from "./dinamica";
+import { deslocarControles } from "./controles";
 import { deslocarReferencias, formulaDeTela, copiarFormula, formulaPodeEspalhar } from "./formulas";
 
 export { serialDeData };
@@ -184,6 +185,12 @@ export function mudancaTexto(planilha: Planilha, aba: Aba, l: number, c: number,
     }
   } else cel.texto = formatarValor(it.valor, fmt, regiao);
   return mudanca(aba, l, c, cel);
+}
+
+/** Põe um valor pronto na célula, sem interpretar como texto digitado. Mantém o estilo. */
+export function mudancaValor(planilha: Planilha, aba: Aba, l: number, c: number, valor: Celula["valor"], regiao: Regiao = PT_BR): Mudanca {
+  const estilo = aba.celulas.get(chave(l, c))?.estilo ?? 0;
+  return mudanca(aba, l, c, { valor, texto: formatarValor(valor, planilha.estilos[estilo]?.formato ?? "General", regiao), estilo });
 }
 
 /** Remove a célula por inteiro (conteúdo e formato). */
@@ -632,7 +639,7 @@ function foto(a: Aba): FotoAba {
     tabelasDeDados: a.tabelasDeDados,
     cenarios: a.cenarios,
     vistas: a.vistas,
-    objetos: [...(a.graficos ?? []), ...(a.imagens ?? [])].map((o) => [o, o.tipo === "imagem" ? { l: o.l, c: o.c } : { l: o.l, c: o.c, series: o.series, xmlOriginal: o.xmlOriginal }]),
+    objetos: [...(a.graficos ?? []), ...(a.imagens ?? []), ...(a.controles ?? [])].map((o) => [o, o.tipo === "imagem" ? { l: o.l, c: o.c } : o.tipo === "controle" ? { l: o.l, c: o.c, celula: o.celula } : { l: o.l, c: o.c, series: o.series, xmlOriginal: o.xmlOriginal }]),
   };
 }
 
@@ -669,6 +676,11 @@ function comandoEstrutura(aba: Aba, rotulo: string, operar: () => void, planilha
   // Fórmulas de outras abas também são reescritas, então elas entram na foto.
   type FotoDeOutra = [Aba, Map<string, Celula>, Preservado | undefined];
   const graficosAgora = (): Array<[Grafico, SerieGrafico[], string | undefined]> => (planilha ? planilha.abas.flatMap((a) => (a.graficos ?? []).map((g): [Grafico, SerieGrafico[], string | undefined] => [g, g.series, g.xmlOriginal])) : []);
+  // as células ligadas aos controles são referências também
+  const ligadasAgora = (): Array<[Controle, string | undefined]> => (planilha ? planilha.abas.flatMap((a) => (a.controles ?? []).map((c): [Controle, string | undefined] => [c, c.celula])) : []);
+  const voltaLigadas = (l: ReturnType<typeof ligadasAgora>): void => l.forEach(([c, r]) => void (c.celula = r));
+  let ligadasAntes: ReturnType<typeof ligadasAgora> = [];
+  let ligadasDepois: ReturnType<typeof ligadasAgora> = [];
   const voltaGraficos = (l: ReturnType<typeof graficosAgora>): void => l.forEach(([g, s, x]) => Object.assign(g, { series: s, xmlOriginal: x }));
   let graficosAntes: ReturnType<typeof graficosAgora> = [];
   let graficosDepois: ReturnType<typeof graficosAgora> = [];
@@ -703,6 +715,7 @@ function comandoEstrutura(aba: Aba, rotulo: string, operar: () => void, planilha
         outrasAntes = outras();
         nomesAntes = nomesAgora();
         graficosAntes = graficosAgora();
+        ligadasAntes = ligadasAgora();
         inspecaoAntes = planilha?.inspecao;
         operar();
         inspecaoDepois = planilha?.inspecao;
@@ -710,11 +723,13 @@ function comandoEstrutura(aba: Aba, rotulo: string, operar: () => void, planilha
         outrasDepois = outras();
         nomesDepois = nomesAgora();
         graficosDepois = graficosAgora();
+        ligadasDepois = ligadasAgora();
       } else {
         restaurar(aba, depois);
         volta(outrasDepois);
         voltaNomes(nomesDepois);
         voltaGraficos(graficosDepois);
+        voltaLigadas(ligadasDepois);
         if (planilha && inspecaoDepois) planilha.inspecao = inspecaoDepois;
       }
     },
@@ -723,6 +738,7 @@ function comandoEstrutura(aba: Aba, rotulo: string, operar: () => void, planilha
       volta(outrasAntes);
       voltaNomes(nomesAntes);
       voltaGraficos(graficosAntes);
+      voltaLigadas(ligadasAntes);
       if (planilha && inspecaoAntes) planilha.inspecao = inspecaoAntes;
     },
   };
@@ -759,6 +775,7 @@ function ajustarFormulas(planilha: Planilha | undefined, aba: Aba, eixo: "l" | "
       delete g.xmlOriginal;
     }
   }
+  for (const a of planilha.abas) if (a.controles) deslocarControles(a.controles, a.nome, aba.nome, eixo, em, n, modo, banda);
   if (!banda) for (const a of planilha.abas) if (a.preservado) a.preservado = deslocarFormulasPreservadas(a.preservado, a.nome, aba.nome, eixo, em, n, modo);
   if (!banda) for (const a of planilha.abas) if (a.dinamica && a.dinamica.origem.toLowerCase() === aba.nome.toLowerCase()) a.dinamica = deslocarDinamica(a.dinamica, eixo, em, n, modo);
   // cenários e tabelas de dados guardam endereços da própria aba
@@ -891,7 +908,7 @@ function deslocar(aba: Aba, eixo: "l" | "c", em: number, n: number, modo: "inser
   }
   if (aba.filtro) aba.filtro = deslocarFiltro(aba.filtro, eixo, em, n, modo);
   if (aba.preservado) aba.preservado = deslocarPosicoes(aba.preservado, eixo, em, n, modo);
-  for (const o of [...(aba.graficos ?? []), ...(aba.imagens ?? [])]) {
+  for (const o of [...(aba.graficos ?? []), ...(aba.imagens ?? []), ...(aba.controles ?? [])]) {
     const i = o[eixo];
     o[eixo] = modo === "inserir" ? (i >= em ? i + n : i) : i < em ? i : Math.max(em, i - n);
   }
@@ -1018,6 +1035,26 @@ export class Historico {
 
   executar(c: Comando): void {
     c.fazer();
+    if (this.#grupo) this.#grupo.push(c);
+    else this.#guardar(c);
+  }
+
+  #grupo: Comando[] | null = null;
+
+  /** Daqui até `fecharGrupo`, tudo vira um passo só de desfazer (uma macro, um arrasto da barra de rolagem). */
+  abrirGrupo(): void {
+    this.#grupo ??= [];
+  }
+
+  fecharGrupo(rotulo: string): void {
+    const cs = this.#grupo;
+    this.#grupo = null;
+    if (!cs?.length) return;
+    const afetadas = cs.every((c) => c.afetadas) ? cs.flatMap((c) => c.afetadas!) : undefined;
+    this.#guardar({ rotulo, fazer: () => cs.forEach((c) => c.fazer()), desfazer: () => [...cs].reverse().forEach((c) => c.desfazer()), ...(afetadas ? { afetadas } : {}) });
+  }
+
+  #guardar(c: Comando): void {
     this.#passados.push(c);
     if (this.#passados.length > this.#limite) this.#passados.shift();
     this.#futuros = [];
@@ -1032,6 +1069,7 @@ export class Historico {
   }
 
   desfazer(): Comando | null {
+    if (this.#grupo) return null;
     const c = this.#passados.pop();
     if (!c) return null;
     c.desfazer();
@@ -1040,6 +1078,7 @@ export class Historico {
   }
 
   refazer(): Comando | null {
+    if (this.#grupo) return null;
     const c = this.#futuros.pop();
     if (!c) return null;
     c.fazer();

@@ -77,11 +77,13 @@ const VERT_XLS: Record<string, number> = { top: 0, center: 1, bottom: 2, justify
 /** O que a planilha tem e o .xls do U2 não grava (para avisar antes de salvar). */
 export function perdasNoXls(p: Planilha): string[] {
   const r = new Set<string>();
+  if (p.macrosProprias?.length) r.add("macros do U2");
   for (const a of p.abas) {
     if (a.linhas > MAX_LINHAS || a.colunas > MAX_COLUNAS) r.add("linhas depois da 65536 ou colunas depois da IV");
     if (a.graficos?.length) r.add("gráficos");
     if (a.imagens?.length) r.add("imagens");
     if (a.preservado?.formas?.length) r.add("formas");
+    if (a.controles?.length) r.add("botões, controles giratórios e barras de rolagem");
     if (a.tabelas?.length) r.add("o estilo das tabelas");
     if (a.validacoes?.length) r.add("validação de dados");
     if (a.condicionais?.length) r.add("formatação condicional");

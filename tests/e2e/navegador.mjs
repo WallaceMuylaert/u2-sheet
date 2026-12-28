@@ -3599,6 +3599,218 @@ await secao("Objetos: WordArt, equação e desenho à mão", async () => {
   await p.close();
 });
 
+await secao("Controles e macros", async () => {
+  const p = await abrir();
+  p.setDefaultTimeout(8000);
+  await comDados(p, "Mês;1\nTotal;\nc;3");
+  await p.evaluate(() => window.__v.definirCelula(1, 1, "=B1*10"));
+  const valor = async (l, c) => (await celula(p, l, c))?.valor;
+  const valorNo = async (q) => (await celula(q, 0, 0))?.valor;
+  // onde fica um controle na tela (meio dele, mais o desvio)
+  const noControle = (i, fx = 0.5, fy = 0.5) => p.evaluate(([i, fx, fy]) => {
+    const a = window.__v.planilha.abas[0]; const g = a.controles[i]; const r = document.querySelector("canvas").getBoundingClientRect();
+    let x = 46 + g.dx; let y = 24 + g.dy;
+    for (let k = 0; k < g.c; k++) x += a.largurasColunas.get(k) ?? a.larguraPadrao;
+    for (let k = 0; k < g.l; k++) y += a.alturasLinhas.get(k) ?? a.alturaPadrao;
+    return [r.left + x + g.largura * fx, r.top + y + g.altura * fy];
+  }, [i, fx, fy]);
+  await clicar(p, 0, 1);
+  await guia(p, "Desenvolvedor");
+  // giratório ligado à célula ativa
+  await p.getByRole("button", { name: "Controle giratório", exact: true }).click();
+  let d = caixaDe(p, "Inserir controle giratório");
+  ok((await d.getByLabel("Célula ligada").inputValue()) === "B1", "o giratório já vem ligado à célula ativa");
+  await d.getByLabel("Célula ligada").fill("B1:B2");
+  await d.getByRole("button", { name: "OK" }).click();
+  ok(/uma célula só/.test(await d.getByRole("alert").textContent()), "intervalo não serve como célula ligada");
+  await d.getByLabel("Célula ligada").fill("B1");
+  await d.getByLabel("Valor máximo").fill("12");
+  await d.getByLabel("Valor mínimo").fill("1");
+  await d.getByRole("button", { name: "OK" }).click();
+  await p.mouse.click(...(await noControle(0, 0.5, 0.25)));
+  ok((await valor(0, 1)) === 2 && (await valor(1, 1)) === 20, "a seta de cima aumenta e a fórmula acompanha");
+  await p.mouse.click(...(await noControle(0, 0.5, 0.75)));
+  await p.mouse.click(...(await noControle(0, 0.5, 0.75)));
+  ok((await valor(0, 1)) === 1, "a de baixo diminui e para no mínimo");
+  await p.mouse.move(...(await noControle(0, 0.5, 0.25)));
+  await p.mouse.down();
+  await p.waitForFunction(() => window.__v.planilha.abas[0].celulas.get("0,1").valor === 12, null, { timeout: 8000 });
+  await p.mouse.up();
+  await p.keyboard.press("Control+z");
+  ok((await valor(0, 1)) === 1, "segurar repete até o máximo, e desfaz tudo de uma vez");
+  // barra de rolagem
+  await clicar(p, 2, 1);
+  await p.getByRole("button", { name: "Barra de rolagem", exact: true }).click();
+  d = caixaDe(p, "Inserir barra de rolagem");
+  await d.getByRole("button", { name: "OK" }).click();
+  await p.mouse.click(...(await noControle(1, 0.98)));
+  ok((await valor(2, 1)) === 4, "a seta da barra anda um passo");
+  await p.mouse.click(...(await noControle(1, 0.8)));
+  ok((await valor(2, 1)) === 14, "clicar no trilho anda uma página");
+  const [bx, by] = await p.evaluate(() => { const v = window.__v.planilha.abas[0].celulas.get("2,1").valor; return [v, 0]; }).then(() => noControle(1, 0.24));
+  await p.mouse.move(bx, by);
+  await p.mouse.down();
+  await p.mouse.move(bx + 60, by, { steps: 5 });
+  await p.mouse.move(bx + 400, by, { steps: 5 });
+  await p.mouse.up();
+  ok((await valor(2, 1)) === 100, "arrastar o cursor até o fim dá o máximo");
+  await p.keyboard.press("Control+z");
+  ok((await valor(2, 1)) === 14, "o arrasto inteiro se desfaz de uma vez");
+
+  // gravar uma macro
+  await clicar(p, 0, 0);
+  await p.getByRole("button", { name: "Gravar macro", exact: true }).click();
+  d = caixaDe(p, "Gravar macro");
+  await d.getByLabel("Nome").fill("com espaço");
+  await d.getByRole("button", { name: "OK" }).click();
+  ok(/sem espaço/.test(await d.getByRole("alert").textContent()), "nome de macro com espaço é recusado");
+  await d.getByLabel("Nome").fill("Carimbo");
+  await d.getByLabel("Atalho Ctrl+Shift+").selectOption("M");
+  await d.getByRole("button", { name: "OK" }).click();
+  ok(await p.locator("[data-u2-gravando]").isVisible(), "aparece o aviso de que está gravando");
+  await clicar(p, 5, 0);
+  await p.keyboard.type("Feito");
+  await p.keyboard.press("Enter");
+  await p.keyboard.type("=B1+1");
+  await p.keyboard.press("Tab");
+  await p.keyboard.type("errado");
+  await p.keyboard.press("Enter");
+  await p.keyboard.press("Control+z");
+  await clicar(p, 5, 0);
+  await p.keyboard.press("Control+b");
+  await p.keyboard.press("Control+c");
+  await clicar(p, 7, 0);
+  await p.keyboard.press("Control+v");
+  await p.waitForFunction(() => window.__v.planilha.abas[0].celulas.get("7,0")?.valor === "Feito");
+  await clicar(p, 8, 0);
+  await p.keyboard.press("Shift+ArrowRight");
+  await p.evaluate(() => window.__v.inserirCaixas());
+  await p.getByRole("button", { name: "Parar gravação" }).click();
+  const texto = await p.evaluate(() => window.__v.planilha.macrosProprias[0].texto);
+  ok(texto === "selecionar A6\nescrever Feito\nselecionar A7\nescrever =B1+1\nselecionar A6\nnegrito sim\ncopiar\nselecionar A8\ncolar tudo\nselecionar A9:B9\n# não gravado: Caixa de seleção", `a gravação vira comandos, sem o que foi desfeito (${JSON.stringify(texto)})`);
+  // rodar pelo atalho, em células limpas
+  await p.evaluate(() => { for (const k of ["5,0", "6,0", "7,0"]) window.__v.planilha.abas[0].celulas.delete(k); });
+  await p.keyboard.press("Control+Shift+M");
+  await p.waitForFunction(() => window.__v.planilha.abas[0].celulas.get("7,0")?.valor === "Feito");
+  ok((await valor(6, 0)) === 2 && (await celula(p, 7, 0)).estilo.negrito, "o atalho roda a macro: escreve, calcula, formata, copia e cola");
+  await p.waitForTimeout(100);
+  await p.keyboard.press("Control+z");
+  ok(!(await celula(p, 5, 0)) && !(await celula(p, 7, 0)), "um Ctrl+Z desfaz a macro inteira");
+
+  // escrever uma macro à mão
+  const nova = async (nome, corpo) => {
+    if (!(await p.getByRole("region", { name: "Macros" }).isVisible())) await p.getByRole("button", { name: "Macros", exact: true }).click();
+    await p.getByRole("region", { name: "Macros" }).getByRole("button", { name: "Nova macro" }).click();
+    const c = caixaDe(p, "Nova macro");
+    await c.getByLabel("Nome").fill(nome);
+    await c.getByLabel("Comandos da macro").fill(corpo);
+    await c.getByRole("button", { name: "OK" }).click();
+    return c;
+  };
+  d = await nova("Lista", "selecionar D1\nvoar");
+  ok(/Linha 2: não conheço o comando voar/.test(await d.getByRole("alert").textContent()), "erro de escrita aparece com a linha, sem fechar a caixa");
+  await d.getByText("Comandos que existem").click();
+  ok(await d.getByRole("button", { name: /deslocar 1 0/ }).isVisible(), "a ajuda lista os comandos");
+  if (process.env.FOTOS) await p.screenshot({ path: `${process.env.FOTOS}/macro-editor.png` });
+  await d.getByLabel("Comandos da macro").fill("selecionar D1\ncalcular D1 = 1\nrepetir 9\n  deslocar 1 0\n  escrever =D1+1\nfim\nselecionar D2:D10\npreencher baixo\nse D10=10\n  mensagem =\"Soma: \"&SOMA(D1:D10)\nsenão\n  mensagem errado\nfim\nperguntar E1 Quem fez?");
+  await d.getByRole("button", { name: "OK" }).click();
+  await p.getByRole("button", { name: "Rodar: Lista" }).click();
+  d = p.getByRole("alertdialog").or(p.getByRole("dialog"));
+  await p.getByText("Soma: 55").waitFor();
+  ok(true, "laço, fórmula, condição e mensagem com conta");
+  await p.getByRole("button", { name: "OK" }).last().click();
+  await p.getByRole("dialog", { name: "Quem fez?" }).locator("input").fill("Ana");
+  await p.keyboard.press("Enter");
+  await p.waitForFunction(() => window.__v.planilha.abas[0].celulas.get("0,4")?.valor === "Ana");
+  ok((await valor(9, 3)) === 10, "a pergunta escreve a resposta na célula");
+  // laço sem fim: Esc para
+  await nova("Infinita", "enquanto 1=1\n  calcular F1 = F1+1\nfim");
+  await p.getByRole("button", { name: "Rodar: Infinita" }).click();
+  await p.getByText("Rodando a macro… Esc para parar").waitFor();
+  await p.keyboard.press("Escape");
+  await p.getByText("Rodando a macro… Esc para parar").waitFor({ state: "detached" });
+  ok((await valor(0, 5)) > 1, "Esc para uma macro que não termina");
+  await p.keyboard.press("Control+z");
+  ok(!(await celula(p, 0, 5)), "e o que ela fez se desfaz");
+
+  // botão com macro
+  await p.getByRole("region", { name: "Macros" }).getByRole("button", { name: "Fechar" }).click();
+  await clicar(p, 12, 1);
+  await p.getByRole("button", { name: "Botão", exact: true }).click();
+  d = caixaDe(p, "Inserir botão");
+  await d.getByLabel("Texto").fill("Carimbar");
+  await d.getByLabel("Macro ao clicar").selectOption("Carimbo");
+  await d.getByRole("button", { name: "OK" }).click();
+  await p.mouse.click(...(await noControle(2)));
+  await p.waitForFunction(() => window.__v.planilha.abas[0].celulas.get("5,0")?.valor === "Feito");
+  ok(true, "clicar no botão roda a macro");
+  await p.waitForTimeout(100);
+  if (process.env.FOTOS) await p.screenshot({ path: `${process.env.FOTOS}/controles.png` });
+  // selecionar com o botão direito, mover e formatar
+  await p.mouse.click(...(await noControle(2)), { button: "right" });
+  await p.getByRole("menuitem", { name: "Formatar controle…" }).click();
+  d = caixaDe(p, "Formatar controle");
+  await d.getByLabel("Texto").fill("Outro");
+  await d.getByRole("button", { name: "OK" }).click();
+  ok((await p.evaluate(() => window.__v.planilha.abas[0].controles[2].texto)) === "Outro", "o botão direito abre o formato do controle");
+  await p.keyboard.down("Control");
+  await p.mouse.click(...(await noControle(2)));
+  await p.keyboard.up("Control");
+  const [x0, y0] = await noControle(2);
+  await p.mouse.move(x0, y0);
+  await p.mouse.down();
+  await p.mouse.move(x0 + 60, y0 + 40, { steps: 4 });
+  await p.mouse.up();
+  const [x1] = await noControle(2);
+  ok(Math.abs(x1 - x0 - 60) < 3, `Ctrl + clique seleciona, e arrastar move (${x1 - x0})`);
+  // renomear a macro leva o botão junto
+  await p.evaluate(() => { const b = window.__v.planilha.abas[0].controles[2]; window.__b = b; });
+  await p.getByRole("button", { name: "Macros", exact: true }).click();
+  await p.getByRole("button", { name: "Editar: Carimbo" }).click();
+  d = caixaDe(p, "Editar macro");
+  await d.getByLabel("Nome").fill("Selo");
+  await d.getByRole("button", { name: "OK" }).click();
+  ok((await p.evaluate(() => window.__b.macro)) === "Selo", "renomear a macro atualiza o botão que a usa");
+  // salvar e reabrir
+  await p.evaluate(async () => { const v = window.__v; await v.abrir(v.exportar("xlsx"), "volta.xlsx"); });
+  const volta = await p.evaluate(() => { const q = window.__v.planilha; return [q.macrosProprias.map((m) => m.nome).join(), q.abas[0].controles.map((c) => c.especie).join()].join("|"); });
+  ok(volta === "Selo,Lista,Infinita|giro,rolagem,botao", `macros e controles voltam do .xlsx (${volta})`);
+  // excluir o controle
+  await p.mouse.click(...(await noControle(2)), { button: "right" });
+  await p.getByRole("menuitem", { name: "Excluir", exact: true }).click();
+  ok((await p.evaluate(() => window.__v.planilha.abas[0].controles.length)) === 2, "excluir tira o controle");
+
+  // referências relativas e nova aba
+  await clicar(p, 14, 2);
+  await p.evaluate(() => window.__v.gravarMacro({ nome: "Rel" }, true));
+  await p.keyboard.type("a");
+  await p.keyboard.press("Tab");
+  await p.keyboard.type("b");
+  await p.keyboard.press("Enter");
+  await p.evaluate(() => { window.__v.novaAba(); window.__v.definirCelula(0, 0, "x"); });
+  await p.evaluate(() => window.__v.pararDeGravar());
+  const rel = await p.evaluate(() => window.__v.planilha.macrosProprias.at(-1).texto);
+  ok(rel.startsWith("escrever a\ndeslocar 0 1\nescrever b\ndeslocar 1 0\nnova aba "), `relativas: anda a partir de onde estava (${JSON.stringify(rel)})`);
+  // aba protegida: a macro para e diz por quê
+  const motivo = await p.evaluate(async () => {
+    const v = window.__v; v.planilha.abas[0].preservado = { protecao: '<sheetProtection sheet="1"/>' };
+    v.planilha.macrosProprias = [{ nome: "P", texto: "aba " + v.planilha.abas[0].nome + "\nescrever oi\nselecionar A1" }];
+    await v.rodarMacro("P"); return document.body.innerText;
+  });
+  ok(/Linha 2: a planilha não deixou/.test(motivo), "aba protegida: a macro para na linha certa");
+  // com o dedo: tocar usa o controle uma vez só
+  const { p: cel, ctx } = await abrirCelular(390, 700);
+  await comDados(cel, "1;2");
+  await cel.evaluate(() => window.__v.inserirControle({ tipo: "controle", especie: "giro", l: 3, c: 0, dx: 0, dy: 0, largura: 60, altura: 80, valor: 0, min: 0, max: 9, passo: 1, pagina: 1, celula: "$A$1" }));
+  await tocar(cel, 4, 0);
+  await cel.waitForTimeout(150);
+  ok((await valorNo(cel)) === 2, `no toque, a seta de cima aumenta um (${await valorNo(cel)})`);
+  ok((await cel.evaluate(() => window.__v.planilha.abas[0].controles[0].l)) === 3, "e o controle não sai do lugar");
+  await ctx.close();
+  ok(p.erros.length === 0, `sem erros no console (${p.erros[0] ?? ""})`);
+  await p.close();
+});
+
 await secao("Da direita para a esquerda", async () => {
   const p = await abrir();
   p.setDefaultTimeout(8000);

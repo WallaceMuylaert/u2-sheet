@@ -243,6 +243,7 @@ const XMLNS_DESENHO = '<x xmlns:xdr="http://schemas.openxmlformats.org/drawingml
 function lerForma(ancora: string, raiz: string, dentroDeAlternativa: boolean, avisos: string[]): string | null {
   if (/<(?:sle|sle15|tsle):/.test(ancora)) avisos.push("segmentação de dados e linha do tempo");
   else if (/<dgm:relIds\s/.test(ancora)) avisos.push("SmartArt");
+  else if (/compatExt/.test(ancora)) return null; // sombra de um controle: ele vem do VML
   else if ((dentroDeAlternativa && !temEquacao(ancora)) || /<(?:\w+:)?contentPart\s/.test(ancora)) avisos.push("controles e objetos incorporados");
   else if (/<(?:\w+:)?(sp|cxnSp|grpSp)[\s>]/.test(ancora)) {
     // o link da forma mora num arquivo à parte, que não é gravado

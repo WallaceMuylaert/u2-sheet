@@ -33,14 +33,14 @@ declaram 282 prontos. O programa não foi aberto. **O U2 não tem tudo o que ele
 | Inserir | criar rosca, histograma, Pareto, caixa, treemap, explosão solar, funil e ações; gráficos recomendados e gráfico dinâmico | A | [x] |
 | Inserir | caixa de seleção na célula, símbolo, ícones, segmentação de tabela | M | [x] |
 | Inserir | equação, WordArt, desenho à mão | B | [x] |
-| Inserir | botão, controle giratório e barra de rolagem | B | [ ] |
+| Inserir | botão, controle giratório e barra de rolagem | B | [x] |
 | Layout | fontes do tema, plano de fundo, painel de seleção, alinhar objetos | M | [x] |
 | Revisão | proteger a estrutura da pasta, intervalos editáveis, painel de comentários (próximo, anterior) | M | [x] |
 | Revisão | ortografia, sinônimos, estatísticas da pasta, verificar acessibilidade | M | [x] |
 | Exibir | visualização de quebra de página, congelar só a linha de cima ou a primeira coluna, zoom na seleção | A | [x] |
 | Exibir | dividir a janela em painéis que rolam separados | A | [x] |
 | Exibir | modos de exibição personalizados, nova janela, da direita para a esquerda | B | [x] |
-| Automação | gravar, editar e rodar macros próprias | B | [ ] |
+| Automação | gravar, editar e rodar macros próprias | B | [x] |
 | Arquivo | exportar HTML, abrir SYLK, senha para modificar | B | [x] |
 | Idiomas | mais de 20 idiomas (a maioria só em parte; o U2 tem 3, completos) | B | [ ] |
 
@@ -224,7 +224,7 @@ Coisas que funcionam pela metade ou de um jeito diferente do Excel. Cada uma vir
 | Minigráficos | acompanham copiar, recortar, colar e preencher | [x] |
 | `PIVOTBY` | subtotais por nível nas linhas e nas colunas, e ordem pelos valores | [x] |
 | Tabela dinâmica vinda do Excel | com algo que o U2 não reproduz (outros resumos, grupos de números, várias na mesma aba ou a aba com outras coisas), abre só com os valores | [ ] |
-| Segmentação, linha do tempo, vínculos com outros arquivos, controles e objetos incorporados, conexões de dados e gráficos desconhecidos | **não são gravados** ao salvar; o U2 avisa ao editar um arquivo que tem algum deles (guarde o original) | [ ] |
+| Segmentação, linha do tempo, vínculos com outros arquivos, objetos incorporados, conexões de dados e gráficos desconhecidos | **não são gravados** ao salvar; o U2 avisa ao editar um arquivo que tem algum deles (guarde o original) | [ ] |
 | Análise | o problema do Solver não vai para o arquivo; previsão, resumo de cenários e análise de dados são valores, que não se atualizam sozinhos | [ ] |
 | Gráficos modernos | histograma, Pareto, caixa, treemap, explosão solar e funil são salvos como o gráfico comum mais parecido (no U2 voltam iguais); os que vêm do Excel, sem mudança, voltam como vieram | [ ] |
 | Gráfico de mapa | falta | [ ] |
@@ -236,6 +236,8 @@ Coisas que funcionam pela metade ou de um jeito diferente do Excel. Cada uma vir
 | Equações | o que o U2 não conhece (cor de fundo, equações numeradas, letras góticas) aparece sem o enfeite; editar a equação escreve de novo só o que ele conhece. Não entram em grupos | [ ] |
 | Desenho à mão | cada risco é uma forma livre; a tinta feita na guia Desenhar do Excel (outro formato) não é lida | [ ] |
 | WordArt | as transformações raras do Excel aparecem como texto esticado (o arquivo mantém a original) | [ ] |
+| Controles | só botão, controle giratório e barra de rolagem; caixa de seleção solta, botão de opção, listas e controles ActiveX não são gravados. Só no `.xlsx`, e não saem na impressão | [ ] |
+| Macros | são do U2, com comandos em português: não são VBA, não rodam no Excel, e as VBA não rodam aqui. A gravação anota digitação, formatação, copiar e colar, linhas, colunas, abas, ordenar e filtro; o resto vira um comentário na macro. Números e nomes de função seguem o idioma em que ela foi escrita | [ ] |
 | Página da Web | é uma cópia para ver: o U2 não a lê de volta com fórmulas nem gráficos | [ ] |
 | Senha para modificar | como no Excel, é um pedido de senha, não criptografia: quem tem o arquivo consegue ler tudo | [ ] |
 | Arquivos gravados pelo U2 | nada conferido ainda no Excel 365 de verdade (lista em [TESTES-MANUAIS.md](TESTES-MANUAIS.md)) | [ ] |

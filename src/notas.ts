@@ -112,12 +112,12 @@ export function xmlComentarios(m: Map<string, Comentario>, conversas: Map<string
 }
 
 /** Desenho VML das notas (sem ele o Excel não mostra a caixinha). `idAba`: 1, 2, 3... único no arquivo. */
-export function xmlVmlDasNotas(m: Map<string, Comentario>, idAba: number): string {
+export function xmlVmlDasNotas(m: Map<string, Comentario>, idAba: number, controles = ""): string {
   const formas = [...m.keys()].map((k, i) => {
     const [l, c] = k.split(",").map(Number) as [number, number];
     return `<v:shape id="_x0000_s${idAba * 1024 + i + 1}" type="#_x0000_t202" style="position:absolute;margin-left:59.25pt;margin-top:1.5pt;width:108pt;height:59.25pt;z-index:${i + 1};visibility:hidden" fillcolor="#ffffe1" o:insetmode="auto"><v:fill color2="#ffffe1"/><v:shadow on="t" color="black" obscured="t"/><v:path o:connecttype="none"/><v:textbox style="mso-direction-alt:auto"><div style="text-align:left"></div></v:textbox><x:ClientData ObjectType="Note"><x:MoveWithCells/><x:SizeWithCells/><x:Anchor>${c + 1}, 15, ${Math.max(0, l - 1)}, 10, ${c + 3}, 15, ${l + 3}, 4</x:Anchor><x:AutoFill>False</x:AutoFill><x:Row>${l}</x:Row><x:Column>${c}</x:Column></x:ClientData></v:shape>`;
   });
-  return `<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><o:shapelayout v:ext="edit"><o:idmap v:ext="edit" data="${idAba}"/></o:shapelayout><v:shapetype id="_x0000_t202" coordsize="21600,21600" o:spt="202" path="m,l,21600r21600,l21600,xe"><v:stroke joinstyle="miter"/><v:path gradientshapeok="t" o:connecttype="rect"/></v:shapetype>${formas.join("")}</xml>`;
+  return `<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><o:shapelayout v:ext="edit"><o:idmap v:ext="edit" data="${idAba}"/></o:shapelayout><v:shapetype id="_x0000_t202" coordsize="21600,21600" o:spt="202" path="m,l,21600r21600,l21600,xe"><v:stroke joinstyle="miter"/><v:path gradientshapeok="t" o:connecttype="rect"/></v:shapetype>${formas.join("")}${controles}</xml>`;
 }
 
 /** Lê os hiperlinks da aba. `alvoDoRel`: destino de um r:id nas relações da aba. */

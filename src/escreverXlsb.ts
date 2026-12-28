@@ -44,10 +44,12 @@ const ERRO_PARA_COD: Record<string, number> = Object.fromEntries(Object.entries(
 /** O que a planilha tem e o .xlsb do U2 não grava (para avisar antes de salvar). */
 export function perdasNoXlsb(p: Planilha): string[] {
   const r = new Set<string>();
+  if (p.macrosProprias?.length) r.add("macros do U2");
   for (const a of p.abas) {
     if (a.graficos?.length) r.add("gráficos");
     if (a.imagens?.length) r.add("imagens");
     if (a.preservado?.formas?.length) r.add("formas");
+    if (a.controles?.length) r.add("botões, controles giratórios e barras de rolagem");
     if (a.tabelas?.length) r.add("o estilo das tabelas");
     if (a.validacoes?.length) r.add("validação de dados");
     if (a.condicionais?.length) r.add("formatação condicional");

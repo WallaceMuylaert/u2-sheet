@@ -209,6 +209,8 @@ export interface Aba {
   mostrarGrade: boolean;
   graficos?: Grafico[] | undefined;
   imagens?: Imagem[] | undefined;
+  /** Botões, controles giratórios e barras de rolagem. */
+  controles?: Controle[] | undefined;
   condicionais?: RegraCondicional[] | undefined;
   filtro?: Filtro | undefined;
   validacoes?: Validacao[] | undefined;
@@ -339,6 +341,8 @@ export interface Planilha {
    * `codigos`: o codeName da pasta e de cada aba (o VBA liga os módulos por eles).
    */
   macros?: { vba: Uint8Array; assinatura?: Uint8Array | undefined; codigoPasta?: string | undefined } | undefined;
+  /** Macros do próprio U2. Lista trocada por inteiro. */
+  macrosProprias?: MacroPropria[] | undefined;
   /** Arquivo do tema (`theme1.xml`), devolvido ao salvar. */
   temaXml?: string | undefined;
   /** Proteção da estrutura da pasta (`workbookProtection`), devolvida ao salvar. */
@@ -374,8 +378,45 @@ export interface Imagem {
   altura: number;
 }
 
-/** Objeto que flutua sobre as células: gráfico ou imagem. */
-export type Flutuante = Grafico | Imagem;
+export type EspecieDeControle = "botao" | "giro" | "rolagem";
+
+/** Controle de formulário sobre a planilha: botão, controle giratório ou barra de rolagem. */
+export interface Controle {
+  tipo: "controle";
+  especie: EspecieDeControle;
+  nome?: string | undefined;
+  alt?: string | undefined;
+  oculto?: boolean | undefined;
+  l: number;
+  c: number;
+  dx: number;
+  dy: number;
+  largura: number;
+  altura: number;
+  /** O que está escrito no botão. */
+  texto?: string | undefined;
+  /** Macro que roda ao clicar. */
+  macro?: string | undefined;
+  /** Célula que recebe o valor, como "$B$2" ou "Dados!$B$2". */
+  celula?: string | undefined;
+  /** Valor quando não há célula ligada. */
+  valor: number;
+  min: number;
+  max: number;
+  passo: number;
+  pagina: number;
+}
+
+/** Macro escrita ou gravada no U2 (não é VBA): uma lista de comandos em texto, ver `macros.ts`. */
+export interface MacroPropria {
+  nome: string;
+  texto: string;
+  /** Letra do atalho Ctrl+Shift+letra. */
+  atalho?: string | undefined;
+}
+
+/** Objeto que flutua sobre as células: gráfico, imagem ou controle. */
+export type Flutuante = Grafico | Imagem | Controle;
 
 /** O que uma regra condicional muda na aparência da célula ("dxf" do Excel). */
 export interface EstiloCondicional {

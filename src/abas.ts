@@ -84,6 +84,12 @@ function trocarReferencias(p: Planilha, de: string, para: string | null): () => 
       desfazer.pop();
       desfazer.push(() => void aba.celulas.set(k, cel));
     }
+    for (const c of aba.controles ?? []) {
+      const antes = c.celula;
+      if (!antes) continue;
+      c.celula = renomearAbaNaFormula(antes, de, para);
+      desfazer.push(() => void (c.celula = antes));
+    }
     for (const g of aba.graficos ?? []) {
       let mudou = false;
       for (const s of g.series) for (const k of ["nomeRef", "categorias", "valores", "x"] as const) mudou = trocar(s, k) || mudou;
@@ -236,6 +242,7 @@ export function copiarAba(p: Planilha, aba: Aba): Aba {
     }
   }
   if (copia.preservado) copia.preservado = renomearNoPreservado(copia.preservado, aba.nome, copia.nome);
+  for (const c of copia.controles ?? []) if (c.celula) c.celula = renomearAbaNaFormula(c.celula, aba.nome, copia.nome);
   for (const g of copia.graficos ?? []) {
     for (const s of g.series) for (const k of ["nomeRef", "categorias", "valores", "x"] as const) if (typeof s[k] === "string") s[k] = renomearAbaNaFormula(s[k] as string, aba.nome, copia.nome) as never;
     g.xmlOriginal = undefined; // o gráfico é gerado de novo ao salvar

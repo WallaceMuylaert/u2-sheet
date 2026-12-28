@@ -243,6 +243,12 @@ export interface Faixa {
 const ICONES: Record<string, string> = {
   assistente: "M12 3l1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7-4.7-1.8 4.7-1.8z M18 15l.8 2.2 2.2.8-2.2.8L18 21l-.8-2.2-2.2-.8 2.2-.8z",
   funil: "M4 5h16l-6 7v6l-4 2v-8z",
+  gravar: "M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16z M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
+  macros: "M4 5h16v14H4z M7 9l3 3-3 3 M12 15h5",
+  controleBotao: "M3 8h18v8H3z M8 12h8",
+  controleGiro: "M7 3h10v18H7z M7 12h10 M10 9l2-2.500 2 2.500 M10 15l2 2.500 2-2.500",
+  controleRolagem: "M2 9h20v6H2z M6 9v6 M18 9v6 M10 9v6 M13 9v6",
+  controleFormato: "M3 6h12v6H3z M14 20l6-6-2-2-6 6v2z",
   precedentes: "M4 6h6v4H4z M12 15l6 3 M10 8l8 8 M15 17l3 1-1-3",
   dependentes: "M14 14h6v4h-6z M4 6l8 8 M9 13l3 1-1-3 M4 4v4h4",
   semSetas: "M4 18L18 4 M14 4h4v4 M4 4l16 16",
@@ -632,6 +638,7 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
   let layout: HTMLElement[] = [];
   let formulas: HTMLElement[] = [];
   let revisao: HTMLElement[] = [];
+  let desenvolvedor: HTMLElement[] = [];
   if (ed) {
     ctl.desfazer = botao("Desfazer", "Desfaz a última alteração (Ctrl+Z)", depois(ed.desfazer), { icone: "desfazer" });
     ctl.refazer = botao("Refazer", "Refaz o que foi desfeito (Ctrl+Y)", depois(ed.refazer), { icone: "refazer" });
@@ -883,6 +890,19 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
         botao("Estatísticas", "Quantas células, fórmulas, tabelas e gráficos há na aba e na pasta", () => ed.ferramenta("estatisticas"), { icone: "gColuna", grande: true, rotulo: "Estatísticas" }),
       ),
     ];
+    const dev = (rot: string, titulo: string, ic: string, f: Ferramenta): HTMLButtonElement => botao(rot, titulo, () => ed.ferramenta(f), { icone: ic, grande: true, rotulo: rot });
+    desenvolvedor = [
+      grupo(
+        dev("Gravar macro", "Transforma o que você fizer em comandos que dá para repetir (clique de novo para parar)", "gravar", "gravarMacro"),
+        dev("Macros", "Lista as macros desta pasta: rodar, escrever, editar e excluir", "macros", "macros"),
+      ),
+      grupo(
+        dev("Botão", "Um botão sobre a planilha que roda uma macro", "controleBotao", "controleBotao"),
+        dev("Controle giratório", "Setas para aumentar e diminuir o número da célula ativa", "controleGiro", "controleGiro"),
+        dev("Barra de rolagem", "Arraste para mudar o número da célula ativa", "controleRolagem", "controleRolagem"),
+        dev("Formatar controle", "Texto, macro, célula ligada e limites do controle selecionado (selecione com o botão direito ou Ctrl + clique)", "controleFormato", "formatarControle"),
+      ),
+    ];
     // "Salvar" fica no começo do Início, antes do restante
     const salvarComo = ed.salvarComo
       ? botao("Salvar como", "Salva em outro formato: .xls (Excel 97–2003), .xlsb, .ods, .csv ou com senha", (e) =>
@@ -915,8 +935,8 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
   if (ed) daEdicao.push(botao("Da direita para a esquerda", "Põe a coluna A do lado direito, para árabe, hebraico e outras escritas da direita para a esquerda (clique de novo para voltar)", () => ed.direitaParaEsquerda(), { icone: "daDireita", grande: true, rotulo: "Direita → esquerda" }));
   const exibir = [grupo(bMenos, bZoom, bMais, bZoomSel), grupo(bPaginas, bDividir, ...daEdicao), grupo(bGrade, bCab, bBarra), grupo(bTema, ...(bIdioma ? [bIdioma] : []))];
 
-  const nomes = ["Início", ...(ed ? ["Inserir", "Dados", "Fórmulas", "Revisão"] : []), "Layout", "Exibir"];
-  const paineis = [inicio, ...(ed ? [inserir, dados, formulas, revisao] : []), layout, exibir];
+  const nomes = ["Início", ...(ed ? ["Inserir", "Dados", "Fórmulas", "Revisão"] : []), "Layout", "Exibir", ...(ed ? ["Desenvolvedor"] : [])];
+  const paineis = [inicio, ...(ed ? [inserir, dados, formulas, revisao] : []), layout, exibir, ...(ed ? [desenvolvedor] : [])];
   const botoesAba = nomes.map((nome, i) => {
     const b = document.createElement("button");
     b.type = "button";

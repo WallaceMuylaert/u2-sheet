@@ -1,10 +1,13 @@
-import { chave, type Aba, type Celula, type Estilo, type Flutuante, type Grafico, type Imagem, type RegraCondicional, type Intervalo, type Validacao, type Tabela, type EstiloCondicional, type Comentario, type Divisao, type Link, type TipoGrafico, type Planilha, type Preservado, type Filtro } from "./model";
+import { chave, type Aba, type Celula, type Controle, type Estilo, type MacroPropria, type Flutuante, type Grafico, type Imagem, type RegraCondicional, type Intervalo, type Validacao, type Tabela, type EstiloCondicional, type Comentario, type Divisao, type Link, type TipoGrafico, type Planilha, type Preservado, type Filtro } from "./model";
 import { ajusteDoEstiloPronto } from "./estilosPadrao";
 import { comandoAgrupar, comandoAlternarGrupo, comandoDesagrupar, comandoMostrarNivel, grupoDoResumo, nivelDe, nivelMaximo, recolhido } from "./grupos";
 import { MARGENS_PRONTAS, PAPEIS, PAPEL_PADRAO, POLEGADA_EM_CM, type Papel } from "./papel";
-import { interpretar, matrizDaCelula, mudancasMatriz, mudancasOrdenarPor, mudancasRemoverDuplicados, mudancasTextoParaColunas, type NivelOrdem, mudancaRemover, mudancasApagarCaixas, mudancasMarcarCaixas, mudancasPorCaixas, mudancasAutoSoma, mudancasLimparFormato, Historico, alternarEstilo, celulasDoIntervalo, comandoCelulas, desmesclar, estiloDerivado, excluirColunas, excluirLinhas, inserirColunas, inserirLinhas, mesclar, mudancaEstilo, mudancaLimpar, mudancaTexto, mudancasBordas, mudancasOrdenar, mudancasPreencher, mudancasColar, mudancasColarEspecial, copiarCelulas, type OperacaoColar, type CopiaInterna, type ModoDeColar, ocultarReexibir, type AjusteEstilo, type Comando, type Mudanca } from "./edicao";
+import { interpretar, matrizDaCelula, mudancasMatriz, mudancasOrdenarPor, mudancasRemoverDuplicados, mudancasTextoParaColunas, type NivelOrdem, mudancaRemover, mudancasApagarCaixas, mudancasMarcarCaixas, mudancasPorCaixas, mudancasAutoSoma, mudancasLimparFormato, Historico, alternarEstilo, celulasDoIntervalo, comandoCelulas, desmesclar, estiloDerivado, excluirColunas, excluirLinhas, inserirColunas, inserirLinhas, mesclar, mudancaEstilo, mudancaLimpar, mudancaTexto, mudancaValor, mudancasBordas, mudancasOrdenar, mudancasPreencher, mudancasColar, mudancasColarEspecial, copiarCelulas, type OperacaoColar, type CopiaInterna, type ModoDeColar, ocultarReexibir, type AjusteEstilo, type Comando, type Mudanca } from "./edicao";
 import { escreverXlsx } from "./escrever";
 import { SessaoPlanilha } from "./automacao";
+import { celulaLigada, deitada, desenharControle, geometriaDaBarra, naFaixa, parteDoControle, valorAoClicar, type ParteDoControle } from "./controles";
+import { textoDoErro } from "./ferramentasMacros";
+import { linhasDoAjuste, rodarMacro, type Maquina } from "./macros";
 import { escreverXls, perdasNoXls } from "./escreverXls";
 import { escreverXlsb, perdasNoXlsb } from "./escreverXlsb";
 import { escreverHtml } from "./exportarHtml";
@@ -15,7 +18,7 @@ import { ArmazemIndexedDB, podar, quandoEmTexto, type ArmazemVersoes } from "./v
 import { FONTES_DOCUMENTO, TEMAS_DOCUMENTO, trocaDeFontes, trocaDeTema } from "./temasDocumento";
 import type { ImagemNaCelula } from "./imagemNaCelula";
 import { criarPainelAssistente, type ConfigAssistente } from "./painelAssistente";
-import { analisar, formulaDeTela, formulaParaTela, recalcular } from "./formulas";
+import { analisar, formulaDeTela, formulaParaTela, recalcular, valorDaFormula } from "./formulas";
 import { dependentesDe, precedentesDe } from "./dependencias";
 import { deTSV, paraTSV } from "./colar";
 import { pareceCabecalho, expandirMesclagens, intervaloEntre, moverSeta, regiaoAtual, semCabecalho, type Posicao, type Tecla } from "./selecao";
@@ -168,7 +171,9 @@ interface ArrasteGrafico {
   forma?: Forma;
 }
 /** Imagens ficam por baixo, gráficos por cima. */
-const flutuantesDe = (aba: Aba): Flutuante[] => [...(aba.imagens ?? []), ...(aba.graficos ?? [])];
+const flutuantesDe = (aba: Aba): Flutuante[] => [...(aba.imagens ?? []), ...(aba.graficos ?? []), ...(aba.controles ?? [])];
+/** Uma célula com quebras de linha cabe numa linha da macro. */
+const linhaEscrever = (t: string): string => `escrever ${t.replace(/\r?\n/g, "↵")}`;
 const MIN_GRAF_W = 120;
 const MIN_GRAF_H = 80;
 const CURSOR_ALCA: Record<ModoGrafico, string> = { mover: "move", n: "ns-resize", s: "ns-resize", e: "ew-resize", w: "ew-resize", ne: "nesw-resize", sw: "nesw-resize", nw: "nwse-resize", se: "nwse-resize", p1: "crosshair", p2: "crosshair", girar: "grab" };
@@ -616,7 +621,7 @@ export class VisualizadorPlanilha {
     });
     // segurando e arrastando para selecionar, o dedo não pode rolar a página
     this.#rolagem.addEventListener("touchmove", (e) => {
-      if ((this.#dedoNoPainel || this.#arrasteDivisao || this.#selecionandoPorToque || this.#selecionando || this.#arraste || this.#alca || this.#arrasteGrafico) && e.cancelable) e.preventDefault();
+      if ((this.#dedoNoPainel || this.#arrasteDivisao || this.#selecionandoPorToque || this.#selecionando || this.#arraste || this.#alca || this.#arrasteGrafico || this.#usando) && e.cancelable) e.preventDefault();
     }, { passive: false });
     this.#rolagem.addEventListener("keydown", (e) => this.#teclar(e));
     this.#rolagem.addEventListener("copy", (e) => this.#aoCopiar(e, false));
@@ -1518,7 +1523,7 @@ export class VisualizadorPlanilha {
     const depois = foto(molde);
     const por = (x: Foto): void => {
       Object.assign(aba, x);
-      if (this.#graficoSel?.tipo !== "forma" && this.#graficoSel?.tipo !== "imagem" && this.#graficoSel && !aba.graficos?.includes(this.#graficoSel)) this.#graficoSel = null;
+      if (this.#graficoSel?.tipo !== "forma" && this.#graficoSel?.tipo !== "imagem" && this.#graficoSel?.tipo !== "controle" && this.#graficoSel && !aba.graficos?.includes(this.#graficoSel)) this.#graficoSel = null;
       this.#montarGeometria(aba);
     };
     this.#executar({ rotulo, fazer: () => por(depois), desfazer: () => por(antes) });
@@ -1540,6 +1545,10 @@ export class VisualizadorPlanilha {
     const p = this.#planilha;
     if (!p || !this.#editavel || !this.#estruturaLivre()) return;
     const aba = abaVazia(nomeLivre(p), this.#aba ?? undefined);
+    if (this.#gravar([`nova aba ${aba.nome}`], () => this.novaAba())) {
+      if (this.#gravador) this.#gravador.aba = this.#aba?.nome ?? "";
+      return;
+    }
     this.#cancelarEdicao();
     this.#executar(comandoNovaAba(p, this.#abaAtual + 1, aba));
     this.#trocarAba(p.abas.indexOf(aba));
@@ -1572,7 +1581,11 @@ export class VisualizadorPlanilha {
       novo = await this.#perguntar(`${erro} Outro nome:`, novo);
     }
     if (novo === null || novo.trim() === aba.nome || !p.abas.includes(aba)) return false;
-    this.#executar(comandoRenomearAba(p, aba, novo));
+    const nomeNovo = novo.trim();
+    const comando = comandoRenomearAba(p, aba, novo);
+    if (aba === this.#aba && this.#gravar([`renomear aba ${nomeNovo}`], () => this.#executar(comando))) {
+      if (this.#gravador) this.#gravador.aba = aba.nome;
+    } else this.#executar(comando);
     this.#rolagem.focus({ preventScroll: true });
     return true;
   }
@@ -1787,6 +1800,7 @@ export class VisualizadorPlanilha {
 
   /** Liga o filtro na seleção (ou no bloco de dados em volta da célula ativa); se já houver, desliga. */
   alternarFiltro(): void {
+    if (this.#gravar(["filtro"], () => this.alternarFiltro())) return;
     const aba = this.#aba;
     if (!aba || !this.#editavel) return;
     const antes = aba.filtro;
@@ -2570,7 +2584,7 @@ export class VisualizadorPlanilha {
     const botoes = estilo === "stop" ? ["Tentar de novo", "Cancelar"] : estilo === "warning" ? ["Gravar assim mesmo", "Corrigir", "Cancelar"] : ["OK", "Cancelar"];
     const r = await this.#escolher(titulo, estilo === "warning" ? `${msg} Deseja continuar?` : msg, botoes);
     if (r === "Gravar assim mesmo" || r === "OK") {
-      this.#aplicar("Editar célula", [m]);
+      if (!this.#gravar([linhaEscrever(texto)], () => this.#aplicar("Editar célula", [m]))) this.#aplicar("Editar célula", [m]);
       return;
     }
     if (r === "Tentar de novo" || r === "Corrigir") {
@@ -3027,6 +3041,7 @@ export class VisualizadorPlanilha {
       return;
     }
     const aba = this.#aba;
+    if (this.#usando) return this.#moverNoControle(e);
     if (this.#arrasteGrafico && aba) {
       this.#moverGrafico(e, aba);
       return;
@@ -3067,7 +3082,7 @@ export class VisualizadorPlanilha {
     const d = this.#divisaSob(e);
     const sobGrafico = !d && aba && this.#editavel ? this.#sobGrafico(e, aba) : null;
     const sobLink = !d && !sobGrafico ? this.#mostrarNotaSob(e) : false;
-    this.#rolagem.style.cursor = sobLink && (!this.#editavel || e.ctrlKey || e.metaKey) ? "pointer" : d ? (d.tipo === "col" ? "col-resize" : "row-resize") : sobGrafico ? (sobGrafico.modo === "mover" ? "move" : CURSOR_ALCA[this.#rtl ? (({ ne: "nw", nw: "ne", se: "sw", sw: "se" } as Partial<Record<ModoGrafico, ModoGrafico>>)[sobGrafico.modo] ?? sobGrafico.modo) : sobGrafico.modo]) : aba && this.#botaoSob(e, aba) !== null ? "pointer" : this.#sobAlca(e) ? "crosshair" : "default";
+    this.#rolagem.style.cursor = sobLink && (!this.#editavel || e.ctrlKey || e.metaKey) ? "pointer" : d ? (d.tipo === "col" ? "col-resize" : "row-resize") : sobGrafico ? (sobGrafico.g.tipo === "controle" && sobGrafico.g !== this.#graficoSel && !e.ctrlKey && !e.metaKey ? "pointer" : sobGrafico.modo === "mover" ? "move" : CURSOR_ALCA[this.#rtl ? (({ ne: "nw", nw: "ne", se: "sw", sw: "se" } as Partial<Record<ModoGrafico, ModoGrafico>>)[sobGrafico.modo] ?? sobGrafico.modo) : sobGrafico.modo]) : aba && this.#botaoSob(e, aba) !== null ? "pointer" : this.#sobAlca(e) ? "crosshair" : "default";
   }
 
   #soltar(e: PointerEvent): void {
@@ -3077,6 +3092,7 @@ export class VisualizadorPlanilha {
       this.#apontando.arrastando = false;
       return;
     }
+    if (this.#usando) return this.#soltarControle(e);
     const aba = this.#aba;
     if (this.#alca) {
       if (this.#rolagem.hasPointerCapture(e.pointerId)) this.#rolagem.releasePointerCapture(e.pointerId);
@@ -3220,7 +3236,14 @@ export class VisualizadorPlanilha {
     this.#toque = toque;
     const coluna = this.#botaoSob(e, aba);
     const caixa = objeto ? null : this.#caixaSob(e);
-    if (objeto) toque.aoTocar = () => this.#tocarObjeto(objeto);
+    if (objeto?.tipo === "controle") {
+      // o cursor da barra se arrasta; o resto espera o dedo levantar, para dar para rolar a planilha por cima
+      if (this.#parteSobPonteiro(e, aba, objeto) === "cursor") {
+        this.#toque = null;
+        return false;
+      }
+      toque.aoTocar = () => this.#clicarNoControle(e, aba, objeto);
+    } else if (objeto) toque.aoTocar = () => this.#tocarObjeto(objeto);
     else if (caixa) toque.aoTocar = () => this.#clicarNaCaixa(caixa.l, caixa.c);
     else if (this.#sobSetaLista(e)) toque.aoTocar = () => { this.#confirmarEdicao(); this.abrirLista(); };
     else if (coluna !== null) toque.aoTocar = () => { this.#confirmarEdicao(); this.#abrirFiltro(coluna, e.clientX, e.clientY + 8); };
@@ -3339,7 +3362,8 @@ export class VisualizadorPlanilha {
     if (o.tipo === "forma") {
       if (ehLinha(o.forma)) void this.formatarForma();
       else this.#escreverNaForma(o);
-    } else if (o.tipo !== "imagem") void this.editarGrafico();
+    } else if (o.tipo === "controle") this.ferramenta("formatarControle");
+    else if (o.tipo !== "imagem") void this.editarGrafico();
   }
 
   // ---- barra de ações do toque (o que no computador fica no botão direito)
@@ -3438,6 +3462,7 @@ export class VisualizadorPlanilha {
     // o sistema interrompeu um arrasto (ligação, gesto da borda): vale até onde foi
     this.#desvio = { x: 0, y: 0 };
     this.#selecionando = false;
+    if (this.#usando) this.#soltarControle(e, true);
     if (this.#arraste || this.#alca || this.#arrasteGrafico) this.#soltar(e);
   }
 
@@ -3985,6 +4010,18 @@ export class VisualizadorPlanilha {
         },
         desenhar: (modo) => this.#ligarDesenho(modo),
       },
+      macros: {
+        gravando: () => this.#gravador !== null,
+        gravar: (m, relativas) => this.gravarMacro(m, relativas),
+        pararDeGravar: () => this.pararDeGravar(),
+        rodar: (nome) => this.rodarMacro(nome),
+        trocar: (rotulo, lista, renomeada) => this.#trocarMacros(rotulo, lista, renomeada),
+      },
+      controles: {
+        selecionado: () => (this.#graficoSel?.tipo === "controle" ? this.#graficoSel : null),
+        inserir: (c) => this.inserirControle(c),
+        trocar: (c, novo) => this.#trocarControle(c, novo),
+      },
       modos: { adicionar: (n) => this.adicionarModoDeExibicao(n), mostrar: (id) => this.mostrarModoDeExibicao(id), excluir: (id) => this.excluirModoDeExibicao(id) },
       comentar: () => this.comentar(),
       trocarComentario: (aba, k, novo, rotulo) => {
@@ -4122,7 +4159,11 @@ export class VisualizadorPlanilha {
 
   /** Aplica um comando, registra no histórico e redesenha. */
   #executar(c: Comando): void {
-    if (!this.#protecaoPermite(c) || !this.#matrizPermite(c) || !this.#estruturaPermite(c)) return;
+    if (!this.#protecaoPermite(c) || !this.#matrizPermite(c) || !this.#estruturaPermite(c)) {
+      this.#barrado = true;
+      return;
+    }
+    if (this.#gravador && !this.#gravador.dentro) this.#gravar([`# ${tr("não gravado")}: ${tr(c.rotulo)}`], () => {});
     this.#setas = [];
     this.#comAbas(() => {
       this.#historico.executar(c);
@@ -4354,7 +4395,7 @@ export class VisualizadorPlanilha {
   // ---- proteção da aba
 
   /** Comandos que não mexem no conteúdo da aba: valem mesmo com ela protegida. */
-  static readonly #LIVRES = new Set(["Renomear aba", "Nova aba", "Mover aba", "Excluir aba", "Duplicar aba", "Congelar painéis", "Linhas de grade", "Cabeçalhos", "Barra de fórmulas", "Tema escuro", "Imprimir", "Configurar página", "Cabeçalho e rodapé", "Definir nome", "Renomear nome", "Excluir nome", "Proteger planilha", "Desproteger planilha", "Nível", "Quebra de página", "Mostrar fórmulas", "Criar nomes da seleção", "Ocultar aba", "Reexibir aba", "Proteger pasta", "Desproteger pasta", "Modo de exibição novo", "Excluir modo de exibição"]);
+  static readonly #LIVRES = new Set(["Renomear aba", "Nova aba", "Mover aba", "Excluir aba", "Duplicar aba", "Congelar painéis", "Linhas de grade", "Cabeçalhos", "Barra de fórmulas", "Tema escuro", "Imprimir", "Configurar página", "Cabeçalho e rodapé", "Definir nome", "Renomear nome", "Excluir nome", "Proteger planilha", "Desproteger planilha", "Nível", "Quebra de página", "Mostrar fórmulas", "Criar nomes da seleção", "Ocultar aba", "Reexibir aba", "Proteger pasta", "Desproteger pasta", "Modo de exibição novo", "Excluir modo de exibição", "Nova macro", "Editar macro", "Excluir macro", "Gravar macro", "Mexer no controle"]);
   /** Comandos que chegam depois de a mudança já estar na tela (arrastar). */
   static readonly #AO_VIVO = new Set(["Largura da coluna", "Altura da linha", "Mover gráfico", "Redimensionar gráfico", "Mover forma", "Redimensionar forma"]);
   static readonly #PRECISA: Record<string, Permissao> = {
@@ -4364,6 +4405,7 @@ export class VisualizadorPlanilha {
     Ocultar: "formatRows", Reexibir: "formatRows", Filtrar: "autoFilter", Filtro: "autoFilter", Classificar: "sort",
     "Mover gráfico": "objects", "Redimensionar gráfico": "objects", "Editar gráfico": "objects", "Excluir gráfico": "objects", "Excluir imagem": "objects", "Inserir imagem": "objects", "Inserir gráfico": "objects",
     "Inserir forma": "objects", "Mover forma": "objects", "Redimensionar forma": "objects", "Editar forma": "objects", "WordArt": "objects", "Equação": "objects", "Excluir forma": "objects", "Ordem da forma": "objects", "Alinhar objetos": "objects", "Texto alternativo": "objects", "Ocultar objeto": "objects", "Mostrar objeto": "objects",
+    "Inserir controle": "objects", "Formatar controle": "objects", "Excluir controle": "objects",
   };
 
   /** Barra o comando se a aba está protegida e ele mexe no que a proteção trava. Avisa como o Excel. */
@@ -4769,6 +4811,8 @@ export class VisualizadorPlanilha {
   desfazer(): void {
     if (!this.#editavel) return;
     this.#cancelarEdicao();
+    // gravando: o que foi desfeito sai da macro
+    if (this.#gravador?.marcas.length) this.#gravador.linhas.length = this.#gravador.marcas.pop()!;
     this.#comAbas(() => this.#historico.desfazer());
   }
 
@@ -4787,6 +4831,7 @@ export class VisualizadorPlanilha {
   }
 
   #formatar(ajuste: AjusteEstilo): void {
+    if (this.#gravar(linhasDoAjuste(ajuste), () => this.#formatar(ajuste))) return;
     const aba = this.#aba;
     const p = this.#planilha;
     const r = this.#intervaloUtil();
@@ -4795,6 +4840,7 @@ export class VisualizadorPlanilha {
   }
 
   #alternar(campo: "negrito" | "italico" | "sublinhado" | "tachado"): void {
+    if (this.#gravar(() => linhasDoAjuste({ [campo]: !!this.#estiloAtivo()?.[campo] })!, () => this.#alternar(campo))) return;
     const aba = this.#aba;
     const p = this.#planilha;
     const r = this.#intervaloUtil();
@@ -4817,6 +4863,7 @@ export class VisualizadorPlanilha {
   }
 
   #limparSelecao(): void {
+    if (this.#gravar(["limpar conteúdo"], () => this.#limparSelecao())) return;
     const aba = this.#aba;
     const r = this.#intervaloUtil();
     if (!this.#editavel || !aba || !r) return;
@@ -4885,6 +4932,7 @@ export class VisualizadorPlanilha {
   }
 
   #ordenar(crescente: boolean): void {
+    if (this.#gravar([`ordenar ${crescente ? "crescente" : "decrescente"}`], () => this.#ordenar(crescente))) return;
     const aba = this.#aba;
     const r = this.#intervaloUtil();
     const ativa = this.#sel;
@@ -5267,6 +5315,7 @@ export class VisualizadorPlanilha {
   }
 
   #preencher(sentido: "baixo" | "direita"): void {
+    if (this.#gravar([`preencher ${sentido}`], () => this.#preencher(sentido))) return;
     const aba = this.#aba;
     const r = this.#intervaloUtil();
     if (!this.#editavel || !aba || !r) return;
@@ -5275,6 +5324,7 @@ export class VisualizadorPlanilha {
   }
 
   #limpar(modo: "tudo" | "conteudo" | "formatos"): void {
+    if (this.#gravar([`limpar ${modo === "conteudo" ? "conteúdo" : modo}`], () => this.#limpar(modo))) return;
     const aba = this.#aba;
     const p = this.#planilha;
     const r = this.#intervaloUtil();
@@ -5295,6 +5345,7 @@ export class VisualizadorPlanilha {
   }
 
   #mesclarOuDesfazer(): void {
+    if (this.#gravar(["mesclar"], () => this.#mesclarOuDesfazer())) return;
     const aba = this.#aba;
     const r = this.#intervalo;
     if (!this.#editavel || !aba || !r) return;
@@ -5304,6 +5355,7 @@ export class VisualizadorPlanilha {
   }
 
   #estrutura(acao: "inserirLinha" | "excluirLinha" | "inserirColuna" | "excluirColuna"): void {
+    if (this.#gravar([acao.replace(/([LC])/, (x) => ` ${x.toLowerCase()}`)], () => this.#estrutura(acao))) return;
     const aba = this.#aba;
     const r = this.#intervalo;
     if (!this.#editavel || !aba || !r) return;
@@ -5503,19 +5555,12 @@ export class VisualizadorPlanilha {
       estilosProprios: () => this.#estilosProprios().map((e) => e.nomeEstilo!),
       novoEstilo: () => void this.novoEstilo(),
       estiloPronto: (nome) => {
-        const proprio = this.#estilosProprios().find((e) => e.nomeEstilo === nome);
-        if (proprio) {
-          // estilo próprio: aplica a aparência guardada nele (menos a proteção, que é da célula)
-          const { bloqueada: _b, formulaOculta: _f, ...ajuste } = proprio;
-          this.#formatar(ajuste);
-          return;
-        }
-        const a = ajusteDoEstiloPronto(nome);
-        // o nome vai junto: ao salvar, a célula fica com o estilo "Bom" (e não só com as cores dele)
-        if (a) this.#formatar({ ...a, nomeEstilo: nome === "Normal" ? undefined : nome, idEstilo: undefined });
+        if (this.#gravar([`estilo ${nome}`], () => this.#estiloPronto(nome))) return;
+        this.#estiloPronto(nome);
       },
       mesclar: () => this.#mesclarOuDesfazer(),
       bordas: (t) => {
+        if (this.#gravar([`bordas ${t}`], () => this.#acoesDeEdicao().bordas(t))) return;
         const aba = this.#aba;
         const p = this.#planilha;
         const r = this.#intervaloUtil();
@@ -5548,6 +5593,7 @@ export class VisualizadorPlanilha {
         this.#formatar({ formato: ajustarCasasDecimais(atual, d) });
       },
       autoSoma: () => {
+        if (this.#gravar(["autosoma"], () => this.#acoesDeEdicao().autoSoma())) return;
         const aba = this.#aba;
         const p = this.#planilha;
         const r = this.#intervaloUtil();
@@ -5611,6 +5657,7 @@ export class VisualizadorPlanilha {
       preencher: (sentido) => this.#preencher(sentido),
       relampago: () => void this.relampago(),
       ocultar: (eixo, ocultar) => {
+        if (this.#gravar([`${ocultar ? "ocultar" : "reexibir"} ${eixo}`], () => this.#acoesDeEdicao().ocultar(eixo, ocultar))) return;
         const aba = this.#aba;
         const r = this.#intervalo;
         if (!aba || !r) return;
@@ -5629,6 +5676,19 @@ export class VisualizadorPlanilha {
         this.#rolagem.focus({ preventScroll: true });
       },
     };
+  }
+
+  #estiloPronto(nome: string): void {
+    const proprio = this.#estilosProprios().find((e) => e.nomeEstilo === nome);
+    if (proprio) {
+      // estilo próprio: aplica a aparência guardada nele (menos a proteção, que é da célula)
+      const { bloqueada: _b, formulaOculta: _f, ...ajuste } = proprio;
+      this.#formatar(ajuste);
+      return;
+    }
+    const a = ajusteDoEstiloPronto(nome);
+    // o nome vai junto: ao salvar, a célula fica com o estilo "Bom" (e não só com as cores dele)
+    if (a) this.#formatar({ ...a, nomeEstilo: nome === "Normal" ? undefined : nome, idEstilo: undefined });
   }
 
   #estiloAtivo(): Estilo | undefined {
@@ -5713,6 +5773,12 @@ export class VisualizadorPlanilha {
     }
     if (ctrl && !e.altKey) {
       const t = k.toLowerCase();
+      const macro = ed && e.shiftKey ? this.#planilha?.macrosProprias?.find((m) => m.atalho?.toLowerCase() === t) : undefined;
+      if (macro) {
+        e.preventDefault();
+        void this.rodarMacro(macro.nome);
+        return;
+      }
       if (t === "p" && !e.shiftKey) {
         e.preventDefault();
         this.imprimir();
@@ -6010,7 +6076,7 @@ export class VisualizadorPlanilha {
         void this.#avisarInvalido(regra, ed.l, ed.c, m, texto);
         return;
       }
-      this.#aplicar("Editar célula", [m]);
+      if (!this.#gravar([linhaEscrever(texto)], () => this.#aplicar("Editar célula", [m]))) this.#aplicar("Editar célula", [m]);
     }
     if (depois) {
       this.#rolagem.focus({ preventScroll: true });
@@ -6127,6 +6193,7 @@ export class VisualizadorPlanilha {
 
   /** Guarda as células copiadas (com fórmulas e formatos) para colar dentro da própria planilha. */
   #guardarCopia(texto: string): void {
+    this.#gravar(["copiar"], () => {});
     const aba = this.#aba;
     const r = this.#intervaloUtil();
     this.#copia = aba && r ? { texto, dados: copiarCelulas(aba, r), minis: copiarMinigraficos(aba.preservado?.sparklines, r), cortada: false } : null;
@@ -6134,6 +6201,7 @@ export class VisualizadorPlanilha {
 
   /** Se o texto é o que copiamos daqui, cola as células (fórmulas e formatos); senão cola o texto. */
   #colarCom(texto: string, modo: ModoDeColar): void {
+    if (this.#gravar(this.#copia?.texto === texto ? [`colar ${modo === "formulas" ? "fórmulas" : modo}`] : null, () => this.#colarCom(texto, modo))) return;
     const aba = this.#aba;
     const p = this.#planilha;
     const r = this.#intervaloUtil();
@@ -6347,6 +6415,10 @@ export class VisualizadorPlanilha {
     const d = this.#divisaSob(e as PointerEvent);
     const sob = !d && this.#editavel && aba ? this.#sobGrafico(e as PointerEvent, aba)?.g : undefined;
     const objeto = (sob && aba && this.#parteSob(e, aba, sob)) ?? sob;
+    if (objeto?.tipo === "controle") {
+      if (objeto === this.#graficoSel) this.ferramenta("formatarControle");
+      return; // clicar depressa num controle não edita a célula de baixo
+    }
     if (objeto?.tipo === "forma") {
       if (ehLinha(objeto.forma)) void this.formatarForma();
       else this.#escreverNaForma(objeto);
@@ -6575,7 +6647,7 @@ export class VisualizadorPlanilha {
       void this.#avisarInvalido(regra, a.l, a.c, m, texto);
       return false;
     }
-    this.#aplicar("Editar célula", [m]);
+    if (!this.#gravar([linhaEscrever(texto)], () => this.#aplicar("Editar célula", [m]))) this.#aplicar("Editar célula", [m]);
     return true;
   }
 
@@ -6998,7 +7070,7 @@ export class VisualizadorPlanilha {
     const cores = { fundo: "#ffffff", texto: "#222222", grade: "#dddddd", borda: "#cccccc" };
     const fmt = (n: number): string => String(Math.round(n * 100) / 100).replace(".", this.#regiao.decimal);
     for (const g of flutuantesDe(aba)) {
-      if (g.oculto) continue;
+      if (g.oculto || g.tipo === "controle") continue; // os controles são da tela: não saem no papel
       try {
         if (g.tipo === "imagem") {
           if (!/^image\/(png|jpe?g|gif|webp|bmp|svg\+xml)$/.test(g.mime)) continue;
@@ -7940,6 +8012,7 @@ export class VisualizadorPlanilha {
 
   /** Agrupa as linhas ou colunas da seleção (cada chamada sobe um nível). */
   agrupar(eixo: "linhas" | "colunas"): void {
+    if (this.#gravar([`agrupar ${eixo}`], () => this.agrupar(eixo))) return;
     const aba = this.#aba;
     const r = this.#intervaloUtil();
     if (!this.#editavel || !aba || !r) return;
@@ -7949,6 +8022,7 @@ export class VisualizadorPlanilha {
 
   /** Tira um nível de agrupamento das linhas ou colunas da seleção. */
   desagrupar(eixo: "linhas" | "colunas"): void {
+    if (this.#gravar([`desagrupar ${eixo}`], () => this.desagrupar(eixo))) return;
     const aba = this.#aba;
     const r = this.#intervaloUtil();
     if (!this.#editavel || !aba || !r) return;
@@ -8032,6 +8106,8 @@ export class VisualizadorPlanilha {
     const itens: ItemDeObjeto[] = this.#formasDa(aba).filter((o) => !o.forma.noGrupo).map((o) => ({ ref: o, tipo: "forma", indice: o.forma.indice, nome: o.forma.nome ?? `${tr("Forma")} ${o.forma.indice + 1}`, alt: o.forma.alt ?? "", oculto: !!o.forma.oculto, marcado: marcado(o) }));
     (aba.imagens ?? []).forEach((o, indice) => itens.push({ ref: o, tipo: "imagem", indice, nome: o.nome ?? `${tr("Imagem")} ${indice + 1}`, alt: o.alt ?? "", oculto: !!o.oculto, marcado: marcado(o) }));
     (aba.graficos ?? []).forEach((o, indice) => itens.push({ ref: o, tipo: "grafico", indice, nome: o.nome ?? `${tr("Gráfico")} ${indice + 1}${o.titulo ? ` (${o.titulo})` : ""}`, alt: o.alt ?? "", oculto: !!o.oculto, marcado: marcado(o) }));
+    const ESPECIES = { botao: "Botão", giro: "Controle giratório", rolagem: "Barra de rolagem" };
+    (aba.controles ?? []).forEach((o, indice) => itens.push({ ref: o, tipo: "controle", indice, nome: o.nome ?? `${tr(ESPECIES[o.especie])} ${indice + 1}${o.texto ? ` (${o.texto})` : ""}`, alt: o.alt ?? "", oculto: !!o.oculto, marcado: marcado(o) }));
     return itens.reverse();
   }
 
@@ -8116,6 +8192,7 @@ export class VisualizadorPlanilha {
       this.#desvirado(ctx, r, () => {
         if (g.tipo === "forma") desenharForma(ctx, g.forma, r, pilhaDeFonte("Calibri"));
         else if (g.tipo === "imagem") this.#desenharImagem(ctx, g, r);
+        else if (g.tipo === "controle") desenharControle(ctx, g, r, this.#valorDoControle(g), this.#usando?.c === g ? this.#usando.parte : null, pilhaDeFonte("Calibri"));
         else desenharGrafico(ctx, g, dadosDoGrafico(planilha, this.#abaAtual, g), r, cores, fmt);
       });
       if (this.#marcadas.includes(g) && g !== this.#graficoSel && this.#editavel) {
@@ -8266,6 +8343,10 @@ export class VisualizadorPlanilha {
       this.#agendar();
       return true;
     }
+    if (alvo.g.tipo === "controle" && alvo.g !== this.#graficoSel) {
+      this.#usarControle(e, aba, alvo.g);
+      return true;
+    }
     if (!this.#marcadas.includes(alvo.g)) this.#marcadas = [];
     this.#confirmarEdicao();
     this.#rolagem.focus({ preventScroll: true });
@@ -8294,8 +8375,8 @@ export class VisualizadorPlanilha {
     let { x, y, w, h } = a.orig;
     const m = a.modo;
     // a forma pode ser bem menor que um gráfico
-    const minW = a.g.tipo === "forma" ? 8 : MIN_GRAF_W;
-    const minH = a.g.tipo === "forma" ? 8 : MIN_GRAF_H;
+    const minW = a.g.tipo === "forma" || a.g.tipo === "controle" ? 8 : MIN_GRAF_W;
+    const minH = a.g.tipo === "forma" || a.g.tipo === "controle" ? 8 : MIN_GRAF_H;
     if (m === "girar" && a.g.tipo === "forma") {
       // ângulo do ponteiro em volta do centro (a alça começa em cima, a 0°); Shift: de 15 em 15
       const ccx = a.cx;
@@ -8596,12 +8677,12 @@ export class VisualizadorPlanilha {
       this.#trocarPreservado("Excluir forma", aba, { formas: aba.preservado?.formas?.filter((_, k) => k !== g.forma.indice) });
       return;
     }
-    const lista: Flutuante[] | undefined = g.tipo === "imagem" ? aba.imagens : aba.graficos;
+    const lista: Flutuante[] | undefined = g.tipo === "imagem" ? aba.imagens : g.tipo === "controle" ? aba.controles : aba.graficos;
     const i = lista?.indexOf(g) ?? -1;
     if (!lista || i < 0) return;
     this.#graficoSel = null;
     this.#executar({
-      rotulo: g.tipo === "imagem" ? "Excluir imagem" : "Excluir gráfico",
+      rotulo: g.tipo === "imagem" ? "Excluir imagem" : g.tipo === "controle" ? "Excluir controle" : "Excluir gráfico",
       fazer: () => {
         const k = lista.indexOf(g);
         if (k >= 0) lista.splice(k, 1);
@@ -9047,7 +9128,8 @@ export class VisualizadorPlanilha {
       if (!ehLinha(o.forma)) itens.push(["Editar texto", () => this.#escreverNaForma(o)]);
       itens.push([ehLinha(o.forma) ? "Formatar linha…" : "Formatar forma…", () => void this.formatarForma()], ["Duplicar", () => this.#duplicarForma(o)], ["Trazer para a frente", () => this.#ordenarForma(o, true)], ["Enviar para trás", () => this.#ordenarForma(o, false)],
         ["Girar 90° para a direita", () => this.#girarForma(o, 90)], ["Girar 90° para a esquerda", () => this.#girarForma(o, -90)]);
-    } else if (o.tipo !== "imagem") itens.push(["Editar gráfico…", () => void this.editarGrafico()]);
+    } else if (o.tipo === "controle") itens.push(["Formatar controle…", () => this.ferramenta("formatarControle")]);
+    else if (o.tipo !== "imagem") itens.push(["Editar gráfico…", () => void this.editarGrafico()]);
     if (!(o.tipo === "forma" && o.forma.noGrupo)) itens.push(["Ocultar", () => this.#identificarObjetos([o], { oculto: true })]);
     itens.push(["Excluir", () => this.#apagarGrafico()]);
     return itens;
@@ -9297,7 +9379,415 @@ export class VisualizadorPlanilha {
   }
 
   get graficoSelecionado(): Grafico | null {
-    return this.#graficoSel && this.#graficoSel.tipo !== "imagem" && this.#graficoSel.tipo !== "forma" ? this.#graficoSel : null;
+    return this.#graficoSel && this.#graficoSel.tipo !== "imagem" && this.#graficoSel.tipo !== "forma" && this.#graficoSel.tipo !== "controle" ? this.#graficoSel : null;
+  }
+
+  // ---- controles de formulário: botão, controle giratório e barra de rolagem
+
+  /** O controle que o ponteiro está apertando. */
+  #usando: { c: Controle; aba: Aba; parte: ParteDoControle; relogio: number; p0: number; valor0: number; ponto: { x: number; y: number }; fora: boolean } | null = null;
+  /** O último comando foi recusado (planilha protegida, matriz…)? */
+  #barrado = false;
+
+  /** A célula ligada ao controle, se ela existe. */
+  #ligadaA(c: Controle, dona?: Aba): { aba: Aba; l: number; c: number } | null {
+    const p = this.#planilha;
+    const x = celulaLigada(c.celula);
+    const sua = dona ?? p?.abas.find((a) => a.controles?.includes(c));
+    const aba = x?.aba ? p?.abas.find((a) => a.nome.toLowerCase() === x.aba!.toLowerCase()) : sua;
+    return x && aba ? { aba, l: x.l, c: x.c } : null;
+  }
+
+  #valorDoControle(c: Controle): number {
+    const x = this.#ligadaA(c);
+    if (!x) return naFaixa(c, c.valor);
+    const v = x.aba.celulas.get(chave(x.l, x.c))?.valor;
+    return naFaixa(c, typeof v === "number" ? v : 0);
+  }
+
+  #porNoControle(c: Controle, valor: number): boolean {
+    if (valor === this.#valorDoControle(c)) return true;
+    this.#barrado = false;
+    const x = this.#ligadaA(c);
+    if (!x) {
+      const antes = c.valor;
+      this.#executar({ rotulo: "Mexer no controle", afetadas: [], fazer: () => void (c.valor = valor), desfazer: () => void (c.valor = antes) });
+    } else if (x.aba !== this.#aba && protecaoDa(x.aba) && celulaBloqueada(this.#planilha!, x.aba, x.l, x.c)) {
+      this.#avisarProtegida();
+      return false;
+    } else this.#executar(comandoCelulas("Usar controle", [mudancaValor(this.#planilha!, x.aba, x.l, x.c, valor, this.#regiao)]));
+    return !this.#barrado;
+  }
+
+  #pontoNoControle(e: PointerEvent, aba: Aba, c: Controle): { x: number; y: number; r: Ret } {
+    const rb = this.#rolagem.getBoundingClientRect();
+    const r = this.#retGrafico(aba, c);
+    const x = (this.#clienteX(e) - rb.left) / this.#zoom;
+    return { x: this.#rtl ? 2 * r.x + r.w - x : x, y: (e.clientY - rb.top) / this.#zoom, r };
+  }
+
+  #parteSobPonteiro(e: PointerEvent, aba: Aba, c: Controle): ParteDoControle {
+    const p = this.#pontoNoControle(e, aba, c);
+    return parteDoControle(c, p.r, p.x, p.y, this.#valorDoControle(c));
+  }
+
+  /** Um toque: uma mudança só (ou a macro do botão). */
+  #clicarNoControle(e: PointerEvent, aba: Aba, c: Controle): void {
+    this.#confirmarEdicao();
+    const ok = c.especie === "botao" || this.#porNoControle(c, valorAoClicar(c, this.#parteSobPonteiro(e, aba, c), this.#valorDoControle(c)));
+    if (ok) this.#rodarMacroDo(c);
+  }
+
+  #usarControle(e: PointerEvent, aba: Aba, c: Controle): void {
+    e.preventDefault();
+    this.#confirmarEdicao();
+    this.#gravarBarra();
+    this.#rolagem.focus({ preventScroll: true });
+    this.#graficoSel = null;
+    this.#marcadas = [];
+    this.#rolagem.setPointerCapture(e.pointerId);
+    const p = this.#pontoNoControle(e, aba, c);
+    const valor0 = this.#valorDoControle(c);
+    const parte = parteDoControle(c, p.r, p.x, p.y, valor0);
+    this.#usando = { c, aba, parte, relogio: 0, p0: deitada(c) ? p.x : p.y, valor0, ponto: p, fora: false };
+    if (c.especie !== "botao") {
+      this.#historico.abrirGrupo();
+      if (parte !== "cursor") {
+        this.#andarControle();
+        // segurar repete, como no Excel
+        if (this.#usando) this.#usando.relogio = window.setTimeout(() => {
+          if (this.#usando) this.#usando.relogio = window.setInterval(() => this.#andarControle(), 60);
+        }, 400);
+      }
+    }
+    this.#agendar();
+  }
+
+  #andarControle(): void {
+    const u = this.#usando;
+    if (!u || u.fora) return;
+    const valor = this.#valorDoControle(u.c);
+    // a página para quando o cursor chega ao ponteiro
+    if (u.parte.startsWith("pagina") && parteDoControle(u.c, this.#retGrafico(u.aba, u.c), u.ponto.x, u.ponto.y, valor) !== u.parte) return;
+    if (!this.#porNoControle(u.c, valorAoClicar(u.c, u.parte, valor))) this.#pararRelogio();
+  }
+
+  #pararRelogio(): void {
+    if (this.#usando) clearInterval(this.#usando.relogio); // vale também para o setTimeout
+  }
+
+  #moverNoControle(e: PointerEvent): void {
+    const u = this.#usando!;
+    const { r, ...p } = this.#pontoNoControle(e, u.aba, u.c);
+    u.ponto = p;
+    if (u.parte === "cursor") {
+      const g = geometriaDaBarra(u.c, r, u.valor0);
+      if (g.curso > 0) this.#porNoControle(u.c, naFaixa(u.c, u.valor0 + (((g.deitada ? p.x : p.y) - u.p0) * (u.c.max - u.c.min)) / g.curso));
+      return;
+    }
+    const fora = p.x < r.x || p.x > r.x + r.w || p.y < r.y || p.y > r.y + r.h;
+    if (fora !== u.fora) this.#agendar();
+    u.fora = fora;
+  }
+
+  #soltarControle(e: PointerEvent, interrompido = false): void {
+    const u = this.#usando!;
+    this.#pararRelogio();
+    this.#usando = null;
+    if (this.#rolagem.hasPointerCapture(e.pointerId)) this.#rolagem.releasePointerCapture(e.pointerId);
+    const mudou = this.#valorDoControle(u.c) !== u.valor0;
+    if (u.c.especie !== "botao") {
+      this.#historico.fecharGrupo("Usar controle");
+      this.#atualizarFaixa();
+    }
+    this.#agendar();
+    if (!interrompido && (u.c.especie === "botao" ? !u.fora : mudou)) this.#rodarMacroDo(u.c);
+  }
+
+  #rodarMacroDo(c: Controle): void {
+    if (c.macro) return void this.rodarMacro(c.macro);
+    if (c.especie !== "botao") return;
+    this.#graficoSel = c;
+    this.ferramenta("formatarControle"); // botão ainda sem macro: escolher qual
+  }
+
+  /** Põe um botão, controle giratório ou barra de rolagem na aba. */
+  inserirControle(c: Controle): void {
+    const aba = this.#aba;
+    if (!aba || !this.#editavel) return;
+    const lista = (aba.controles ??= []);
+    this.#executar({
+      rotulo: "Inserir controle",
+      fazer: () => void (lista.includes(c) || lista.push(c)),
+      desfazer: () => {
+        const k = lista.indexOf(c);
+        if (k >= 0) lista.splice(k, 1);
+        if (this.#graficoSel === c) this.#graficoSel = null;
+      },
+    });
+  }
+
+  #trocarControle(c: Controle, novo: Controle): void {
+    const antes = { ...c };
+    const por = (x: Controle): void => void Object.assign(c, { macro: undefined, celula: undefined }, x);
+    this.#executar({ rotulo: "Formatar controle", fazer: () => por(novo), desfazer: () => por(antes) });
+    this.#graficoSel = null; // já pode ser usado
+    this.#agendar();
+  }
+
+  // ---- macros do U2: gravar, escrever e rodar
+
+  #gravador: { nome: string; atalho?: string; relativas: boolean; linhas: string[]; marcas: number[]; aba: string; sel: string; ativa: Posicao; dentro: number; aviso: HTMLElement } | null = null;
+  #rodando = false;
+
+  #trocarMacros(rotulo: string, lista: MacroPropria[], renomeada?: [string, string]): void {
+    const p = this.#planilha;
+    if (!p || !this.#editavel) return;
+    const antes = p.macrosProprias;
+    const botoes = renomeada ? p.abas.flatMap((a) => a.controles ?? []).filter((c) => c.macro?.toLowerCase() === renomeada[0].toLowerCase()) : [];
+    this.#executar({
+      rotulo, afetadas: [],
+      fazer: () => {
+        p.macrosProprias = lista.length ? lista : undefined;
+        for (const c of botoes) c.macro = renomeada![1];
+      },
+      desfazer: () => {
+        p.macrosProprias = antes;
+        for (const c of botoes) c.macro = renomeada![0];
+      },
+    });
+  }
+
+  /** Começa a gravar: daqui até `pararDeGravar`, o que a pessoa fizer vira comandos. */
+  gravarMacro(m: { nome: string; atalho?: string }, relativas = false): void {
+    if (!this.#editavel || !this.#aba || this.#gravador || this.#rodando) return;
+    this.#sel ??= { l: 0, c: 0 };
+    this.#foco ??= this.#sel;
+    const aviso = document.createElement("div");
+    aviso.setAttribute("role", "status");
+    aviso.dataset.u2Gravando = "";
+    Object.assign(aviso.style, { position: "absolute", left: "50%", transform: "translateX(-50%)", bottom: "44px", zIndex: "25", display: "flex", gap: "10px", alignItems: "center", padding: "6px 12px", borderRadius: "10px", border: `1px solid ${v("borda")}`, background: v("faixaBg"), color: v("botaoTexto"), boxShadow: "0 6px 18px rgba(0,0,0,.25)", font: "13px system-ui, sans-serif" });
+    const ponto = document.createElement("span");
+    Object.assign(ponto.style, { width: "10px", height: "10px", borderRadius: "50%", background: "#D13438" });
+    const parar = document.createElement("button");
+    parar.type = "button";
+    parar.textContent = tr("Parar gravação");
+    Object.assign(parar.style, { border: `1px solid ${v("borda")}`, borderRadius: "6px", background: "transparent", color: "inherit", font: "inherit", padding: "4px 10px", cursor: "pointer" });
+    parar.addEventListener("click", () => this.pararDeGravar());
+    aviso.append(ponto, `${tr("Gravando")}: ${m.nome}`, parar);
+    this.#raiz.append(aviso);
+    this.#gravador = { ...m, relativas, linhas: [], marcas: [], aba: this.#aba.nome, sel: "", ativa: { ...this.#sel }, dentro: 0, aviso };
+    this.#rolagem.focus({ preventScroll: true });
+  }
+
+  /** Termina a gravação e guarda a macro na pasta. */
+  pararDeGravar(): void {
+    this.#confirmarEdicao();
+    this.#gravarBarra();
+    const g = this.#gravador;
+    if (!g) return;
+    this.#gravador = null;
+    g.aviso.remove();
+    this.#rolagem.focus({ preventScroll: true });
+    if (!g.linhas.length) return void this.#escolher("Gravar macro", "Nada foi feito na planilha, então nenhuma macro foi guardada.", ["OK"]);
+    this.#trocarMacros("Gravar macro", [...(this.#planilha?.macrosProprias ?? []), { nome: g.nome, texto: g.linhas.join("\n"), ...(g.atalho ? { atalho: g.atalho } : {}) }]);
+  }
+
+  /**
+   * Gravando uma macro? Anota as linhas (e, antes, a aba e a seleção, se mudaram), faz `f` e devolve true.
+   * Sem gravador, dentro de outro comando já anotado ou sem linhas (null), devolve false e não faz nada.
+   */
+  #gravar(linhas: string[] | null | (() => string[]), f: () => void): boolean {
+    const g = this.#gravador;
+    if (!g || g.dentro || !linhas) return false;
+    const marca = g.linhas.length;
+    const aba = this.#aba;
+    if (aba && this.#sel) {
+      if (aba.nome !== g.aba) g.linhas.push(`aba ${aba.nome}`);
+      const [a, b] = [this.#sel, this.#foco ?? this.#sel];
+      const r = this.#intervalo ?? { l1: a.l, c1: a.c, l2: b.l, c2: b.c };
+      const cels = (l: number, c: number): string => `${indiceParaColuna(c)}${l + 1}`;
+      const uma = r.l1 === r.l2 && r.c1 === r.c2;
+      const sel = g.relativas ? `${a.l},${a.c},${b.l},${b.c}` : uma || (a.l === r.l1 && a.c === r.c1 && !this.#temMesclada(aba, r)) ? (r.l1 === 0 && r.l2 >= LIM_LINHAS - 1 ? `${indiceParaColuna(r.c1)}:${indiceParaColuna(r.c2)}` : r.c1 === 0 && r.c2 >= LIM_COLUNAS - 1 ? `${r.l1 + 1}:${r.l2 + 1}` : uma ? cels(a.l, a.c) : `${cels(r.l1, r.c1)}:${cels(r.l2, r.c2)}`) : `${cels(a.l, a.c)}:${cels(b.l, b.c)}`;
+      if (sel !== g.sel || aba.nome !== g.aba) {
+        if (!g.relativas) g.linhas.push(`selecionar ${sel}`);
+        else {
+          const [dl, dc, nl, nc] = [r.l1 - g.ativa.l, r.c1 - g.ativa.c, r.l2 - r.l1 + 1, r.c2 - r.c1 + 1];
+          if (dl || dc || g.sel || nl > 1 || nc > 1) g.linhas.push(`deslocar ${dl} ${dc}${nl > 1 || nc > 1 ? ` ${nl} ${nc}` : ""}`);
+          g.ativa = { l: r.l1, c: r.c1 };
+        }
+        if (this.#outras.length) g.linhas.push(`# ${tr("não gravado")}: ${tr("as outras faixas da seleção")}`);
+      }
+      [g.aba, g.sel] = [aba.nome, sel];
+    }
+    if (Array.isArray(linhas)) g.linhas.push(...linhas);
+    g.dentro++;
+    try {
+      f();
+    } finally {
+      g.dentro--;
+    }
+    if (!Array.isArray(linhas)) g.linhas.push(...linhas());
+    // copiar não entra no desfazer: a marca fica com o comando seguinte
+    if (!(Array.isArray(linhas) && linhas[0] === "copiar")) g.marcas.push(marca);
+    return true;
+  }
+
+  #temMesclada(aba: Aba, r: Intervalo): boolean {
+    return aba.mesclagens.some((m) => m.l1 <= r.l2 && m.l2 >= r.l1 && m.c1 <= r.c2 && m.c2 >= r.c1);
+  }
+
+  /** Roda uma macro da pasta. Tudo o que ela fizer se desfaz com um Ctrl+Z só. */
+  async rodarMacro(nome: string): Promise<void> {
+    const p = this.#planilha;
+    if (!p || !this.#editavel || this.#rodando || !this.#aba) return;
+    const achar = (n: string): MacroPropria | undefined => p.macrosProprias?.find((m) => m.nome.toLowerCase() === n.toLowerCase());
+    const macro = achar(nome);
+    if (!macro) return void this.#escolher("Macro", p.macros ? "Esta macro é VBA: ela fica guardada para o Excel, mas não roda aqui." : `${tr("Não achei a macro")} ${nome}.`, ["OK"]);
+    if (this.#gravador) return void this.#escolher("Macro", "Pare a gravação antes de rodar uma macro.", ["OK"]);
+    this.#confirmarEdicao();
+    if (!this.#gravarBarra()) return;
+    this.#sel ??= { l: 0, c: 0 };
+    this.#foco ??= this.#sel;
+    this.#rodando = true;
+    let parar = false;
+    // por cima de tudo: enquanto a macro roda, clique e tecla não mexem na planilha
+    const capa = document.createElement("div");
+    capa.tabIndex = -1;
+    Object.assign(capa.style, { position: "absolute", inset: "0", zIndex: "900", outline: "none", display: "flex", alignItems: "flex-end", justifyContent: "center", paddingBottom: "44px", boxSizing: "border-box" });
+    const aviso = document.createElement("div");
+    aviso.setAttribute("role", "status");
+    Object.assign(aviso.style, { padding: "6px 12px", borderRadius: "10px", border: `1px solid ${v("borda")}`, background: v("faixaBg"), color: v("botaoTexto"), font: "13px system-ui, sans-serif", visibility: "hidden" });
+    aviso.textContent = tr("Rodando a macro… Esc para parar");
+    capa.append(aviso);
+    capa.addEventListener("keydown", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === "Escape") parar = true;
+    });
+    this.#raiz.append(capa);
+    capa.focus({ preventScroll: true });
+    const mostrar = setTimeout(() => (aviso.style.visibility = ""), 500);
+    this.#historico.abrirGrupo();
+    let falha: unknown = null;
+    let ultima = performance.now();
+    try {
+      await rodarMacro(this.#maquina(achar, async () => {
+        if (performance.now() - ultima > 40) {
+          await new Promise((r) => setTimeout(r));
+          ultima = performance.now();
+        }
+        return parar || this.#planilha !== p; // outro arquivo foi aberto no meio
+      }, () => capa.focus({ preventScroll: true })), macro.texto);
+    } catch (e) {
+      falha = e;
+    } finally {
+      clearTimeout(mostrar);
+      this.#historico.fecharGrupo("Macro");
+      this.#rodando = false;
+      capa.remove();
+      this.#rolagem.focus({ preventScroll: true });
+      this.#atualizarFaixa();
+      this.#agendar();
+    }
+    if (falha) void this.#escolher("Macro", textoDoErro(falha), ["OK"]);
+  }
+
+  #maquina(macro: Maquina["macro"], respirar: Maquina["respirar"], voltar: () => void): Maquina {
+    const a = this.#acoesDeEdicao();
+    /** Recusado (planilha protegida, parte de uma matriz…): a macro para aqui. */
+    const f = <A extends unknown[]>(g: (...x: A) => void) => (...x: A): void => {
+      this.#barrado = false;
+      g(...x);
+      if (this.#barrado) throw new Error("a planilha não deixou fazer isto (proteção ou matriz)");
+    };
+    const abaDe = (): Aba => this.#aba!;
+    const irPara = (l: number, c: number, l2: number, c2: number): void => {
+      if (l < 0 || c < 0 || l2 >= LIM_LINHAS || c2 >= LIM_COLUNAS) throw new Error("saiu da planilha");
+      this.#outras = [];
+      this.#irPara({ l, c }, false);
+      if (l2 !== l || c2 !== c) this.#irPara({ l: l2, c: c2 }, true);
+    };
+    const escreverEm = (l: number, c: number, t: string): void => {
+      const mz = matrizDaCelula(abaDe(), l, c);
+      if (mz && mz.filas * mz.cols > 1) throw new Error("a planilha não deixou fazer isto (proteção ou matriz)");
+      this.#aplicar("Editar célula", [mudancaTexto(this.#planilha!, abaDe(), l, c, t.replace(/↵/g, "\n"), this.#regiao)]);
+    };
+    const posicao = (ref: string): { l: number; c: number } => {
+      const x = lerReferencia(ref.replace(/\$/g, ""));
+      if (x.l >= LIM_LINHAS || x.c >= LIM_COLUNAS) throw new Error("saiu da planilha");
+      return x;
+    };
+    return {
+      macro, respirar,
+      avaliar: (expressao) => {
+        const arquivo = formulaDeTela(expressao.replace(/^\s*=/, "").trim(), this.#regiao);
+        if (arquivo === null) throw new Error("a conta está mal escrita");
+        const s = this.#sel ?? { l: 0, c: 0 };
+        return valorDaFormula(this.#planilha!, this.#abaAtual, s.l, s.c, arquivo, this.#regiao);
+      },
+      irParaAba: (nome) => {
+        const i = this.#planilha!.abas.findIndex((x) => x.nome.toLowerCase() === nome.toLowerCase());
+        if (i < 0 || this.#planilha!.abas[i]!.oculta) throw new Error("não achei esta aba");
+        if (i !== this.#abaAtual) this.#trocarAba(i);
+        if (!this.#sel) irPara(0, 0, 0, 0);
+      },
+      novaAba: f((nome) => {
+        const erro = nome && erroDoNome(this.#planilha!, nome);
+        if (erro) throw new Error(erro);
+        const n = this.#planilha!.abas.length;
+        this.novaAba();
+        if (this.#planilha!.abas.length === n) return void (this.#barrado = true);
+        if (nome) this.#executar(comandoRenomearAba(this.#planilha!, abaDe(), nome));
+        irPara(0, 0, 0, 0);
+      }),
+      renomearAba: f((nome) => {
+        const erro = erroDoNome(this.#planilha!, nome, abaDe());
+        if (erro) throw new Error(erro);
+        if (!this.#estruturaLivre()) return void (this.#barrado = true);
+        if (nome !== abaDe().nome) this.#executar(comandoRenomearAba(this.#planilha!, abaDe(), nome));
+      }),
+      selecionar: (ref) => {
+        const [x = "", y = x] = ref.replace(/\$/g, "").split(":");
+        if (/^[A-Z]+$/.test(x)) return irPara(0, posicao(`${x}1`).c, LIM_LINHAS - 1, posicao(`${y}1`).c);
+        if (/^\d+$/.test(x)) return irPara(Number(x) - 1, 0, Number(y) - 1, LIM_COLUNAS - 1);
+        const [p, q] = [posicao(x), posicao(y)];
+        irPara(p.l, p.c, q.l, q.c);
+      },
+      deslocar: (l, c, nl, nc) => {
+        const s = this.#sel!;
+        irPara(s.l + l, s.c + c, s.l + l + Math.max(1, nl) - 1, s.c + c + Math.max(1, nc) - 1);
+      },
+      escrever: f((t, ref) => {
+        const x = ref ? posicao(ref) : this.#sel!;
+        escreverEm(x.l, x.c, t);
+      }),
+      porValor: f((valor, ref) => {
+        const x = posicao(ref);
+        this.#aplicar("Editar célula", [mudancaValor(this.#planilha!, abaDe(), x.l, x.c, valor, this.#regiao)]);
+      }),
+      formatar: f((x) => this.#formatar(x)),
+      casas: f(a.casas), estilo: f(a.estiloPronto), bordas: f(a.bordas), mesclar: f(a.mesclar), estrutura: f(a.estrutura), limpar: f(a.limpar), ordenar: f(a.ordenar), preencher: f(a.preencher), autoSoma: f(a.autoSoma), filtro: f(a.filtro), ocultar: f(a.ocultar),
+      agrupar: f((eixo, sim) => (sim ? this.agrupar(eixo) : this.desagrupar(eixo))),
+      copiar: () => {
+        const t = this.#textoDaSelecao();
+        if (t !== null) this.#guardarCopia(t);
+      },
+      colar: f((modo) => {
+        if (!this.#copia) throw new Error("não há nada copiado para colar");
+        this.#colarCom(this.#copia.texto, modo);
+      }),
+      recalcular: () => this.recalcularTudo(),
+      mensagem: async (t) => {
+        await this.#escolher("Macro", t, ["OK"]);
+        voltar();
+      },
+      perguntar: async (t) => {
+        const r = await this.#perguntar(t);
+        voltar();
+        return r;
+      },
+    };
   }
 
   // ---- auditoria de fórmulas (setas de precedentes e dependentes)

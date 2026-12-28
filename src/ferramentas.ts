@@ -10,10 +10,11 @@ import { empurrarCelulas, mesclar, type Comando, type Mudanca } from "./edicao";
 import { analisar, formulaDeTela, formulaParaTela } from "./formulas";
 import { criarAnalise, type AlternarPainel, type FerramentaDeAnalise } from "./ferramentasDados";
 import { criarInserir, type FerramentaDeInserir } from "./ferramentasInserir";
+import { criarMacros, type FerramentaDeMacros } from "./ferramentasMacros";
 import { criarRevisao, type FerramentaDeRevisao } from "./ferramentasRevisao";
 import { dadosDoGrafico, desenharGrafico, graficoDaSelecao } from "./grafico";
 import { t as tr } from "./idioma";
-import { chave, type Aba, type Comentario, type Grafico, type Intervalo, type Planilha, type RegraCondicional, type TipoGrafico } from "./model";
+import { chave, type Aba, type Comentario, type Controle, type Grafico, type Intervalo, type MacroPropria, type Planilha, type RegraCondicional, type TipoGrafico } from "./model";
 import { comandoDefinirNome } from "./nomes";
 import type { Alinhamento } from "./objetos";
 import { formatarValor, type Regiao } from "./numfmt";
@@ -28,7 +29,7 @@ export type Ferramenta =
   | "inserirCelulas" | "excluirCelulas" | "mesclarAtraves" | "regras" | "irParaEspecial" | "serie"
   | "inserirFuncao" | "verificarErros" | "nomesDaSelecao"
   | "atingirMeta" | "filtroAvancado" | "consolidar" | "circularInvalidos" | "limparCirculos"
-  | "graficosRecomendados" | "corDaAba" | "avaliarFormula" | "inspecao" | FerramentaDeAnalise | FerramentaDeInserir | FerramentaDeRevisao | "modosDeExibicao";
+  | "graficosRecomendados" | "corDaAba" | "avaliarFormula" | "inspecao" | FerramentaDeAnalise | FerramentaDeInserir | FerramentaDeRevisao | FerramentaDeMacros | "modosDeExibicao";
 
 export interface Anfitriao {
   readonly planilha: Planilha | null;
@@ -76,6 +77,17 @@ export interface Anfitriao {
     /** Liga a caneta, o marcador ou a borracha; null desliga. */
     desenhar(modo: ModoDeDesenho | null): void;
   };
+  /** Macros do U2. */
+  readonly macros: {
+    gravando(): boolean;
+    gravar(m: { nome: string; atalho?: string }, relativas: boolean): void;
+    pararDeGravar(): void;
+    rodar(nome: string): Promise<void>;
+    /** `renomeada`: [de, para], para os botões que a usam acompanharem. */
+    trocar(rotulo: string, lista: MacroPropria[], renomeada?: [string, string]): void;
+  };
+  /** Botões, controles giratórios e barras de rolagem. */
+  readonly controles: { selecionado(): Controle | null; inserir(c: Controle): void; trocar(c: Controle, novo: Controle): void };
   /** Modos de exibição personalizados. */
   readonly modos: { adicionar(nome: string): void; mostrar(id: string): void; excluir(id: string): void };
   /** Comenta (ou responde) na célula ativa. */
@@ -94,8 +106,8 @@ export interface ModoDeDesenho {
 
 export interface ItemDeObjeto {
   ref: object;
-  tipo: "imagem" | "grafico" | "forma";
-  /** Posição na lista do tipo dele (`Aba.imagens`, `Aba.graficos` ou `Preservado.formas`). */
+  tipo: "imagem" | "grafico" | "forma" | "controle";
+  /** Posição na lista do tipo dele (`Aba.imagens`, `Aba.graficos`, `Aba.controles` ou `Preservado.formas`). */
   indice: number;
   nome: string;
   alt: string;
@@ -767,6 +779,7 @@ export function criarFerramentas(h: Anfitriao): (f: Ferramenta) => void {
     ...criarAnalise(h, pecas),
     ...criarInserir(h, pecas),
     ...criarRevisao(h, pecas),
+    ...criarMacros(h, pecas),
     modosDeExibicao,
   };
   return (f) => acoes[f]();

@@ -1095,6 +1095,19 @@ export function contextoDaCelula(p: Planilha, aba: number, l: number, c: number,
   return { p, aba, regiao, agora: new Date(), l, c, valorDe: (a, ll, cc) => valorDaCelula(p.abas[a]?.celulas.get(chave(ll, cc))) };
 }
 
+/** Faz uma conta solta (fora de célula) e devolve um valor só. Lança erro se ela está mal escrita ou dá erro. */
+export function valorDaFormula(p: Planilha, aba: number, l: number, c: number, formula: string, regiao: Regiao): Exclude<Escalar, ErroF> {
+  let x: V;
+  try {
+    x = avaliar(analisar(formula), contextoDaCelula(p, aba, l, c, regiao));
+  } catch {
+    throw new Error("a conta deu erro");
+  }
+  const um = Array.isArray(x) ? (x[0]?.[0] ?? null) : x;
+  if (um instanceof ErroF) throw new Error("a conta deu erro");
+  return um;
+}
+
 export function avaliar(n: Nodo, c: Contexto): V {
   const ev = (x: Nodo): V => avaliar(x, c);
   switch (n.t) {

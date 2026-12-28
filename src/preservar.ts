@@ -88,7 +88,7 @@ export function lerPreservado(xml: string, avisar: (o: string) => void): Preserv
   const liberados = els(primeiro(xml, "protectedRanges")?.miolo ?? "", "protectedRange").flatMap((e) => vazioComoVeio("protectedRange", e.attrs) ?? []);
   if (liberados.length) p.intervalosEditaveis = liberados;
   if (/<(?:\w+:)?legacyDrawingHF[\s/>]/.test(xml)) avisar("imagem no cabeçalho ou rodapé de impressão");
-  if (/<(?:\w+:)?(controls|oleObjects)[\s>]/.test(xml)) avisar("controles e objetos incorporados");
+  if (/<(?:\w+:)?oleObjects[\s>]/.test(xml)) avisar("objetos incorporados");
   lerExtensoes(xml, p, avisar);
   return p;
 }

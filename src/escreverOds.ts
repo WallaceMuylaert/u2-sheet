@@ -335,8 +335,10 @@ export function xmlDoGraficoOds(g: Grafico, aba: string): string | null {
 /** O que a planilha tem e o .ods do U2 não grava (para avisar antes de salvar). */
 export function perdasNoOds(p: Planilha): string[] {
   const r = new Set<string>();
+  if (p.macrosProprias?.length) r.add("macros do U2");
   for (const a of p.abas) {
     if (a.graficos?.some((g) => !CLASSE_ODS[g.tipo])) r.add("gráficos de bolhas, ações, cascata e os estatísticos e hierárquicos");
+    if (a.controles?.length) r.add("botões, controles giratórios e barras de rolagem");
     if (a.tabelas?.length) r.add("o estilo das tabelas (fica o intervalo com filtro)");
     if (a.condicionais?.some((x) => !["cellIs", "expression", "colorScale", "dataBar", "iconSet"].includes(x.tipo))) r.add("algumas regras de formatação condicional (texto, datas, acima da média, 10 maiores…)");
     if (a.preservado?.formas?.length) r.add("formas e caixas de texto");

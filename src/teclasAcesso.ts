@@ -5,7 +5,7 @@
 
 /** Letras de uma guia, como no Excel em português (Página Inicial = C, Inserir = T…). */
 export const LETRAS_DAS_GUIAS: Readonly<Record<string, string>> = {
-  "Início": "C", Inserir: "T", Dados: "S", "Fórmulas": "U", "Revisão": "R", Layout: "P", Exibir: "K",
+  "Início": "C", Inserir: "T", Dados: "S", "Fórmulas": "U", "Revisão": "R", Layout: "P", Exibir: "K", Desenvolvedor: "V",
 };
 
 const limpar = (s: string): string => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/[^A-Z0-9]/g, "");

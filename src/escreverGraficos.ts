@@ -122,7 +122,7 @@ export function xmlDoGrafico(original: Grafico, dados?: DadosGrafico): string {
 }
 
 /** XML do drawing de uma aba. O i-ésimo objeto (gráfico ou imagem) usa o relacionamento rId{i+1}. */
-export function xmlDoDesenho(aba: Aba, objetos: Flutuante[], formas: string[] = []): string {
+export function xmlDoDesenho(aba: Aba, objetos: Array<Exclude<Flutuante, { tipo: "controle" }>>, formas: string[] = []): string {
   const ancoras = objetos.map((g, i) => {
     const p = posicaoAbsoluta(aba, g);
     const a = ancoraDePosicao(aba, p.x, p.y);

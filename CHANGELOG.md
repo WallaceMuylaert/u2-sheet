@@ -2,6 +2,20 @@
 
 Segue [Versionamento Semântico](https://semver.org/lang/pt-BR/). Enquanto a versão começa com `0.`, a API pode mudar entre versões.
 
+## [0.7.9] - 2026-12-28
+
+### Novo
+
+- Guia **Desenvolvedor**.
+- **Macros próprias**: gravar o que você faz (com referências fixas ou relativas), escrever e editar em texto simples, rodar pela lista, por Ctrl+Shift+letra ou por um botão. Têm laço, condição, conta, mensagem e pergunta. Um Ctrl+Z desfaz a macro inteira e Esc para uma que não termina.
+- **Botão, controle giratório e barra de rolagem** sobre a planilha, ligados a uma macro ou a uma célula. Segurar repete, arrastar o cursor muda na hora, e tudo se desfaz de uma vez.
+- Os controles são lidos e gravados no `.xlsx` como os do Excel; as macros vão junto, numa parte XML do arquivo.
+- No código: `gravarMacro`, `pararDeGravar`, `rodarMacro` e `inserirControle`.
+
+### Mudou
+
+- Ao abrir um arquivo com controles, o aviso de perda só aparece se houver algum que o U2 não grava.
+
 ## [0.7.8] - 2026-12-28
 
 ### Novo

@@ -1,3 +1,5 @@
+import { vmlDosControles } from "./controles";
+import { NS_MACROS, xmlDasMacros } from "./macros";
 import { nomesDasVistas, xmlVistasDaAba, xmlVistasDaPasta } from "./vistas";
 import { dadosDoGrafico } from "./grafico";
 import { GravadorDeImagens, RELS_DO_WORKBOOK } from "./imagemNaCelula";
@@ -329,10 +331,14 @@ export function escreverXlsx(p: Planilha): Uint8Array {
         relsAba.push(`<Relationship Id="rId${proximo++}" Type="http://schemas.microsoft.com/office/2017/10/relationships/threadedComment" Target="../threadedComments/threadedComment${n}.xml"/>`);
       }
       arquivos[`xl/comments${n}.xml`] = strToU8(xmlComentarios(a.comentarios, idsConversas));
-      arquivos[`xl/drawings/vmlDrawing${n}.vml`] = strToU8(xmlVmlDasNotas(a.comentarios, n));
       extras.push(`<Override PartName="/xl/comments${n}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml"/>`);
-      midias.add('<Default Extension="vml" ContentType="application/vnd.openxmlformats-officedocument.vmlDrawing"/>');
       relsAba.push(rel(proximo++, "comments", `../comments${n}.xml`));
+    }
+    // notas e controles dividem o mesmo desenho VML (o Excel só aceita um por aba)
+    if (a.comentarios?.size || a.controles?.length) {
+      const n = i + 1;
+      arquivos[`xl/drawings/vmlDrawing${n}.vml`] = strToU8(xmlVmlDasNotas(a.comentarios ?? new Map(), n, vmlDosControles(a, n, (a.comentarios?.size ?? 0) + 1)));
+      midias.add('<Default Extension="vml" ContentType="application/vnd.openxmlformats-officedocument.vmlDrawing"/>');
       idVml = `rId${proximo}`;
       relsAba.push(rel(proximo++, "vmlDrawing", `../drawings/vmlDrawing${n}.vml`));
     }
@@ -402,6 +408,15 @@ export function escreverXlsx(p: Planilha): Uint8Array {
     extras.push('<Override PartName="/xl/featurePropertyBag/featurePropertyBag.xml" ContentType="application/vnd.ms-excel.featurepropertybag+xml"/>');
     const rels = "xl/_rels/workbook.xml.rels";
     arquivos[rels] = strToU8(strFromU8(arquivos[rels]!).replace("</Relationships>", '<Relationship Id="rIdCaixa" Type="http://schemas.microsoft.com/office/2022/11/relationships/FeaturePropertyBag" Target="featurePropertyBag/featurePropertyBag.xml"/></Relationships>'));
+  }
+  // macros do próprio U2: uma parte XML à parte, que o Excel não usa e conserva
+  if (p.macrosProprias?.length) {
+    arquivos["customXml/item1.xml"] = strToU8(xmlDasMacros(p.macrosProprias));
+    arquivos["customXml/itemProps1.xml"] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="no"?><ds:datastoreItem ds:itemID="{7C1E6B0A-5B0F-4B57-9E0B-6A2D3C5E8F21}" xmlns:ds="http://schemas.openxmlformats.org/officeDocument/2006/customXml"><ds:schemaRefs><ds:schemaRef ds:uri="${NS_MACROS}"/></ds:schemaRefs></ds:datastoreItem>`);
+    arquivos["customXml/_rels/item1.xml.rels"] = strToU8('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXmlProps" Target="itemProps1.xml"/></Relationships>');
+    extras.push('<Override PartName="/customXml/itemProps1.xml" ContentType="application/vnd.openxmlformats-officedocument.customXmlProperties+xml"/>');
+    const rels = "xl/_rels/workbook.xml.rels";
+    arquivos[rels] = strToU8(strFromU8(arquivos[rels]!).replace("</Relationships>", '<Relationship Id="rIdMacros" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXml" Target="../customXml/item1.xml"/></Relationships>'));
   }
   // macros: o arquivo de VBA volta intacto (e a assinatura digital, se havia), e a pasta vira "habilitada para macro"
   if (p.macros) {
