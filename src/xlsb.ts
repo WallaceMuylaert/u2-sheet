@@ -157,7 +157,11 @@ export function lerXlsb(bytes: Uint8Array, opcoes: OpcoesXlsb = {}): Planilha {
         if (d.getUint16(4, true) >= 700) f.negrito = true;
         if (grbit & 0x02) f.italico = true;
         if (grbit & 0x08) f.tachado = true;
-        if (d.getUint8(8)) f.sublinhado = true;
+        const u = d.getUint8(8);
+        if (u) f.sublinhado = true;
+        if (u === 2 || u === 0x22) f.sublinhadoDuplo = true;
+        const pos = d.getUint16(6, true);
+        if (pos === 1 || pos === 2) f.posicao = pos === 1 ? "sobrescrito" : "subscrito";
         const cor = corDe(d, 12, tema);
         if (cor) f.cor = cor;
         const nome = textoLargo(d, 21).t;

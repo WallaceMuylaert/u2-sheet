@@ -186,11 +186,11 @@ thead{display:table-header-group}
       const ef = efeito?.(l, c) ?? null;
       const css: string[] = [];
       if (est) {
-        css.push(`font-family:${pilhaDeFonte(est.fonte)}`.replace(/"/g, "'"), `font-size:${est.tamanho}pt`);
+        css.push(`font-family:${pilhaDeFonte(est.fonte)}`.replace(/"/g, "'"), `font-size:${est.posicao ? Math.round(est.tamanho * 6.5) / 10 : est.tamanho}pt`);
         if (!est.corAutomatica) css.push(`color:${est.cor}`);
         if (est.quebra) css.push("white-space:normal;word-wrap:break-word");
         if (est.recuo) css.push(`padding-${est.alinhamentoH === "right" ? "right" : "left"}:${est.recuo * 9 + 3}px`);
-        css.push(`vertical-align:${est.alinhamentoV === "center" ? "middle" : est.alinhamentoV}`);
+        css.push(`vertical-align:${est.posicao === "sobrescrito" ? "top" : est.alinhamentoV === "center" ? "middle" : est.alinhamentoV}`);
       }
       const negrito = ef?.negrito ?? est?.negrito;
       const italico = ef?.italico ?? est?.italico;
@@ -198,7 +198,7 @@ thead{display:table-header-group}
       const tach = ef?.tachado ?? est?.tachado;
       if (negrito) css.push("font-weight:bold");
       if (italico) css.push("font-style:italic");
-      if (sub || tach) css.push(`text-decoration:${[sub ? "underline" : "", tach ? "line-through" : ""].join(" ").trim()}`);
+      if (sub || tach) css.push(`text-decoration:${[sub ? "underline" : "", tach ? "line-through" : ""].join(" ").trim()}${sub && est?.sublinhadoDuplo && !tach ? " double" : ""}`);
       if (ef?.cor) css.push(`color:${ef.cor}`);
       const fundo = ef?.fundo ?? est?.fundo;
       if (fundo) css.push(`background:${fundo}`);

@@ -9,6 +9,10 @@ export interface Estilo {
   negrito: boolean;
   italico: boolean;
   sublinhado: boolean;
+  /** Só com `sublinhado`: dois traços. */
+  sublinhadoDuplo?: true | undefined;
+  /** Letra menor, levantada ou rebaixada. */
+  posicao?: "sobrescrito" | "subscrito" | undefined;
   tachado: boolean;
   fonte: string;
   tamanho: number; // pontos
@@ -289,6 +293,8 @@ export interface Planilha {
   abas: Aba[];
   /** Nomes definidos da pasta de trabalho (escopo global). */
   nomes?: NomeDefinido[] | undefined;
+  /** Células da janela de inspeção (só na tela). Lista trocada por inteiro, como a de nomes. */
+  inspecao?: NomeDefinido[] | undefined;
   estilos: Estilo[];
   /** Cores do tema do arquivo (12, na ordem do .xlsx: escuro 1, claro 1, escuro 2, claro 2, destaque 1 a 6...). */
   tema?: string[] | undefined;

@@ -65,6 +65,7 @@ export function estiloDerivado(planilha: Planilha, base: number, ajuste: AjusteE
   const atual = planilha.estilos[base] ?? planilha.estilos[0]!;
   const novo: Estilo = { ...atual, ...ajuste, bordas: ajuste.bordas ? { ...ajuste.bordas } : { ...atual.bordas } };
   if (ajuste.cor !== undefined && ajuste.corAutomatica === undefined) novo.corAutomatica = false;
+  if (!novo.sublinhado) delete novo.sublinhadoDuplo;
   const alvo = JSON.stringify(novo);
   const i = planilha.estilos.findIndex((e) => JSON.stringify(e) === alvo);
   if (i >= 0) return i;
@@ -212,7 +213,7 @@ export function mudancaEstilo(planilha: Planilha, aba: Aba, l: number, c: number
   }
   if (antes?.deOrigem) depois.deOrigem = antes.deOrigem;
   // mexer na fonte vale para o texto todo; fundo, bordas e alinhamento não tocam nas partes formatadas
-  if (antes?.rico && !(["negrito", "italico", "sublinhado", "tachado", "fonte", "tamanho", "cor"] as const).some((k) => ajuste[k] !== undefined)) depois.rico = antes.rico;
+  if (antes?.rico && !(["negrito", "italico", "sublinhado", "tachado", "fonte", "tamanho", "cor", "posicao", "sublinhadoDuplo"] as const).some((k) => ajuste[k] !== undefined)) depois.rico = antes.rico;
   depois.texto = antes?.erro ? antes.texto : formatarValor(depois.valor, planilha.estilos[estilo]?.formato ?? "General", regiao);
   return mudanca(aba, l, c, depois);
 }
@@ -633,6 +634,8 @@ function comandoEstrutura(aba: Aba, rotulo: string, operar: () => void, planilha
   // listas de nomes são trocadas por inteiro (nunca mexidas no lugar), então guardar a referência basta
   // (as definições de tabela dinâmica também: apontam para células de outra aba)
   type Dono = { nomes?: NomeDefinido[] | undefined; dinamica?: Aba["dinamica"] };
+  let inspecaoAntes: NomeDefinido[] | undefined;
+  let inspecaoDepois: NomeDefinido[] | undefined;
   const nomesAgora = (): Array<[Dono, NomeDefinido[] | undefined, Aba["dinamica"]]> => (planilha ? [planilha as Dono, ...planilha.abas].map((d) => [d, d.nomes, d.dinamica]) : []);
   let nomesAntes: ReturnType<typeof nomesAgora> = [];
   let nomesDepois: ReturnType<typeof nomesAgora> = [];
@@ -658,7 +661,9 @@ function comandoEstrutura(aba: Aba, rotulo: string, operar: () => void, planilha
         outrasAntes = outras();
         nomesAntes = nomesAgora();
         graficosAntes = graficosAgora();
+        inspecaoAntes = planilha?.inspecao;
         operar();
+        inspecaoDepois = planilha?.inspecao;
         depois = foto(aba);
         outrasDepois = outras();
         nomesDepois = nomesAgora();
@@ -668,6 +673,7 @@ function comandoEstrutura(aba: Aba, rotulo: string, operar: () => void, planilha
         volta(outrasDepois);
         voltaNomes(nomesDepois);
         voltaGraficos(graficosDepois);
+        if (planilha && inspecaoDepois) planilha.inspecao = inspecaoDepois;
       }
     },
     desfazer() {
@@ -675,6 +681,7 @@ function comandoEstrutura(aba: Aba, rotulo: string, operar: () => void, planilha
       volta(outrasAntes);
       voltaNomes(nomesAntes);
       voltaGraficos(graficosAntes);
+      if (planilha && inspecaoAntes) planilha.inspecao = inspecaoAntes;
     },
   };
 }
@@ -717,6 +724,7 @@ function ajustarFormulas(planilha: Planilha | undefined, aba: Aba, eixo: "l" | "
     if (dono.nomes) dono.nomes = dono.nomes.map((x) => ({ ...x, ref: deslocarReferencias(x.ref, abaDoNome, aba.nome, eixo, em, n, modo, banda) }));
   };
   ajustar(planilha, "\u0000");
+  if (planilha.inspecao) planilha.inspecao = planilha.inspecao.map((x) => ({ ...x, ref: deslocarReferencias(x.ref, "\u0000", aba.nome, eixo, em, n, modo, banda) }));
   for (const a of planilha.abas) ajustar(a, a.nome);
 }
 

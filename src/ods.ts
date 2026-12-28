@@ -104,6 +104,10 @@ function lerEstilosDeCelula(xml: string): Map<string, EstiloOds> {
       if (attr(t, "font-style") === "italic") p.italico = true;
       const u = attr(t, "text-underline-style");
       if (u && u !== "none") p.sublinhado = true;
+      if (p.sublinhado && attr(t, "text-underline-type") === "double") p.sublinhadoDuplo = true;
+      // "super 58%", "sub 58%" ou só a altura: "33% 58%"
+      const pos = /^(super|sub|-?[\d.]+%)/.exec(attr(t, "text-position") ?? "")?.[1];
+      if (pos && !/^-?0+(\.0+)?%$/.test(pos)) p.posicao = pos === "sub" || pos.startsWith("-") ? "subscrito" : "sobrescrito";
       const r = attr(t, "text-line-through-style");
       if (r && r !== "none") p.tachado = true;
       const cor = attr(t, "color");

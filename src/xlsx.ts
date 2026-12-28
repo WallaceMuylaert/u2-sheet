@@ -56,6 +56,8 @@ function lerEstilos(xml: string | null, tema: string[]): Estilo[] {
     negrito: /<(?:\w+:)?b(\s[^>]*)?\/?>/.test(f.miolo) && !/<(?:\w+:)?b\s[^>]*val="0"/.test(f.miolo),
     italico: /<(?:\w+:)?i(\s[^>]*)?\/?>/.test(f.miolo) && !/<(?:\w+:)?i\s[^>]*val="0"/.test(f.miolo),
     sublinhado: /<(?:\w+:)?u[\s/>]/.test(f.miolo),
+    sublinhadoDuplo: /^double/.test(attr(primeiro(f.miolo, "u"), "val") ?? ""),
+    posicao: ({ superscript: "sobrescrito", subscript: "subscrito" } as const)[attr(primeiro(f.miolo, "vertAlign"), "val") ?? ""],
     tachado: /<(?:\w+:)?strike[\s/>]/.test(f.miolo),
     tamanho: Number(attr(primeiro(f.miolo, "sz"), "val") ?? 11),
     nome: attr(primeiro(f.miolo, "name"), "val") ?? "Calibri",
@@ -110,6 +112,8 @@ function lerEstilos(xml: string | null, tema: string[]): Estilo[] {
       formato: personalizados.get(id) ?? FORMATOS_EMBUTIDOS[id] ?? "General",
       bordas: {},
     };
+    if (fonte?.sublinhadoDuplo) est.sublinhadoDuplo = true;
+    if (fonte?.posicao) est.posicao = fonte.posicao;
     if (b.esq) est.bordas.esq = b.esq;
     if (b.dir) est.bordas.dir = b.dir;
     if (b.cima) est.bordas.cima = b.cima;

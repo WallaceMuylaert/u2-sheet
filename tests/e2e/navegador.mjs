@@ -2144,8 +2144,8 @@ await secao("Celular: tocar, ajustar e escrever", async () => {
   await p.waitForTimeout(100);
   const seta = await canto(4, 1, 1, 0);
   await p.touchscreen.tap(seta[0] - 22, seta[1]);
-  await p.waitForTimeout(150);
   const filtro = p.getByRole("dialog", { name: "Filtro da coluna" });
+  await filtro.waitFor({ timeout: 3000 }).catch(() => undefined);
   ok((await filtro.count()) === 1 && (await filtro.evaluate((d) => { const r = d.getBoundingClientRect(); return r.left === 0 && r.width === innerWidth && Math.abs(r.bottom - innerHeight) < 2; })), "tocar perto da seta do filtro abre o painel embaixo");
   if (process.env.FOTO) await p.screenshot({ path: `${process.env.FOTO}/filtro.png` });
   ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
@@ -2713,7 +2713,8 @@ await secao("Fórmulas: inserir função, mostrar fórmulas, erros, cálculo man
   await p.keyboard.press("Escape");
 
   await guia(p, "Fórmulas");
-  await p.getByRole("button", { name: "Verificação de erros" }).click();
+  await p.getByRole("button", { name: "Verificar fórmulas" }).click();
+  await p.getByText("Verificação de erros…", { exact: true }).click();
   c = caixaDe(p, "Verificação de erros");
   ok((await c.innerText()).includes("divide por zero") && (await endereco(p)) === "A4", "lista o erro, explica e vai até a célula");
   await c.getByRole("button", { name: "OK" }).click();
@@ -2954,6 +2955,85 @@ await secao("Janela dividida no celular", async () => {
   const e = await div();
   ok(e.sy === d.sy && e.dy > d.dy + 40, `e só o de baixo (${JSON.stringify(e)})`);
   await ctx.close();
+});
+
+await secao("Letra, cor da aba, avaliar fórmula e inspeção", async () => {
+  const p = await abrir();
+  p.setDefaultTimeout(8000);
+  await comDados(p, "2;3;H2O\n4;5;m2");
+  const estilo = (l, c) => p.evaluate(([l, c]) => { const v = window.__v.planilha; return v.estilos[v.abas[0].celulas.get(`${l},${c}`).estilo]; }, [l, c]);
+  const formatar = async (item) => {
+    await guia(p, "Início");
+    await p.getByRole("button", { name: "Formatar", exact: true }).click();
+    await p.getByText(item, { exact: true }).click();
+  };
+  await clicar(p, 1, 2);
+  await formatar("Sobrescrito");
+  ok((await estilo(1, 2)).posicao === "sobrescrito", "Sobrescrito");
+  await formatar("Subscrito");
+  ok((await estilo(1, 2)).posicao === "subscrito", "Subscrito troca o sobrescrito");
+  await formatar("Subscrito");
+  ok((await estilo(1, 2)).posicao === undefined, "de novo desliga");
+  await clicar(p, 0, 2);
+  await formatar("Sublinhado duplo");
+  ok((await estilo(0, 2)).sublinhadoDuplo === true, "Sublinhado duplo");
+  await p.keyboard.press("Control+u");
+  ok(!(await estilo(0, 2)).sublinhado && !(await estilo(0, 2)).sublinhadoDuplo, "Ctrl+U tira os dois traços");
+
+  await formatar("Cor da aba…");
+  let c = caixaDe(p, "Cor da aba");
+  await c.getByRole("button", { name: "#00B050" }).click();
+  await c.getByRole("button", { name: "OK" }).click();
+  const sombra = () => p.evaluate(() => document.querySelector("[data-aba='0']").style.boxShadow);
+  ok((await sombra()).includes("0, 176, 80"), `a guia ganha a cor (${await sombra()})`);
+  await p.keyboard.press("Control+z");
+  ok((await sombra()) === "", "Ctrl+Z tira");
+
+  await clicar(p, 3, 0);
+  await p.keyboard.type("=SOMA(A1:B1)*A2");
+  await p.keyboard.press("Enter");
+  await clicar(p, 3, 0);
+  await guia(p, "Fórmulas");
+  if (process.env.FOTOS) await p.screenshot({ path: `${process.env.FOTOS}/formulas.png` });
+  for (const nome of ["Início", "Inserir", "Dados", "Revisão", "Layout", "Exibir", "Fórmulas"]) {
+    await guia(p, nome);
+    const sobra = await p.evaluate(() => { const x = document.querySelector("[data-u2-cartao]"); return x.scrollWidth - x.clientWidth; });
+    ok(sobra <= 1, `a guia ${nome} cabe em 1200 px (${sobra})`);
+  }
+  await p.getByRole("button", { name: "Verificar fórmulas" }).click();
+  await p.getByText("Avaliar fórmula…", { exact: true }).click();
+  c = caixaDe(p, "Avaliar fórmula");
+  const conta = c.locator("[aria-label='Fórmula em avaliação']");
+  ok((await conta.textContent()) === "=SOMA(A1:B1)*A2" && (await conta.locator("u").textContent()) === "SOMA(A1:B1)", "Avaliar: marca a parte que vem primeiro");
+  await c.getByRole("button", { name: "Avaliar", exact: true }).click();
+  ok((await conta.textContent()) === "=5*A2", "um passo");
+  await c.getByRole("button", { name: "Avaliar", exact: true }).click();
+  await c.getByRole("button", { name: "Avaliar", exact: true }).click();
+  ok((await conta.textContent()) === "20", "chega ao resultado");
+  await c.getByRole("button", { name: "OK" }).click();
+
+  await clicar(p, 3, 0);
+  await p.getByRole("button", { name: "Verificar fórmulas" }).click();
+  await p.getByText("Janela de inspeção", { exact: true }).click();
+  const j = p.getByRole("region", { name: "Janela de inspeção" });
+  await j.getByRole("button", { name: "Adicionar seleção" }).click();
+  ok((await j.locator("td").nth(1).textContent()) === "20", "Inspeção mostra o valor");
+  await clicar(p, 1, 0);
+  await p.keyboard.type("10");
+  await p.keyboard.press("Enter");
+  ok((await j.locator("td").nth(1).textContent()) === "50", "e acompanha a mudança, sem fechar");
+  await p.getByTitle("Nova aba").or(p.getByRole("button", { name: "+", exact: true })).last().click();
+  await p.waitForTimeout(100);
+  if (process.env.FOTOS) await p.screenshot({ path: `${process.env.FOTOS}/inspecao.png` });
+  await j.getByTitle("Ir para a célula").click();
+  const a = await ativa(p);
+  ok(a.l === 3 && a.c === 0 && (await p.evaluate(() => document.querySelector("[data-aba='0']").style.fontWeight)) === "600", "o endereço leva até a célula, em outra aba");
+  await j.getByRole("button", { name: "Tirar" }).click();
+  ok((await j.locator("td").count()) === 0, "Tirar");
+  await j.getByRole("button", { name: "Fechar" }).click();
+  ok((await j.count()) === 0, "Fechar");
+  ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
+  await p.close();
 });
 
 await b.close();

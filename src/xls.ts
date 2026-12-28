@@ -437,7 +437,11 @@ export function lerXls(bytes: Uint8Array, opcoes: OpcoesXls = {}): Planilha {
         if (d.getUint16(6, true) >= 700) f.negrito = true;
         if (grbit & 0x02) f.italico = true;
         if (grbit & 0x08) f.tachado = true;
-        if (r.dados[10]) f.sublinhado = true;
+        const u = r.dados[10];
+        if (u) f.sublinhado = true;
+        if (u === 2 || u === 0x22) f.sublinhadoDuplo = true;
+        const pos = d.getUint16(8, true);
+        if (pos === 1 || pos === 2) f.posicao = pos === 1 ? "sobrescrito" : "subscrito";
         const hex = icv !== 0x7fff && icv !== 64 ? cor(icv) : undefined;
         if (hex && hex !== "#000000") f.cor = hex;
         fontes.push(f);

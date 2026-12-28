@@ -115,7 +115,7 @@ export function escreverXls(p: Planilha): Uint8Array {
   const indiceFonte = new Map<string, number>();
   const fonte = (e: Estilo): number => {
     const cor = e.corAutomatica ? 0x7fff : (paleta.indice(e.cor) ?? 0x7fff);
-    const dados = [...u16(Math.round((e.tamanho || 11) * 20)), ...u16((e.italico ? 0x02 : 0) | (e.tachado ? 0x08 : 0)), ...u16(cor), ...u16(e.negrito ? 700 : 400), ...u16(0), e.sublinhado ? 1 : 0, 0, 0, 0, ...texto8(e.fonte || "Calibri")];
+    const dados = [...u16(Math.round((e.tamanho || 11) * 20)), ...u16((e.italico ? 0x02 : 0) | (e.tachado ? 0x08 : 0)), ...u16(cor), ...u16(e.negrito ? 700 : 400), ...u16(e.posicao === "sobrescrito" ? 1 : e.posicao ? 2 : 0), e.sublinhado ? (e.sublinhadoDuplo ? 2 : 1) : 0, 0, 0, 0, ...texto8(e.fonte || "Calibri")];
     const k = dados.join(",");
     let i = indiceFonte.get(k);
     if (i === undefined) {

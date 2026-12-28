@@ -20,14 +20,14 @@ Legenda do U2: ✅ feito · 🟡 parcial · ❌ falta. Caixinha: `[x]` quando o 
 ## Comparação com o checklist do próprio GridCraft (28/12/2026)
 
 Fonte: `docs/parity-checklist.md` e `docs/file-format-parity.md` do repositório deles (commit `62c8582`). Eles listam 296 comandos do Excel e
-declaram 282 prontos. O programa não foi aberto. **O U2 não tem tudo o que eles têm.** O que faltava aqui, conferido no nosso código (o marcado entrou na 0.7.0 ou na 0.7.1):
+declaram 282 prontos. O programa não foi aberto. **O U2 não tem tudo o que eles têm.** O que faltava aqui, conferido no nosso código (o marcado entrou na 0.7.0 ou depois):
 
 | Área | Tem no GridCraft e falta no U2 | Prioridade | OK |
 | --- | --- | --- | --- |
 | Início | inserir/excluir células deslocando, mesclar através, gerenciar regras da formatação condicional, Ir para especial, série por diálogo | A | [x] |
-| Início | sublinhado duplo pela faixa, sobrescrito e subscrito, cor da aba pela tela | M | [ ] |
+| Início | sublinhado duplo pela faixa, sobrescrito e subscrito, cor da aba pela tela | M | [x] |
 | Fórmulas | janela Inserir função, mostrar fórmulas, verificação de erros, cálculo manual, criar nomes a partir da seleção | A | [x] |
-| Fórmulas | avaliar fórmula, janela de inspeção | M | [ ] |
+| Fórmulas | avaliar fórmula, janela de inspeção | M | [x] |
 | Dados | Atingir meta, filtro avançado, consolidar, circular dados inválidos | A | [x] |
 | Dados | cenários, tabela de dados, planilha de previsão, Solver, análise de dados | M | [ ] |
 | Inserir | criar rosca, histograma, Pareto, caixa, treemap, explosão solar, funil e ações; gráficos recomendados e gráfico dinâmico | A | [x] |

@@ -9,7 +9,7 @@ const caixa = (cor: string): NonNullable<AjusteEstilo["bordas"]> => ({ esq: fio(
 const cinzaClaro = "#F2F2F2";
 
 export const ESTILOS_PRONTOS: Array<{ nome: string; grupo: string; ajuste: AjusteEstilo }> = [
-  { grupo: "Bom, ruim e neutro", nome: "Normal", ajuste: { negrito: false, italico: false, sublinhado: false, tachado: false, corAutomatica: true, fundo: null, bordas: {}, formato: "General" } },
+  { grupo: "Bom, ruim e neutro", nome: "Normal", ajuste: { negrito: false, italico: false, sublinhado: false, posicao: undefined, tachado: false, corAutomatica: true, fundo: null, bordas: {}, formato: "General" } },
   { grupo: "Bom, ruim e neutro", nome: "Bom", ajuste: { cor: "#006100", fundo: "#C6EFCE" } },
   { grupo: "Bom, ruim e neutro", nome: "Ruim", ajuste: { cor: "#9C0006", fundo: "#FFC7CE" } },
   { grupo: "Bom, ruim e neutro", nome: "Neutro", ajuste: { cor: "#9C5700", fundo: "#FFEB9C" } },

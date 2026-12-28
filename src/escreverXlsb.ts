@@ -110,7 +110,7 @@ export function escreverXlsb(p: Planilha): Uint8Array {
     return i;
   };
   const fonte = (e: Estilo): number =>
-    fontes.id([...u16(Math.round((e.tamanho || 11) * 20)), ...u16((e.italico ? 0x02 : 0) | (e.tachado ? 0x08 : 0)), ...u16(e.negrito ? 700 : 400), ...u16(0), e.sublinhado ? 1 : 0, 2, 0, 0, ...(e.corAutomatica ? [(1 << 1) | 1, 0, 0, 0, 0, 0, 0, 0xff] : cor(e.cor)), 0, ...largo(e.fonte || "Calibri")]);
+    fontes.id([...u16(Math.round((e.tamanho || 11) * 20)), ...u16((e.italico ? 0x02 : 0) | (e.tachado ? 0x08 : 0)), ...u16(e.negrito ? 700 : 400), ...u16(e.posicao === "sobrescrito" ? 1 : e.posicao ? 2 : 0), e.sublinhado ? (e.sublinhadoDuplo ? 2 : 1) : 0, 2, 0, 0, ...(e.corAutomatica ? [(1 << 1) | 1, 0, 0, 0, 0, 0, 0, 0xff] : cor(e.cor)), 0, ...largo(e.fonte || "Calibri")]);
   fonte(p.estilos[0]!);
   const usados = new Set<number>([0]);
   for (const a of abas) for (const c of a.celulas.values()) usados.add(c.estilo);

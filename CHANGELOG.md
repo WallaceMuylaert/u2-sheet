@@ -2,6 +2,19 @@
 
 Segue [Versionamento Semântico](https://semver.org/lang/pt-BR/). Enquanto a versão começa com `0.`, a API pode mudar entre versões.
 
+## [0.7.2] - 2026-12-28
+
+### Novo
+
+- **Início → Formatar:** sublinhado duplo, sobrescrito e subscrito (vão e voltam em `.xlsx`, `.xlsb`, `.xls` e `.ods`) e **cor da aba**, que também está no menu da guia (vai no `.xlsx`).
+- **Avaliar fórmula** (Fórmulas → Verificar): resolve a conta uma parte de cada vez, com a próxima parte sublinhada.
+- **Janela de inspeção:** acompanha o valor de células de qualquer aba enquanto você trabalha. Clicar no endereço leva até a célula. A lista vale enquanto o arquivo está aberto.
+
+### Mudou
+
+- **A faixa se ajusta à largura da tela**, como no Excel: quando não cabe, os botões ficam pequenos, em colunas. Em Inserir, Dados e Layout era preciso rolar para achar os últimos.
+- Nomes e setas de precedentes ficam só em Fórmulas; proteger planilha e bloquear célula, só em Revisão (antes se repetiam em Dados e Layout). Ações, bolhas e radar foram para Inserir → Mais.
+
 ## [0.7.1] - 2026-12-28
 
 ### Novo

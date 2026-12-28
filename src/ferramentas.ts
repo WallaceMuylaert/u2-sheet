@@ -3,7 +3,8 @@ import {
   aparar, atingirMeta, celulasComErro, celulasEspeciais, celulasInvalidas, EXPLICACAO_DO_ERRO, FUNCOES_CONSOLIDAR, juntarEmIntervalos, lerIntervalo, linhasDoFiltroAvancado,
   mudancasConsolidar, mudancasSerie, nomesDaSelecao, TIPOS_ESPECIAIS, type FuncaoConsolidar, type OpcoesSerie, type TipoEspecial,
 } from "./analise";
-import { comRotulo, criarCaixa, ESTILO_CAMPO, linha, lista, marcador, texto } from "./caixa";
+import { comandoCorDaAba, corDaAba } from "./abas";
+import { comRotulo, cor, criarCaixa, ESTILO_CAMPO, linha, lista, marcador, texto } from "./caixa";
 import { empurrarCelulas, mesclar, type Comando, type Mudanca } from "./edicao";
 import { analisar, formulaDeTela, formulaParaTela } from "./formulas";
 import { dadosDoGrafico, desenharGrafico, graficoDaSelecao } from "./grafico";
@@ -11,7 +12,9 @@ import { t as tr } from "./idioma";
 import { chave, type Aba, type Grafico, type Intervalo, type Planilha, type RegraCondicional, type TipoGrafico } from "./model";
 import { comandoDefinirNome } from "./nomes";
 import { formatarValor, type Regiao } from "./numfmt";
+import { Passos } from "./passos";
 import { regiaoAtual, type Posicao } from "./selecao";
+import { v } from "./tema";
 import { indiceParaColuna } from "./xlsx";
 
 /** Comandos com janela das guias Início, Inserir, Dados e Fórmulas. A tela (viewer) entra pela interface `Anfitriao`. */
@@ -20,7 +23,7 @@ export type Ferramenta =
   | "inserirCelulas" | "excluirCelulas" | "mesclarAtraves" | "regras" | "irParaEspecial" | "serie"
   | "inserirFuncao" | "verificarErros" | "nomesDaSelecao"
   | "atingirMeta" | "filtroAvancado" | "consolidar" | "circularInvalidos" | "limparCirculos"
-  | "graficosRecomendados";
+  | "graficosRecomendados" | "corDaAba" | "avaliarFormula" | "inspecao";
 
 export interface Anfitriao {
   readonly planilha: Planilha | null;
@@ -43,6 +46,9 @@ export interface Anfitriao {
   gravar(texto: string): void;
   rastrearPrecedentes(): void;
   circular(celulas: Array<[number, number]>): void;
+  irPara(aba: Aba, l: number, c: number): void;
+  /** Chamado depois de cada mudança ou recálculo (null: para de avisar). */
+  aoMudar(f: (() => void) | null): void;
   inserirGrafico(g: Grafico): void;
 }
 
@@ -68,6 +74,14 @@ const campoDe = (rotulo: string, valor: string, dica = ""): { el: HTMLElement; c
 const listaDe = (rotulo: string, opcoes: Array<[string, string]>, valor: string): { el: HTMLElement; campo: HTMLSelectElement } => {
   const campo = lista(opcoes.map(([v, t]) => [v, tr(t)]), valor);
   return { el: comRotulo(tr(rotulo), campo), campo };
+};
+const botaoSimples = (rotulo: string, f: () => void): HTMLButtonElement => {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = tr(rotulo);
+  Object.assign(b.style, ESTILO_CAMPO, { cursor: "pointer", padding: "4px 12px" });
+  b.addEventListener("click", f);
+  return b;
 };
 const marca = (rotulo: string, ligado: boolean): ReturnType<typeof marcador> => marcador(tr(rotulo), ligado);
 
@@ -341,6 +355,151 @@ export function criarFerramentas(h: Anfitriao): (f: Ferramenta) => void {
     sel.focus();
   };
 
+  const avaliarFormula = (): void => {
+    const { planilha: p, aba, ativa } = h;
+    if (!p || !aba || !ativa) return;
+    const f = aba.celulas.get(chave(ativa.l, ativa.c))?.formula;
+    if (f === undefined) return h.avisar("Avaliar fórmula", "Selecione uma célula com fórmula.");
+    const passos = new Passos(p, p.abas.indexOf(aba), ativa.l, ativa.c, f, h.regiao);
+    const quadro = document.createElement("div");
+    quadro.setAttribute("aria-live", "polite");
+    quadro.setAttribute("aria-label", tr("Fórmula em avaliação"));
+    Object.assign(quadro.style, ESTILO_CAMPO, { font: "14px Consolas, monospace", minHeight: "64px", maxHeight: "200px", overflow: "auto", wordBreak: "break-word", padding: "8px" });
+    const aviso = nota("");
+    const passo = botaoSimples("Avaliar", () => {
+      try {
+        if (passos.acabou) passos.reiniciar();
+        else passos.avancar();
+        ver();
+      } catch {
+        aviso.textContent = tr("O U2 não calcula esta parte da fórmula.");
+      }
+    });
+    const ver = (): void => {
+      const x = passos.texto;
+      const alvo = document.createElement("u");
+      alvo.textContent = x.alvo;
+      alvo.style.fontWeight = "600";
+      quadro.replaceChildren(passos.acabou ? "" : "=", x.antes, alvo, x.depois);
+      passo.textContent = tr(passos.acabou ? "Reiniciar" : "Avaliar");
+      aviso.textContent = tr(passos.acabou ? "Este é o resultado." : "O próximo passo resolve a parte sublinhada.");
+    };
+    ver();
+    caixa("Avaliar fórmula", [nota(`${aba.nome}!${enderecoDe(ativa.l, ativa.c)}`), quadro, aviso, linha(passo)], () => undefined, "480px");
+    passo.focus();
+  };
+
+  // ---- janela de inspeção: fica aberta enquanto se trabalha
+
+  let painel: HTMLElement | null = null;
+  const inspecao = (): void => {
+    if (painel) {
+      painel.remove();
+      painel = null;
+      h.aoMudar(null);
+      return;
+    }
+    const el = document.createElement("div");
+    painel = el;
+    el.setAttribute("role", "region");
+    el.setAttribute("aria-label", tr("Janela de inspeção"));
+    Object.assign(el.style, {
+      position: "absolute", right: "24px", bottom: "48px", zIndex: "20", width: "460px", maxWidth: "calc(100% - 32px)", maxHeight: "45%", display: "flex", flexDirection: "column", gap: "8px", boxSizing: "border-box",
+      padding: "10px", borderRadius: "10px", border: `1px solid ${v("borda")}`, background: v("faixaBg"), color: v("botaoTexto"), boxShadow: "0 8px 24px rgba(0,0,0,.25)", font: "13px system-ui, sans-serif",
+    });
+    const corpo = document.createElement("div");
+    corpo.style.overflow = "auto";
+    const ver = (): void => {
+      const p = h.planilha;
+      const itens = p?.inspecao ?? [];
+      if (!p || !itens.length) {
+        corpo.replaceChildren(nota("Selecione células e use Adicionar para acompanhar o valor delas daqui."));
+        return;
+      }
+      const tabela = document.createElement("table");
+      Object.assign(tabela.style, { width: "100%", borderCollapse: "collapse" });
+      const fila = (tag: "th" | "td", textos: string[]): HTMLTableRowElement => {
+        const f = document.createElement("tr");
+        for (const t of textos) {
+          const c = document.createElement(tag);
+          c.textContent = t;
+          Object.assign(c.style, { textAlign: "left", padding: "4px 6px", borderBottom: `1px solid ${v("borda")}`, maxWidth: "150px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" });
+          f.append(c);
+        }
+        return f;
+      };
+      tabela.append(fila("th", [tr("Célula"), tr("Valor"), tr("Fórmula"), ""]));
+      for (const it of itens) {
+        const onde = p.abas[0] ? lerIntervalo(p, p.abas[0], it.ref) : null;
+        const cel = onde?.aba.celulas.get(chave(onde.intervalo.l1, onde.intervalo.c1));
+        const f = fila("td", [onde ? `${onde.aba.nome}!${enderecoDe(onde.intervalo.l1, onde.intervalo.c1)}` : "#REF!", cel?.texto ?? "", cel?.formula === undefined ? "" : `=${formulaParaTela(cel.formula, h.regiao)}`, ""]);
+        const tirar = botaoSimples("Tirar", () => {
+          p.inspecao = itens.filter((x) => x !== it);
+          ver();
+        });
+        f.lastElementChild!.append(tirar);
+        if (onde) {
+          const ir = document.createElement("button");
+          ir.type = "button";
+          ir.textContent = f.cells[0]!.textContent;
+          ir.title = tr("Ir para a célula");
+          Object.assign(ir.style, { border: "none", background: "transparent", color: v("selecao"), cursor: "pointer", font: "inherit", padding: "0", textDecoration: "underline" });
+          ir.addEventListener("click", () => h.irPara(onde.aba, onde.intervalo.l1, onde.intervalo.c1));
+          f.cells[0]!.replaceChildren(ir);
+        }
+        tabela.append(f);
+      }
+      corpo.replaceChildren(tabela);
+    };
+    const adicionar = botaoSimples("Adicionar seleção", () => {
+      const { planilha: p, aba, selecao: r } = h;
+      if (!p || !aba || !r) return;
+      const novas: Array<{ nome: string; ref: string }> = [];
+      const ja = new Set((p.inspecao ?? []).map((x) => x.ref));
+      for (let l = r.l1; l <= r.l2 && novas.length < 200; l++) {
+        for (let c = r.c1; c <= r.c2 && novas.length < 200; c++) {
+          const ref = `'${aba.nome.replace(/'/g, "''")}'!$${indiceParaColuna(c)}$${l + 1}`;
+          if (!ja.has(ref)) novas.push({ nome: "", ref });
+        }
+      }
+      p.inspecao = [...(p.inspecao ?? []), ...novas];
+      ver();
+    });
+    const titulo = document.createElement("strong");
+    titulo.textContent = tr("Janela de inspeção");
+    titulo.style.flex = "1";
+    el.append(linha(titulo, adicionar, botaoSimples("Fechar", inspecao)), corpo);
+    el.addEventListener("keydown", (e) => {
+      e.stopPropagation();
+      if (e.key === "Escape") inspecao();
+    });
+    h.aoMudar(ver);
+    ver();
+    h.mostrar(el);
+  };
+
+  const corAba = (): void => {
+    const { planilha: p, aba } = h;
+    if (!p || !aba) return;
+    const atual = corDaAba(p, aba);
+    const c = cor(atual ?? "#1F4E9E", tr("Cor da aba"));
+    const sem = marca("Sem cor", false);
+    c.addEventListener("input", () => (sem.campo.checked = false));
+    const prontas = linha(...["#C00000", "#FF0000", "#FFC000", "#FFFF00", "#92D050", "#00B050", "#00B0F0", "#0070C0", "#7030A0", "#7F7F7F"].map((x) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.title = x;
+      b.setAttribute("aria-label", x);
+      Object.assign(b.style, { width: "24px", height: "24px", borderRadius: "5px", border: `1px solid ${v("borda")}`, background: x, cursor: "pointer" });
+      b.addEventListener("click", () => {
+        c.value = x.toLowerCase();
+        sem.campo.checked = false;
+      });
+      return b;
+    }));
+    caixa("Cor da aba", [nota(aba.nome), prontas, comRotulo(tr("Outra cor"), c), sem.el], () => () => h.executar(comandoCorDaAba(aba, sem.campo.checked ? null : c.value)));
+  };
+
   const criarNomes = (): void => {
     const { planilha: p, aba, selecao } = h;
     if (!p || !aba || !selecao) return;
@@ -534,7 +693,7 @@ export function criarFerramentas(h: Anfitriao): (f: Ferramenta) => void {
   const acoes: Record<Ferramenta, () => void> = {
     inserirCelulas: () => celulas(true), excluirCelulas: () => celulas(false), mesclarAtraves, regras, irParaEspecial, serie,
     inserirFuncao, verificarErros, nomesDaSelecao: criarNomes,
-    atingirMeta: meta, filtroAvancado, consolidar, circularInvalidos: circular, limparCirculos: () => h.circular([]),
+    atingirMeta: meta, filtroAvancado, consolidar, circularInvalidos: circular, limparCirculos: () => h.circular([]), corDaAba: corAba, avaliarFormula, inspecao,
     graficosRecomendados,
   };
   return (f) => acoes[f]();

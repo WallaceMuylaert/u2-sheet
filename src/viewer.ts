@@ -23,7 +23,7 @@ import { cabeReferencia, referenciasDaFormula, textoDaReferencia } from "./apont
 import { carregarFonte, fontesDoComputador, permissaoDeFontesConcedida, pilhaDeFonte, podeLerFontesDoComputador } from "./fontes";
 import { dividirCabecalho, juntarCabecalho, type PartesDoTexto } from "./cabecalho";
 import { acharNome, comandoDefinirNome, comandoExcluirNome, comandoRenomearNome, erroDeRenomear, destinoDoNome, erroDoNomeDefinido, refDoIntervalo } from "./nomes";
-import { abasVisiveis, comandoOcultarAba, abaVazia, comandoDuplicarAba, comandoExcluirAba, comandoMoverAba, comandoNovaAba, comandoRenomearAba, erroDoNome, nomeLivre, nomeLivreComo } from "./abas";
+import { abasVisiveis, comandoOcultarAba, abaVazia, comandoDuplicarAba, comandoExcluirAba, comandoMoverAba, comandoNovaAba, comandoRenomearAba, corDaAba, erroDoNome, nomeLivre, nomeLivreComo } from "./abas";
 import { areaDaAlca, mudancasAutoPreencher, type Sentido } from "./autopreencher";
 import { criptografar, descriptografar, descriptografarSemPerguntar, estaCriptografado, SenhaNecessaria } from "./senha";
 import { celulaBloqueada, protecaoDa, senhaConfere, xmlProtecao, type Permissao } from "./protecao";
@@ -951,6 +951,10 @@ export class VisualizadorPlanilha {
           this.#abrirMenu(x, y, [
             ["Renomear", () => void this.renomearAba(i)],
             ["Duplicar", () => this.duplicarAba(i)],
+            ["Cor da aba…", () => {
+              this.#trocarAba(i);
+              this.ferramenta("corDaAba");
+            }],
             ["Mover para a esquerda", () => this.moverAba(i, i - 1), i > 0],
             ["Mover para a direita", () => this.moverAba(i, i + 1), !!p && i < p.abas.length - 1],
             ["Ocultar", () => this.ocultarAba(i, true), visiveis > 1],
@@ -998,6 +1002,9 @@ export class VisualizadorPlanilha {
       b.style.fontWeight = ativa ? "600" : "400";
       b.style.color = ativa ? v("selecao") : v("abaTexto");
       b.style.borderBottom = ativa ? `2px solid ${v("selecao")}` : "2px solid transparent";
+      const aba = this.#planilha?.abas[Number(b.dataset.aba)];
+      const cor = b.dataset.aba && aba && this.#planilha ? corDaAba(this.#planilha, aba) : null;
+      b.style.boxShadow = cor ? `inset 0 4px 0 ${cor}` : "";
     }
   }
 
@@ -2775,7 +2782,7 @@ export class VisualizadorPlanilha {
       if (this.#pincel && this.#editavel) {
         const estilo = this.#pincel;
         this.#pincel = null;
-        this.#formatar({ ...estilo });
+        this.#formatar({ sublinhadoDuplo: undefined, posicao: undefined, ...estilo });
       }
       this.#desvio = { x: 0, y: 0 };
       if (e.pointerType === "touch") {
@@ -3514,6 +3521,7 @@ export class VisualizadorPlanilha {
     this.#confirmarEdicao();
     this.#gravarBarra();
     recalcular(this.#planilha, { regiao: this.#regiao });
+    this.#aoRecalcular?.();
     this.#avaliador = null;
     this.#atualizarBarra();
     this.#agendar();
@@ -3562,6 +3570,8 @@ export class VisualizadorPlanilha {
   }
 
   #abrirFerramenta: ((f: Ferramenta) => void) | null = null;
+  /** Quem mostra valores fora da grade (janela de inspeção) é avisado a cada mudança. */
+  #aoRecalcular: (() => void) | null = null;
 
   /** Abre um comando com janela (Atingir meta, Inserir função, Consolidar, Filtro avançado…). */
   ferramenta(qual: Ferramenta): void {
@@ -3616,6 +3626,13 @@ export class VisualizadorPlanilha {
         this.#rolagem.focus({ preventScroll: true });
       },
       rastrearPrecedentes: () => this.rastrear("precedentes"),
+      irPara: (aba, l, c) => {
+        const i = this.#planilha?.abas.indexOf(aba) ?? -1;
+        if (i < 0 || aba.oculta) return;
+        if (i !== this.#abaAtual) this.#trocarAba(i);
+        this.#irPara({ l, c }, false);
+      },
+      aoMudar: (f) => void (this.#aoRecalcular = f),
       circular: (celulas) => {
         this.#circulos = celulas.length ? celulas : null;
         this.#agendar();
@@ -3791,6 +3808,8 @@ export class VisualizadorPlanilha {
       if (lista !== sel.irmas) this.#graficoSel = lista.length === sel.irmas.length ? (lista[sel.irmas.indexOf(sel)] ?? null) : null;
     }
     if (aba) this.#montarGeometria(aba);
+    this.#pintarAbas();
+    this.#aoRecalcular?.();
     this.#atualizarBarra();
     this.#agendar();
     this.#opcoes.aoAlterar?.();
@@ -4226,6 +4245,14 @@ export class VisualizadorPlanilha {
       return;
     }
     this.#aplicar("Formatar", alternarEstilo(p, aba, r, campo, this.#regiao));
+  }
+
+  #letra(qual: "duplo" | "sobrescrito" | "subscrito"): void {
+    const e = this.#estiloAtivo();
+    if (qual === "duplo") {
+      const ja = !!e?.sublinhado && !!e.sublinhadoDuplo;
+      this.#formatar({ sublinhado: !ja, sublinhadoDuplo: ja ? undefined : true });
+    } else this.#formatar({ posicao: e?.posicao === qual ? undefined : qual });
   }
 
   #limparSelecao(): void {
@@ -4908,6 +4935,7 @@ export class VisualizadorPlanilha {
         this.#executar(ocultarReexibir(aba, eixo, eixo === "linhas" ? r.l1 : r.c1, eixo === "linhas" ? Math.min(r.l2, aba.linhas + 100) : Math.min(r.c2, aba.colunas + 100), ocultar));
       },
       ferramenta: (qual) => this.ferramenta(qual),
+      letra: (qual) => this.#letra(qual),
       graficoDinamico: () => void this.inserirGraficoDinamico(),
       mostrarFormulas: () => this.alternarFormulas(),
       calcularAgora: () => this.recalcularTudo(),
@@ -6970,7 +6998,9 @@ export class VisualizadorPlanilha {
     fx: (c: number) => number, ultimaColuna: number,
   ): void {
     const tam = est.tamanho * PX;
-    ctx.font = fonteCss(est);
+    ctx.font = fonteCss(est.posicao ? { ...est, tamanho: est.tamanho * 0.65 } : est);
+    /** Quanto a letra sobe (negativo) ou desce em relação à linha do texto. */
+    const desvio = est.posicao === "sobrescrito" ? -tam * 0.35 : est.posicao ? tam * 0.12 : 0;
     ctx.fillStyle = cel.erro ? (this.#nomeTema === "escuro" ? "#ff6b6b" : "#c00") : this.#corDoTexto(est);
     ctx.textBaseline = "alphabetic";
     const ehNumero = typeof cel.valor === "number";
@@ -7009,8 +7039,9 @@ export class VisualizadorPlanilha {
       ctx.rotate(-rad);
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(texto.replace(/\n/g, " "), 0, 0);
+      ctx.fillText(texto.replace(/\n/g, " "), 0, desvio);
       if (est.sublinhado) ctx.fillRect(-largTexto / 2, tam * 0.55, largTexto, 1);
+      if (est.sublinhado && est.sublinhadoDuplo) ctx.fillRect(-largTexto / 2, tam * 0.55 + 2, largTexto, 1);
       if (est.tachado) ctx.fillRect(-largTexto / 2, 0, largTexto, 1);
       ctx.restore();
       return;
@@ -7033,8 +7064,9 @@ export class VisualizadorPlanilha {
       let xx = areaX + pad + recuoPx;
       if (h === "center" || est.rotacao === 255) xx = r.x + (r.w - largTexto) / 2;
       else if (h === "right") xx = r.x + r.w - pad - recuoPx - largTexto;
-      ctx.fillText(linha, xx, yy);
-      if (est.sublinhado) ctx.fillRect(xx, yy + 1.5, largTexto, 1);
+      ctx.fillText(linha, xx, yy + desvio);
+      if (est.sublinhado) ctx.fillRect(xx, yy + (est.sublinhadoDuplo ? 1 : 1.5), largTexto, 1);
+      if (est.sublinhado && est.sublinhadoDuplo) ctx.fillRect(xx, yy + 3, largTexto, 1);
       if (est.tachado) ctx.fillRect(xx, yy - tam * 0.3, largTexto, 1);
       yy += alturaLinha;
     }

@@ -154,7 +154,8 @@ function estiloDeCelula(nome: string, e: Estilo, dados: string | null): string {
   const texto = [`fo:font-size="${e.tamanho}pt"`, `style:font-name="${X(e.fonte)}"`];
   if (e.negrito) texto.push('fo:font-weight="bold"');
   if (e.italico) texto.push('fo:font-style="italic"');
-  if (e.sublinhado) texto.push('style:text-underline-style="solid" style:text-underline-width="auto" style:text-underline-color="font-color"');
+  if (e.sublinhado) texto.push(`style:text-underline-style="solid"${e.sublinhadoDuplo ? ' style:text-underline-type="double"' : ""} style:text-underline-width="auto" style:text-underline-color="font-color"`);
+  if (e.posicao) texto.push(`style:text-position="${e.posicao === "sobrescrito" ? "super" : "sub"} 58%"`);
   if (e.tachado) texto.push('style:text-line-through-style="solid"');
   if (!e.corAutomatica) texto.push(`fo:color="${e.cor}"`);
   const cel: string[] = [];

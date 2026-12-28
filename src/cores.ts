@@ -1,6 +1,6 @@
 /** Cores do Office: tema, índices antigos e "tint". */
 
-const TEMA_PADRAO = ["#FFFFFF", "#000000", "#E7E6E6", "#44546A", "#4472C4", "#ED7D31", "#A5A5A5", "#FFC000", "#5B9BD5", "#70AD47", "#0563C1", "#954F72"];
+export const TEMA_PADRAO = ["#FFFFFF", "#000000", "#E7E6E6", "#44546A", "#4472C4", "#ED7D31", "#A5A5A5", "#FFC000", "#5B9BD5", "#70AD47", "#0563C1", "#954F72"];
 
 export function lerTema(themeXml: string | null): string[] {
   if (!themeXml) return TEMA_PADRAO;

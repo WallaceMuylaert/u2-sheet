@@ -1,3 +1,4 @@
+import { resolverCor, TEMA_PADRAO } from "./cores";
 import type { Comando } from "./edicao";
 import { renomearAbaNaFormula } from "./formulas";
 import type { Aba, Planilha } from "./model";
@@ -69,6 +70,11 @@ function trocarReferencias(p: Planilha, de: string, para: string | null): () => 
       desfazer.push(() => void (dono.nomes = antes));
     }
   }
+  if (p.inspecao) {
+    const antes = p.inspecao;
+    p.inspecao = antes.map((x) => ({ ...x, ref: renomearAbaNaFormula(x.ref, de, para) }));
+    desfazer.push(() => void (p.inspecao = antes));
+  }
   for (const aba of p.abas) {
     for (const [k, cel] of aba.celulas) {
       if (cel.formula === undefined) continue;
@@ -126,6 +132,26 @@ export function comandoRenomearAba(p: Planilha, aba: Aba, nome: string): Comando
 export const abasVisiveis = (p: Planilha): Aba[] => p.abas.filter((a) => !a.oculta);
 
 /** Oculta ou reexibe uma aba. Não oculta a última visível (o Excel também não deixa). */
+/** Cor da guia da aba (null: sem cor). */
+export function comandoCorDaAba(aba: Aba, cor: string | null): Comando {
+  const antes = aba.preservado;
+  const corAba = cor ? `<tabColor rgb="FF${cor.replace("#", "").toUpperCase()}"/>` : undefined;
+  return {
+    rotulo: "Cor da aba",
+    afetadas: [],
+    fazer: () => void (aba.preservado = { ...antes, corAba }),
+    desfazer: () => void (aba.preservado = antes),
+  };
+}
+
+/** A cor da guia em #rrggbb, ou null. */
+export function corDaAba(p: Planilha, aba: Aba): string | null {
+  const xml = aba.preservado?.corAba;
+  if (!xml) return null;
+  const v = (k: string): string | null => new RegExp(`\\s${k}="([^"]*)"`).exec(xml)?.[1] ?? null;
+  return resolverCor({ rgb: v("rgb"), theme: v("theme"), indexed: v("indexed"), tint: v("tint") }, p.tema ?? TEMA_PADRAO);
+}
+
 export function comandoOcultarAba(p: Planilha, aba: Aba, ocultar: boolean): Comando | null {
   if (ocultar && (aba.oculta || abasVisiveis(p).length < 2)) return null;
   if (!ocultar && !aba.oculta) return null;

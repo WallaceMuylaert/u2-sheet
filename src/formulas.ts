@@ -1089,6 +1089,11 @@ export function criterio(c: Escalar): (v: Escalar) => boolean {
 
 type Fn = (a: Nodo[], c: Contexto) => V;
 
+/** Para calcular um pedaço de fórmula como se estivesse na célula: as outras células valem o que mostram. */
+export function contextoDaCelula(p: Planilha, aba: number, l: number, c: number, regiao: Regiao): Contexto {
+  return { p, aba, regiao, agora: new Date(), l, c, valorDe: (a, ll, cc) => valorDaCelula(p.abas[a]?.celulas.get(chave(ll, cc))) };
+}
+
 export function avaliar(n: Nodo, c: Contexto): V {
   const ev = (x: Nodo): V => avaliar(x, c);
   switch (n.t) {

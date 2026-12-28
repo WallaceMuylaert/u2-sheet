@@ -120,6 +120,8 @@ export interface AcoesEdicao {
   /** Refaz todas as fórmulas agora (F9). */
   calcularAgora(): void;
   calculoManual(manual: boolean): void;
+  /** Liga ou desliga na seleção. */
+  letra(qual: "duplo" | "sobrescrito" | "subscrito"): void;
   /** Depois de usar um controle da faixa, o teclado volta para a grade. */
   devolverFoco(): void;
 }
@@ -339,6 +341,7 @@ function botao(nome: string, titulo: string, aoClicar: (e: MouseEvent) => void, 
   b.title = t(titulo);
   b.setAttribute("aria-label", t(nome));
   const grande = !!o.grande;
+  if (grande) b.dataset.u2Grande = "";
   Object.assign(b.style, {
     border: "1px solid transparent", background: "transparent", borderRadius: "4px", font: "inherit",
     color: v("botaoTexto"), cursor: "pointer", whiteSpace: "nowrap", display: "flex", alignItems: "center", justifyContent: "center",
@@ -395,9 +398,47 @@ const coluna = (...itens: HTMLElement[]): HTMLElement => {
 
 function grupo(...itens: HTMLElement[]): HTMLElement {
   const g = document.createElement("div");
-  Object.assign(g.style, { display: "flex", gap: "4px", alignItems: "center", padding: "0 8px", borderRight: `1px solid ${v("borda")}` });
+  Object.assign(g.style, { display: "flex", gap: "4px", alignItems: "center", flexShrink: "0", padding: "0 8px", borderRight: `1px solid ${v("borda")}` });
+  g.dataset.u2Grupo = "";
   g.append(...itens);
   return g;
+}
+
+/** Botão grande ↔ uma linha pequena (ícone ao lado do nome), para caber três na altura de um. */
+function apertarBotao(b: HTMLElement, sim: boolean): void {
+  Object.assign(b.style, sim
+    ? { flexDirection: "row", gap: "5px", padding: "0 5px", height: "20px", justifyContent: "flex-start" }
+    : { flexDirection: "column", gap: "2px", padding: "4px 8px", height: "", justifyContent: "center" });
+  const desenho = b.querySelector<SVGElement>("svg");
+  if (desenho && b.childElementCount > 1) Object.assign(desenho.style, sim ? { width: "15px", height: "15px", flex: "none" } : { width: "", height: "" });
+}
+
+function apertarGrupo(g: HTMLElement, sim: boolean): void {
+  if ((g.dataset.u2Apertado === "1") === sim) return;
+  g.dataset.u2Apertado = sim ? "1" : "";
+  Object.assign(g.style, sim ? { display: "grid", gridTemplateRows: "repeat(3, 20px)", gridAutoFlow: "column", gridAutoColumns: "max-content", gap: "0 2px" } : { display: "flex", gridTemplateRows: "", gridAutoFlow: "", gridAutoColumns: "", gap: "4px" });
+  for (const b of Array.from(g.querySelectorAll<HTMLElement>("[data-u2-grande]"))) apertarBotao(b, sim);
+}
+
+/**
+ * Faz a guia caber na largura, como o Excel: aperta os grupos, do fim para o começo, só até caber.
+ * No dedo não: botão pequeno é difícil de acertar, e a faixa rola.
+ */
+function encaixar(cartao: HTMLElement, apertar: boolean): void {
+  const grupos = Array.from(cartao.querySelectorAll<HTMLElement>("[data-u2-grupo]"));
+  const cedem = Array.from(cartao.querySelectorAll<HTMLElement>("[data-u2-cede] [data-rotulo]"));
+  for (const g of grupos) apertarGrupo(g, false);
+  for (const c of cedem) c.style.display = "";
+  if (!apertar || !cartao.clientWidth || (typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches)) return;
+  const sobra = (): boolean => cartao.scrollWidth > cartao.clientWidth + 1;
+  for (const c of cedem) {
+    if (!sobra()) return;
+    c.style.display = "none"; // fica o ícone, com o nome na dica
+  }
+  for (const g of grupos.reverse()) {
+    if (!sobra()) return;
+    if (g.querySelectorAll("[data-u2-grande]").length > 1) apertarGrupo(g, true);
+  }
 }
 
 /** Texto, ação e, nos menus de escolha, se é a opção em uso (ganha um ✓). */
@@ -607,6 +648,7 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
     ctl.meio = g(botao("Centralizar verticalmente", "Alinhar no meio", depois(() => ed.alinharV("center")), { icone: "meio" }));
     ctl.baixo = g(botao("Alinhar embaixo", "Alinhar embaixo", depois(() => ed.alinharV("bottom")), { icone: "baixo" }));
     ctl.quebra = g(botao("Quebrar texto", "Quebra o texto em várias linhas dentro da célula", depois(ed.quebra), { icone: "quebra", rotulo: "Quebrar texto" }));
+    ctl.quebra.dataset.u2Cede = "";
     const mOrientar = g(botao("Orientação e recuo do texto", "Orientação do texto (inclinado, vertical) e recuo", (e) => menu(e.currentTarget as HTMLElement, [
       ["Aumentar recuo", () => ed.recuo(1)], ["Diminuir recuo", () => ed.recuo(-1)], "-",
       ["Horizontal", () => ed.orientar(0)], ["Ângulo no sentido anti-horário", () => ed.orientar(45)], ["Ângulo no sentido horário", () => ed.orientar(-45)],
@@ -616,6 +658,7 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
     ctl.cen = g(botao("Centralizar", "Centralizar", depois(() => ed.alinharH("center")), { icone: "cen" }));
     ctl.dir = g(botao("Alinhar à direita", "Alinhar à direita", depois(() => ed.alinharH("right")), { icone: "dir" }));
     ctl.mesclar = g(botao("Mesclar", "Une as células selecionadas (ou desfaz a união)", depois(ed.mesclar), { icone: "mesclar", rotulo: "Mesclar e centralizar" }));
+    ctl.mesclar.dataset.u2Cede = "";
 
     ctl.formato = seletor("Formato do número", [...FORMATOS_DA_FAIXA, ["Personalizado", "__outro"]], (x) => {
       if (x !== "__outro") depois(() => ed.formato(x))();
@@ -647,7 +690,7 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
       itens.push("-", ["Novo estilo de célula…", () => ed.novoEstilo()]);
       menu(ancora, itens);
     };
-    const mFormato = g(botao("Formatar", "Tamanho, ocultar, reexibir e estilos de célula", (e) => { const ancora = e.currentTarget as HTMLElement; menu(ancora, [["Estilos de célula…", () => galeria(ancora)], "-", ["Mesclar através (cada linha)", () => ed.ferramenta("mesclarAtraves")], "-", ["Ajustar largura das colunas", a.ajustarColunas], ["Ajustar altura das linhas", a.ajustarLinhas], "-", ["Ocultar linhas", () => ed.ocultar("linhas", true)], ["Reexibir linhas", () => ed.ocultar("linhas", false)], ["Ocultar colunas", () => ed.ocultar("colunas", true)], ["Reexibir colunas", () => ed.ocultar("colunas", false)]]); }, { icone: "larguras", rotulo: "Formatar", seta: true }));
+    const mFormato = g(botao("Formatar", "Tamanho, ocultar, reexibir e estilos de célula", (e) => { const ancora = e.currentTarget as HTMLElement; menu(ancora, [["Estilos de célula…", () => galeria(ancora)], ["Sublinhado duplo", () => ed.letra("duplo")], ["Sobrescrito", () => ed.letra("sobrescrito")], ["Subscrito", () => ed.letra("subscrito")], ["Cor da aba…", () => ed.ferramenta("corDaAba")], "-", ["Mesclar através (cada linha)", () => ed.ferramenta("mesclarAtraves")], "-", ["Ajustar largura das colunas", a.ajustarColunas], ["Ajustar altura das linhas", a.ajustarLinhas], "-", ["Ocultar linhas", () => ed.ocultar("linhas", true)], ["Reexibir linhas", () => ed.ocultar("linhas", false)], ["Ocultar colunas", () => ed.ocultar("colunas", true)], ["Reexibir colunas", () => ed.ocultar("colunas", false)]]); }, { icone: "larguras", rotulo: "Formatar", seta: true }));
 
     const soma = g(botao("Soma automática", "Soma automática (Σ)", depois(ed.autoSoma), { texto: "Σ", seta: false }));
     soma.style.fontSize = "16px";
@@ -681,10 +724,9 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
     dados = [
       grupo(
         grandes("Validação", "Limita o que pode ser digitado nas células selecionadas (lista suspensa, números, datas...)", "validar", () => ed.validacao()),
-        g(botao("Remover validação", "Tira a validação das células selecionadas", depois(() => ed.limparValidacao()), { rotulo: "Remover" })),
+        g(botao("Remover validação", "Tira a validação das células selecionadas", depois(() => ed.limparValidacao()), { icone: "semSetas", grande: true, rotulo: "Remover" })),
         g(botao("Dados inválidos", "Circula as células que não seguem a validação", (e) => menu(e.currentTarget as HTMLElement, [["Circular dados inválidos", () => ed.ferramenta("circularInvalidos")], ["Limpar círculos", () => ed.ferramenta("limparCirculos")]]), { icone: "circulo", grande: true, rotulo: "Dados inválidos", seta: true })),
       ),
-      grupo(grandes("Nomes", "Gerenciador de nomes: lista, cria, troca e exclui nomes definidos (Ctrl+F3)", "nomes", () => ed.nomes())),
       grupo(
         g(botao("Agrupar", "Agrupa as linhas ou colunas selecionadas: dá para recolher e expandir o grupo", (e) => menu(e.currentTarget as HTMLElement, [["Agrupar linhas selecionadas", () => ed.grupo("agruparLinhas")], ["Agrupar colunas selecionadas", () => ed.grupo("agruparColunas")]]), { icone: "tabela", grande: true, rotulo: "Agrupar", seta: true })),
         g(botao("Desagrupar", "Tira um nível de agrupamento das linhas ou colunas selecionadas", (e) => menu(e.currentTarget as HTMLElement, [["Desagrupar linhas selecionadas", () => ed.grupo("desagruparLinhas")], ["Desagrupar colunas selecionadas", () => ed.grupo("desagruparColunas")]]), { icone: "tabela", grande: true, rotulo: "Desagrupar", seta: true })),
@@ -704,7 +746,6 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
       grupo(grandes("Atualizar", "Refaz a tabela dinâmica desta aba com os dados de agora", "reexibir", () => ed.atualizarDinamica())),
       grupo(grandes("Remover duplicados", "Apaga as linhas repetidas da seleção, mantendo a primeira", "duplicados", () => ed.removerDuplicados()), grandes("Texto para colunas", "Divide o texto de uma coluna em várias, por um separador (vírgula, ponto e vírgula…)", "colunasTexto", () => ed.textoParaColunas()), grandes("Subtotal", "Põe o total de cada grupo (as linhas seguidas com o mesmo valor na coluna da célula ativa) e o total geral. Classifique antes", "tabela", () => ed.subtotal()), grandes("Consolidar", "Junta vários intervalos, de uma ou mais abas, num resumo só", "tabela", () => ed.ferramenta("consolidar"))),
       grupo(grandes("Atingir meta", "Acha o valor de uma célula que faz a fórmula dar o resultado que você quer", "alvo", () => ed.ferramenta("atingirMeta"))),
-      grupo(grandes("Precedentes", "Setas para as células que a fórmula ativa lê (clique de novo para ir mais longe)", "precedentes", () => ed.rastrear("precedentes")), grandes("Dependentes", "Setas para as fórmulas que leem a célula ativa", "dependentes", () => ed.rastrear("dependentes")), grandes("Remover setas", "Apaga as setas de precedentes e dependentes", "semSetas", () => ed.rastrear("remover"))),
       grupo(grandes("Para baixo", "Repete a primeira linha da seleção nas outras (Ctrl+D)", "preencherBaixo", () => ed.preencher("baixo")), grandes("À direita", "Repete a primeira coluna da seleção nas outras (Ctrl+R)", "direita", () => ed.preencher("direita")), grandes("Relâmpago", "Preenchimento relâmpago (Ctrl+E): digite um ou dois exemplos e o resto da coluna segue o padrão (ex.: o sobrenome a partir do nome completo)", "preencherBaixo", () => ed.relampago())),
     ];
     inserir = [
@@ -728,13 +769,11 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
         grandes("Pizza", "Gráfico de pizza com os dados selecionados", "gPizza", () => ed.grafico("pizza")),
         grandes("Dispersão", "Gráfico de dispersão (X e Y) com os dados selecionados", "gDispersao", () => ed.grafico("dispersao")),
         grandes("Combinação", "Colunas e linha juntas: a 1ª série em colunas, as outras em linha", "gCombo", () => ed.grafico("combinacao")),
-        grandes("Radar", "Gráfico de radar (teia) com os dados selecionados", "gRadar", () => ed.grafico("radar")),
-        grandes("Bolhas", "Gráfico de bolhas: colunas X, Y e tamanho", "gBolhas", () => ed.grafico("bolhas")),
         grandes("Cascata", "Gráfico de cascata: entradas e saídas acumuladas", "gCascata", () => ed.grafico("cascata")),
         grandes("Rosca", "Gráfico de rosca: a parte de cada um no total", "gRosca", () => ed.grafico("rosca")),
         g(botao("Estatísticos", "Histograma, Pareto e caixa: como os valores se distribuem", (e) => menu(e.currentTarget as HTMLElement, [["Histograma", () => ed.grafico("histograma")], ["Pareto", () => ed.grafico("pareto")], ["Caixa (quartis)", () => ed.grafico("caixa")]]), { icone: "gHistograma", grande: true, rotulo: "Estatísticos", seta: true })),
         g(botao("Hierarquia e funil", "Treemap, explosão solar e funil", (e) => menu(e.currentTarget as HTMLElement, [["Treemap", () => ed.grafico("treemap")], ["Explosão solar", () => ed.grafico("explosao")], ["Funil", () => ed.grafico("funil")]]), { icone: "gTreemap", grande: true, rotulo: "Hierarquia", seta: true })),
-        grandes("Ações", "Gráfico de ações: (abertura), alta, baixa e fechamento, nessa ordem", "gAcoes", () => ed.grafico("acoes")),
+        g(botao("Mais gráficos", "Ações, bolhas e radar", (e) => menu(e.currentTarget as HTMLElement, [["Ações (alta, baixa e fechamento)", () => ed.grafico("acoes")], ["Bolhas (X, Y e tamanho)", () => ed.grafico("bolhas")], ["Radar (teia)", () => ed.grafico("radar")]]), { icone: "gRadar", grande: true, rotulo: "Mais", seta: true })),
         grandes("Editar gráfico", "Título, tipo, legenda, séries, cores e limites do eixo do gráfico selecionado (ou dê dois cliques nele)", "gCombo", () => ed.editarGrafico()),
       ),
     ];
@@ -752,7 +791,6 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
     layout = [
       configPagina,
       grupo(grandes("Ocultar linhas", "Esconde as linhas da seleção", "ocultar", () => ed.ocultar("linhas", true)), grandes("Reexibir linhas", "Mostra as linhas ocultas ao redor da seleção", "reexibir", () => ed.ocultar("linhas", false)), grandes("Ocultar colunas", "Esconde as colunas da seleção", "ocultar", () => ed.ocultar("colunas", true)), grandes("Reexibir colunas", "Mostra as colunas ocultas ao redor da seleção", "reexibir", () => ed.ocultar("colunas", false))),
-      grupo(grandes("Proteger planilha", "Impede alterar as células bloqueadas (todas, a menos que você libere algumas em Bloquear célula); clique de novo para desproteger", "cadeado", () => ed.protecao()), grandes("Bloquear célula", "Libera (ou trava de novo) as células selecionadas para edição quando a planilha estiver protegida", "cadeado", () => ed.bloquearCelulas())),
       // não depende da seleção: vale para o documento inteiro
       grupo(botao("Cores", "Cores do tema do documento: as células, gráficos e formas que usam as cores do tema mudam juntas", (e) => menu(e.currentTarget as HTMLElement, TEMAS_DOCUMENTO.map((t): ItemMenu => [t.nome, () => ed.coresDoTema(t.nome)])), { icone: "tema", grande: true, rotulo: "Cores" })),
     ];
@@ -767,7 +805,9 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
         grandes("Dependentes", "Setas para as fórmulas que leem a célula ativa", "dependentes", () => ed.rastrear("dependentes")),
         grandes("Remover setas", "Apaga as setas de precedentes e dependentes", "semSetas", () => ed.rastrear("remover")),
       ),
-      grupo(ctl.verFormulas, grandes("Verificação de erros", "Lista os erros desta aba, com a explicação de cada um", "alerta", () => ed.ferramenta("verificarErros"))),
+      grupo(ctl.verFormulas, g(botao("Verificar fórmulas", "Erros desta aba, cálculo passo a passo e janela de inspeção", (e) => menu(e.currentTarget as HTMLElement, [
+        ["Verificação de erros…", () => ed.ferramenta("verificarErros")], ["Avaliar fórmula…", () => ed.ferramenta("avaliarFormula")], ["Janela de inspeção", () => ed.ferramenta("inspecao")],
+      ]), { icone: "alerta", grande: true, rotulo: "Verificar", seta: true }))),
       grupo(
         grandes("Calcular agora", "Refaz todas as fórmulas (F9)", "reexibir", () => ed.calcularAgora()),
         botao("Opções de cálculo", "Automático (a cada mudança) ou manual (só com F9)", (e) => menu(e.currentTarget as HTMLElement, [["Automático", () => ed.calculoManual(false), !manual], ["Manual (F9)", () => ed.calculoManual(true), manual]]), { icone: "calculo", grande: true, rotulo: "Opções de cálculo", seta: true }),
@@ -829,13 +869,13 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
     cartao.replaceChildren(...paineis[i]!);
     const ultimo = cartao.lastElementChild as HTMLElement | null;
     if (ultimo) ultimo.style.borderRight = "none";
+    acomodar();
   }
   abas.append(...botoesAba);
   raiz.dataset.u2Faixa = "";
   abas.dataset.u2Guias = "";
   cartao.dataset.u2Cartao = "";
   raiz.append(abas, cartao);
-  mostrar(0);
 
   // ---- modo compacto: cópias dos botões mais usados numa linha; clicar na cópia é clicar no original
   const folha = document.createElement("div");
@@ -975,6 +1015,20 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
   };
   const alternarTeclas = (): void => (modoTeclas ? fecharTeclas() : mostrarTeclasDasGuias());
 
+  /** Na tela estreita os comandos ficam na folha, em tamanho normal. */
+  function acomodar(): void {
+    encaixar(cartao, raiz.contains(cartao));
+  }
+  mostrar(0);
+  if (typeof ResizeObserver !== "undefined") {
+    let largura = 0;
+    new ResizeObserver(() => {
+      if (cartao.clientWidth === largura) return;
+      largura = cartao.clientWidth;
+      acomodar();
+    }).observe(cartao);
+  }
+
   return {
     teclaDeAcesso(e) {
       if (!raiz.contains(abas)) return false; // modo compacto: as guias estão na folha
@@ -1021,10 +1075,11 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
         folha.replaceChildren(abas, cartao);
         espelhar();
       } else raiz.replaceChildren(abas, cartao);
+      acomodar();
     },
     atualizar(e) {
       bZoom.textContent = `${Math.round(e.zoom * 100)}%`;
-      marcar(bGrade, e.grade);
+        marcar(bGrade, e.grade);
       marcar(bCab, e.cabecalhos);
       marcar(bBarra, e.barraDeFormula);
       marcar(bTema, e.escuro);

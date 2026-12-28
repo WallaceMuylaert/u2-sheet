@@ -57,7 +57,7 @@ const IDS_EMBUTIDOS = new Map<string, number>();
 for (const [id, f] of Object.entries(FORMATOS_EMBUTIDOS)) if (!IDS_EMBUTIDOS.has(f)) IDS_EMBUTIDOS.set(f, Number(id));
 
 function xmlFonte(e: Estilo): string {
-  return `<font>${e.negrito ? "<b/>" : ""}${e.italico ? "<i/>" : ""}${e.tachado ? "<strike/>" : ""}${e.sublinhado ? "<u/>" : ""}<sz val="${e.tamanho}"/>${e.corAutomatica ? '<color theme="1"/>' : `<color rgb="${argb(e.cor)}"/>`}<name val="${escaparXml(e.fonte)}"/></font>`;
+  return `<font>${e.negrito ? "<b/>" : ""}${e.italico ? "<i/>" : ""}${e.tachado ? "<strike/>" : ""}${e.sublinhado ? (e.sublinhadoDuplo ? '<u val="double"/>' : "<u/>") : ""}${e.posicao ? `<vertAlign val="${e.posicao === "sobrescrito" ? "superscript" : "subscript"}"/>` : ""}<sz val="${e.tamanho}"/>${e.corAutomatica ? '<color theme="1"/>' : `<color rgb="${argb(e.cor)}"/>`}<name val="${escaparXml(e.fonte)}"/></font>`;
 }
 
 function xmlBorda(b: Estilo["bordas"]): string {
