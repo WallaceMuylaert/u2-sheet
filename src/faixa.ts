@@ -1,4 +1,4 @@
-import { idiomaAtual, NOMES_IDIOMAS, t, type Idioma } from "./idioma";
+import { idiomaAtual, idiomaDaDireita, NOMES_IDIOMAS, t, type Idioma } from "./idioma";
 import { ALINHAMENTOS, type Alinhamento } from "./objetos";
 import { FONTES_DOCUMENTO, TEMAS_DOCUMENTO } from "./temasDocumento";
 import { FORMAS, LINHAS } from "./formasEditar";
@@ -402,10 +402,10 @@ function botao(nome: string, titulo: string, aoClicar: (e: MouseEvent) => void, 
 
 function seletor(titulo: string, opcoes: Array<[string, string]>, aoMudar: (valor: string) => void, largura = "auto"): HTMLSelectElement {
   const s = document.createElement("select");
-  s.title = titulo;
-  s.setAttribute("aria-label", titulo);
+  s.title = t(titulo);
+  s.setAttribute("aria-label", t(titulo));
   Object.assign(s.style, { border: `1px solid ${v("borda")}`, background: v("fundo"), color: v("botaoTexto"), borderRadius: "4px", padding: "2px 3px", font: "inherit", height: "24px", width: largura, maxWidth: "150px" });
-  for (const [rotulo, valor] of opcoes) s.append(new Option(rotulo, valor));
+  for (const [rotulo, valor] of opcoes) s.append(new Option(t(rotulo), valor));
   s.addEventListener("change", () => aoMudar(s.value));
   return s;
 }
@@ -464,6 +464,8 @@ function encaixar(cartao: HTMLElement, apertar: boolean): void {
   const cedem = Array.from(cartao.querySelectorAll<HTMLElement>("[data-u2-cede] [data-rotulo]"));
   for (const g of grupos) apertarGrupo(g, false);
   for (const c of cedem) c.style.display = "";
+  const rotulos = Array.from(cartao.querySelectorAll<HTMLElement>("[data-rotulo]"));
+  for (const r of rotulos) Object.assign(r.style, { maxWidth: "", overflow: "", textOverflow: "" });
   if (!apertar || !cartao.clientWidth || (typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches)) return;
   const sobra = (): boolean => cartao.scrollWidth > cartao.clientWidth + 1;
   for (const c of cedem) {
@@ -473,6 +475,11 @@ function encaixar(cartao: HTMLElement, apertar: boolean): void {
   for (const g of grupos.reverse()) {
     if (!sobra()) return;
     if (g.querySelectorAll("[data-u2-grande]").length > 1) apertarGrupo(g, true);
+  }
+  // idiomas de palavras compridas: os nomes maiores são cortados com reticências (inteiros na dica)
+  for (const max of [120, 100, 84, 70]) {
+    if (!sobra()) return;
+    for (const r of rotulos) Object.assign(r.style, { maxWidth: `${max}px`, overflow: "hidden", textOverflow: "ellipsis" });
   }
 }
 
@@ -583,7 +590,7 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
     }
     const personalizada = document.createElement("input");
     personalizada.type = "color";
-    personalizada.title = "Outra cor";
+    personalizada.title = t("Outra cor");
     personalizada.style.cssText = "width:100%;height:24px;border:none;padding:0;margin-top:2px;background:transparent";
     personalizada.addEventListener("change", () => {
       fecharMenu();
@@ -949,6 +956,8 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
   function mostrar(i: number): void {
     fecharMenu();
     botoesAba.forEach((b, k) => {
+      if (k === i) b.setAttribute("aria-current", "true");
+      else b.removeAttribute("aria-current");
       b.style.color = k === i ? v("botaoTexto") : v("abaTexto");
       b.style.fontWeight = k === i ? "700" : "400";
       b.style.borderBottom = k === i ? `2px solid ${v("botaoTexto")}` : "2px solid transparent";
@@ -960,6 +969,7 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
   }
   abas.append(...botoesAba);
   raiz.dataset.u2Faixa = "";
+  raiz.dir = idiomaDaDireita() ? "rtl" : "ltr";
   abas.dataset.u2Guias = "";
   cartao.dataset.u2Cartao = "";
   raiz.append(abas, cartao);
@@ -967,9 +977,10 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
   // ---- modo compacto: cópias dos botões mais usados numa linha; clicar na cópia é clicar no original
   const folha = document.createElement("div");
   folha.dataset.u2Folha = "";
+  folha.dir = raiz.dir;
   folha.hidden = true;
   folha.setAttribute("role", "region");
-  folha.setAttribute("aria-label", "Comandos");
+  folha.setAttribute("aria-label", t("Comandos"));
   Object.assign(folha.style, { background: v("faixaBg"), borderTop: `1px solid ${v("faixaBorda")}`, font: "12px system-ui, sans-serif", color: v("botaoTexto") });
   const linhaCompacta = document.createElement("div");
   linhaCompacta.dataset.u2Linha = "";
@@ -1022,7 +1033,7 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
     chaveDasFontes = chave;
     const grupoDe = (rotulo: string, nomes: string[]): HTMLOptGroupElement => {
       const g = document.createElement("optgroup");
-      g.label = rotulo;
+      g.label = t(rotulo);
       g.append(...nomes.map((n) => new Option(n, n)));
       return g;
     };
@@ -1031,7 +1042,7 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
     if (x.acessoAsFontes === "liberado") itens.push(grupoDe("Deste computador", x.fontesLocais));
     else {
       const texto = x.acessoAsFontes === "pedir" ? "Usar fontes deste computador…" : x.acessoAsFontes === "negado" ? "Fontes do computador: permissão negada" : "Fontes do computador: precisa de Chrome/Edge e HTTPS";
-      const o = new Option(texto, "__computador");
+      const o = new Option(t(texto), "__computador");
       o.disabled = x.acessoAsFontes !== "pedir";
       itens.push(o);
     }
@@ -1175,7 +1186,7 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
       manual = e.calculoManual;
       if (ctl.verFormulas) marcar(ctl.verFormulas, e.mostrarFormulas);
       const rot = bCongelar.querySelector<HTMLElement>("[data-rotulo]");
-      if (rot) rot.textContent = e.congelado ? "Descongelar painéis" : "Congelar painéis";
+      if (rot) rot.textContent = t(e.congelado ? "Descongelar painéis" : "Congelar painéis");
       habilitar(bCongelar, e.congelado || e.temSelecao);
       habilitar(bCopiar, e.temSelecao);
       const x = e.edicao;

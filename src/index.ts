@@ -35,4 +35,4 @@ export { ServidorMcp, type Disco } from "./mcp";
 export { perguntarAoAssistente, primeiroModelo, type OpcoesAssistente, type Mensagem } from "./assistente";
 export { ArmazemIndexedDB, ArmazemNaMemoria, type ArmazemVersoes, type InfoVersao } from "./versoes";
 export { CanalNavegador, parDeCanais, type CanalColaboracao, type MensagemColaboracao } from "./colaboracao";
-export { definirIdioma, type Idioma } from "./idioma";
+export { definirIdioma, NOMES_IDIOMAS, type Idioma, type IdiomaCompleto } from "./idioma";

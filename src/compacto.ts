@@ -42,7 +42,7 @@ ${C} [data-u2-cartao] button [data-rotulo]{font-size:13px!important}
 
 ${C}>[data-u2-barra]{gap:4px!important;padding:2px calc(6px + var(--u2-dir)) 2px calc(6px + var(--u2-esq))!important}
 ${C}>[data-u2-barra] span{min-width:40px;line-height:40px;text-align:center;padding:0!important;font-size:18px}
-${C}>[data-u2-barra] span[title="Inserir função"]{display:none}
+${C}>[data-u2-barra] span[data-u2-fx]{display:none}
 ${C}>[data-u2-area]{margin:0 var(--u2-dir) 0 var(--u2-esq)}
 ${C}>[data-u2-abas]{padding:0 calc(6px + var(--u2-dir)) var(--u2-baixo) calc(6px + var(--u2-esq))!important;scrollbar-width:none;flex:none}
 ${C}>[data-u2-abas] button{min-height:44px;min-width:44px;font-size:15px!important;flex:none}

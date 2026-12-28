@@ -42,7 +42,7 @@ declaram 282 prontos. O programa não foi aberto. **O U2 não tem tudo o que ele
 | Exibir | modos de exibição personalizados, nova janela, da direita para a esquerda | B | [x] |
 | Automação | gravar, editar e rodar macros próprias | B | [x] |
 | Arquivo | exportar HTML, abrir SYLK, senha para modificar | B | [x] |
-| Idiomas | mais de 20 idiomas (a maioria só em parte; o U2 tem 3, completos) | B | [ ] |
+| Idiomas | mais de 20 idiomas (a maioria só em parte; o U2 tem 3 completos e 24 em parte) | B | [x] |
 
 Ressalva: histograma, Pareto, caixa, treemap, explosão solar e funil são gravados no `.xlsx` como o gráfico comum mais parecido (o U2 reabre o original). Os que o Excel cria nesses tipos abrem e, sem mudança, voltam ao arquivo como vieram (falta o de mapa).
 
@@ -111,6 +111,7 @@ O seletor de idioma deles (View → Interface language) é uma lista sem ícone 
 | Interface em português | não citado | ✅ | todos os textos de tela | [x] |
 | Interface em inglês | sim | ✅ | faixa, menus, avisos, perguntas e o painel do assistente (opção `idioma: "en"`) | [x] |
 | Interface em espanhol | sim | ✅ | idem (`idioma: "es"`) | [x] |
+| Mais 24 idiomas, em parte | sim | ✅ | guias, botões e comandos do dia a dia; árabe e hebraico com a faixa espelhada | [x] |
 | Trocar o idioma pela tela (e pela opção `idioma`) | sim | ✅ | Exibir → Idioma e `definirIdioma()`, na hora | [x] |
 | Nomes de funções em espanhol (`SUMA`, `BUSCARV`…) | sim | ✅ | uns 200 nomes; digitar em qualquer idioma funciona; ao editar, aparecem no idioma da região | [x] |
 | Região: separador decimal e de argumentos, datas, moeda | sim | ✅ | pt-BR, en-US e es-ES (`ES_ES`: vírgula decimal, `;`, meses e dias em espanhol, VERDADERO/FALSO) | [x] |
@@ -238,6 +239,7 @@ Coisas que funcionam pela metade ou de um jeito diferente do Excel. Cada uma vir
 | WordArt | as transformações raras do Excel aparecem como texto esticado (o arquivo mantém a original) | [ ] |
 | Controles | só botão, controle giratório e barra de rolagem; caixa de seleção solta, botão de opção, listas e controles ActiveX não são gravados. Só no `.xlsx`, e não saem na impressão | [ ] |
 | Macros | são do U2, com comandos em português: não são VBA, não rodam no Excel, e as VBA não rodam aqui. A gravação anota digitação, formatação, copiar e colar, linhas, colunas, abas, ordenar e filtro; o resto vira um comentário na macro. Números e nomes de função seguem o idioma em que ela foi escrita | [ ] |
+| Idiomas | completos só português, inglês e espanhol. Os outros 24 têm uns 110 textos cada e o resto em inglês, e nenhum falante nativo revisou as traduções. Números, datas e nomes de função seguem a `regiao` | [ ] |
 | Página da Web | é uma cópia para ver: o U2 não a lê de volta com fórmulas nem gráficos | [ ] |
 | Senha para modificar | como no Excel, é um pedido de senha, não criptografia: quem tem o arquivo consegue ler tudo | [ ] |
 | Arquivos gravados pelo U2 | nada conferido ainda no Excel 365 de verdade (lista em [TESTES-MANUAIS.md](TESTES-MANUAIS.md)) | [ ] |

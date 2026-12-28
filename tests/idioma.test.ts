@@ -2,9 +2,10 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { formulaDeTela, formulaParaTela } from "../src/formulas";
-import { definirIdioma, t, tamanhoDoDicionario } from "../src/idioma";
+import { definirIdioma, idiomaCompleto, idiomaDaDireita, NOMES_IDIOMAS, t, tamanhoDoDicionario } from "../src/idioma";
 import { EN } from "../src/idiomas/en";
 import { ES } from "../src/idiomas/es";
+import { ORDEM, TABELA } from "../src/idiomas/outros";
 import { ES_ES, formatarValor } from "../src/numfmt";
 
 afterEach(() => definirIdioma("pt-BR"));
@@ -31,6 +32,30 @@ describe("idioma da interface", () => {
   it("inglês e espanhol traduzem os mesmos textos (nenhum fica para trás)", () => {
     expect(Object.keys(EN).sort()).toEqual(Object.keys(ES).sort());
     expect(tamanhoDoDicionario("en")).toBeGreaterThan(400);
+  });
+
+  it("idiomas parciais: uma coluna por idioma, só chaves que existem, e o que falta aparece em inglês", () => {
+    const linhas = TABELA.trim().split("\n").map((l) => l.split("|"));
+    expect(linhas.filter((l) => l.length !== ORDEM.length + 1 || l.some((x) => !x || x !== x.trim())).map((l) => l[0])).toEqual([]);
+    expect(linhas.map((l) => l[0]!).filter((k) => !(k in EN))).toEqual([]);
+    expect(new Set(linhas.map((l) => l[0])).size).toBe(linhas.length);
+    expect(NOMES_IDIOMAS.length).toBeGreaterThan(20);
+    // cada idioma na escrita dele: uma coluna trocada de lugar apareceria aqui
+    const escrita: Partial<Record<(typeof ORDEM)[number], RegExp>> = { ru: /\p{Script=Cyrillic}/u, uk: /\p{Script=Cyrillic}/u, el: /\p{Script=Greek}/u, ar: /\p{Script=Arabic}/u, he: /\p{Script=Hebrew}/u, ja: /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u, ko: /\p{Script=Hangul}/u, "zh-CN": /\p{Script=Han}/u };
+    ORDEM.forEach((i, k) => {
+      const re = escrita[i];
+      for (const l of linhas) expect(re ? re.test(l[k + 1]!) : !/[\p{Script=Cyrillic}\p{Script=Greek}\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Han}\p{Script=Hangul}\p{Script=Katakana}]/u.test(l[k + 1]!), `${i}: ${l[0]} = ${l[k + 1]}`).toBe(true);
+    });
+    definirIdioma("fr");
+    expect(t("Inserir")).toBe("Insertion");
+    expect(t("Atingir meta…")).toBe(EN["Atingir meta…"]);
+    expect(t("Agrupar (3 formas)")).toBe("Group (3 shapes)");
+    expect(idiomaCompleto()).toBe("en");
+    expect(idiomaDaDireita()).toBe(false);
+    definirIdioma("ar");
+    expect(idiomaDaDireita()).toBe(true);
+    definirIdioma("xx" as never);
+    expect(t("Inserir")).toBe("Inserir"); // idioma desconhecido: português
   });
 
   it("todo ícone usado na faixa existe no mapa (nenhum botão sai em branco)", () => {

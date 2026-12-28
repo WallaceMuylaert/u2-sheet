@@ -1,5 +1,5 @@
 import { NOMES_DAS_FUNCOES } from "./formulas";
-import { idiomaAtual, t } from "./idioma";
+import { idiomaCompleto, t } from "./idioma";
 
 /** Categoria, argumentos e explicação das funções, para a janela Inserir função. */
 
@@ -156,7 +156,7 @@ const LINHAS = new Map(AJUDA.trim().split("\n").map((l) => l.split("|") as Linha
 
 export function ajudaDa(nome: string): AjudaDaFuncao {
   const l = LINHAS.get(nome);
-  const i = idiomaAtual();
+  const i = idiomaCompleto();
   return {
     nome,
     categoria: categoriaDa(nome),

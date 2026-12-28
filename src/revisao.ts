@@ -1,5 +1,5 @@
 import { lerFormas } from "./formas";
-import type { Idioma } from "./idioma";
+import type { IdiomaCompleto } from "./idioma";
 import { chave, type Aba, type Planilha } from "./model";
 import { indiceParaColuna } from "./xlsx";
 
@@ -123,7 +123,7 @@ export function verificarAcessibilidade(p: Planilha): ProblemaDeAcesso[] {
 // ------------------------------------------------------------------ ortografia
 
 /** Erros comuns, "errado:certo". Só palavras que não existem com a grafia da esquerda. */
-const ERROS: Record<Idioma, string> = {
+const ERROS: Record<IdiomaCompleto, string> = {
   "pt-BR": `nao:não voce:você voces:vocês tambem:também ja:já ate:até alem:além atraves:através porem:porém ninguem:ninguém alguem:alguém
     numero:número numeros:números preco:preço precos:preços descricao:descrição quantitade:quantidade cliete:cliente endereco:endereço
     codigo:código codigos:códigos orcamento:orçamento relatorio:relatório relatorios:relatórios funcionario:funcionário funcionarios:funcionários
@@ -168,8 +168,8 @@ const ERROS: Record<Idioma, string> = {
        area:área areas:áreas linea:línea lineas:líneas pais:país paises:países logistica:logística`,
 };
 
-const TABELAS = new Map<Idioma, Map<string, string>>();
-function errosComuns(i: Idioma): Map<string, string> {
+const TABELAS = new Map<IdiomaCompleto, Map<string, string>>();
+function errosComuns(i: IdiomaCompleto): Map<string, string> {
   let m = TABELAS.get(i);
   if (!m) {
     m = new Map();
@@ -199,7 +199,7 @@ const comoEra = (certo: string, palavra: string): string =>
   palavra.length > 1 && palavra === palavra.toUpperCase() ? certo.toUpperCase() : palavra[0] !== palavra[0]!.toLowerCase() ? certo[0]!.toUpperCase() + certo.slice(1) : certo;
 
 /** O que parece errado num texto. `dicionario`: palavras (em minúsculas) que o sistema disse estarem erradas, com sugestões. */
-export function verificarTexto(texto: string, idioma: Idioma, dicionario?: Map<string, string[]>, ignorar?: ReadonlySet<string>): Achado[] {
+export function verificarTexto(texto: string, idioma: IdiomaCompleto, dicionario?: Map<string, string[]>, ignorar?: ReadonlySet<string>): Achado[] {
   const erros = errosComuns(idioma);
   const saida: Achado[] = [];
   let antes: { palavra: string; fim: number } | null = null;
@@ -245,7 +245,7 @@ export function palavrasDe(textos: Iterable<string>): string[] {
 // ------------------------------------------------------------------ sinônimos
 
 /** Grupos de palavras parecidas, para planilhas do dia a dia. */
-const SINONIMOS: Record<Idioma, string> = {
+const SINONIMOS: Record<IdiomaCompleto, string> = {
   "pt-BR": `total,soma,montante,somatório;valor,preço,quantia,importância;preço,custo,valor,tarifa;custo,gasto,despesa,dispêndio;despesa,gasto,custo,saída;receita,faturamento,entrada,ganho;lucro,ganho,rendimento,resultado;prejuízo,perda,déficit
     cliente,comprador,consumidor,freguês;fornecedor,abastecedor,distribuidor,vendedor;vendedor,representante,comerciante,atendente;funcionário,colaborador,empregado,trabalhador;chefe,gerente,líder,gestor,diretor;equipe,time,grupo,pessoal;empresa,companhia,firma,organização,negócio
     produto,item,mercadoria,artigo;estoque,depósito,inventário,armazém;pedido,encomenda,ordem,solicitação;compra,aquisição;venda,comercialização,negociação;entrega,envio,remessa,despacho;pagamento,quitação,liquidação,acerto;dívida,débito,pendência;crédito,saldo,haver;desconto,abatimento,redução
@@ -270,7 +270,7 @@ const SINONIMOS: Record<Idioma, string> = {
 };
 
 /** Palavras parecidas (cada grupo é um sentido). Vazio se a palavra não está na lista. */
-export function sinonimosDe(palavra: string, idioma: Idioma): string[][] {
+export function sinonimosDe(palavra: string, idioma: IdiomaCompleto): string[][] {
   const p = palavra.trim().toLowerCase();
   if (!p) return [];
   const achados = SINONIMOS[idioma].split(/[;\n]/).map((g) => g.trim().split(",")).filter((g) => g.includes(p)).map((g) => g.filter((x) => x !== p));

@@ -2268,6 +2268,13 @@ await secao("Idiomas: inglês, espanhol e região espanhola", async () => {
   const p = await abrir("&idioma=en");
   const guias = await p.locator("[data-u2-guias] button").allTextContents();
   ok(JSON.stringify(guias) === JSON.stringify(["Home", "Insert", "Data", "Formulas", "Review", "Page Layout", "View", "Developer"]), `com idioma inglês, as guias aparecem em inglês (${guias})`);
+  // nenhum texto, dica ou opção da tela sobra em português (acento entrega)
+  const sobras = [];
+  for (const g of guias) {
+    await p.locator("[data-u2-guias]").getByRole("button", { name: g, exact: true }).click();
+    sobras.push(...await p.evaluate(() => [...document.querySelectorAll("body *")].flatMap((e) => [e.title, e.getAttribute("aria-label"), e.getAttribute("placeholder"), e.label, ...[...e.childNodes].filter((n) => n.nodeType === 3 && e.tagName !== "SCRIPT" && e.tagName !== "STYLE").map((n) => n.data)]).filter((s) => typeof s === "string" && /[ãõçáéíóúâêô]/i.test(s))));
+  }
+  ok(sobras.length === 0, `em inglês, nada da tela sobra em português ${[...new Set(sobras)].slice(0, 5).join(" | ")}`);
   await p.getByRole("button", { name: "View", exact: true }).click();
   const bIdioma = p.getByRole("button", { name: "Language", exact: true });
   ok((await bIdioma.locator("svg path").first().getAttribute("d"))?.length > 10, "o botão Idioma tem ícone");
@@ -2278,6 +2285,30 @@ await secao("Idiomas: inglês, espanhol e região espanhola", async () => {
   await clicar(p, 18, 4, { button: "right" });
   ok((await p.getByRole("menuitem", { name: "Insertar fila" }).count()) === 1, "o menu do botão direito também muda");
   await p.keyboard.press("Escape");
+  ok((await p.locator('[data-u2-guias] [aria-current="true"]').textContent()) === "Vista", "e a guia aberta continua a mesma");
+  // idiomas parciais: a lista inteira cabe na tela (com rolagem) e a faixa muda na hora
+  await p.getByRole("button", { name: "Idioma", exact: true }).click();
+  ok((await p.locator("[data-u2-item]").count()) === 27, "o menu tem 27 idiomas");
+  await p.locator("[data-u2-item]", { hasText: "日本語" }).click();
+  ok((await p.locator("[data-u2-guias] button").allTextContents())[0] === "ホーム", "japonês: as guias mudam");
+  await p.evaluate(() => window.__v.definirIdioma("ar"));
+  const xs = await p.locator("[data-u2-guias] button").evaluateAll((bs) => bs.map((b) => b.getBoundingClientRect().x));
+  ok(xs[0] > xs.at(-1), "árabe: a faixa vai da direita para a esquerda");
+  await clicar(p, 2, 1);
+  ok((await endereco(p)) === "B3", "e a grade continua no lugar");
+  const passam = [];
+  for (const i of ["fr", "pl", "ru", "el"]) {
+    await p.evaluate((i) => window.__v.definirIdioma(i), i);
+    await p.locator("[data-u2-guias] button").nth(1).click();
+    if (await p.locator("[data-u2-cartao]").evaluate((c) => c.scrollWidth > c.clientWidth + 1)) passam.push(i);
+  }
+  ok(passam.length === 0, `a guia Inserir cabe também nos idiomas de palavras compridas ${passam}`);
+  if (process.env.FOTOS) for (const i of ["ar", "de", "ja", "el"]) {
+    await p.evaluate((i) => window.__v.definirIdioma(i), i);
+    await p.locator("[data-u2-guias] button").nth(1).click();
+    await p.waitForTimeout(80);
+    await p.screenshot({ path: `${process.env.FOTOS}/idioma-${i}.png`, clip: { x: 0, y: 0, width: 1200, height: 180 } });
+  }
   ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
   await p.close();
   const q = await abrir("&regiao=es");

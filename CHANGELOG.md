@@ -2,6 +2,24 @@
 
 Segue [Versionamento Semântico](https://semver.org/lang/pt-BR/). Enquanto a versão começa com `0.`, a API pode mudar entre versões.
 
+## [0.7.10] - 2026-12-28
+
+### Novo
+
+- **Mais 24 idiomas** nas guias, nos botões e nos comandos do dia a dia: francês, alemão, italiano, catalão, holandês, sueco, dinamarquês, norueguês, finlandês, polonês, tcheco, romeno, húngaro, turco, russo, ucraniano, grego, árabe, hebraico, indonésio, vietnamita, japonês, coreano e chinês simplificado. O que falta neles aparece em inglês.
+- Em árabe e hebraico, a faixa vai da direita para a esquerda.
+- No código: `NOMES_IDIOMAS`, com o código e o nome de cada idioma.
+
+### Mudou
+
+- Trocar o idioma ou o tema mantém a guia aberta.
+- Quando as palavras do idioma são compridas demais para a tela, os nomes dos botões são cortados com reticências, em vez de saírem da faixa.
+- A guia aberta é anunciada aos leitores de tela.
+
+### Corrigido
+
+- Em inglês e espanhol, ainda apareciam em português: “Descongelar painéis”, os formatos de número, os grupos de fontes, a caixa de nome, os botões da barra de fórmulas e as dicas das abas.
+
 ## [0.7.9] - 2026-12-28
 
 ### Novo

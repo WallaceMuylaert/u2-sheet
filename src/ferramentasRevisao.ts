@@ -2,7 +2,7 @@ import { botaoSimples, campoDe, ESTILO_CAMPO, linha, listaDe, marca, nota } from
 import { comandoCelulas, mudancaTexto, type Mudanca } from "./edicao";
 import type { Anfitriao, ItemDeObjeto } from "./ferramentas";
 import type { Pecas } from "./ferramentasDados";
-import { idiomaAtual, NOMES_IDIOMAS, t as tr, type Idioma } from "./idioma";
+import { idiomaAtual, idiomaCompleto, IDIOMAS_COMPLETOS, t as tr, type IdiomaCompleto } from "./idioma";
 import { chave, type Aba, type Comentario } from "./model";
 import { ALINHAMENTOS, type Alinhamento } from "./objetos";
 import { intervalosEditaveis, protecaoDa, xmlIntervaloEditavel } from "./protecao";
@@ -216,7 +216,7 @@ export function criarRevisao(h: Anfitriao, { caixa, erro, lerArea, alternarPaine
     const todas = p.abas.map((a) => estatisticasDaAba(a, p.tema));
     const desta = todas[p.abas.indexOf(aba)]!;
     const campos: Array<[keyof typeof desta, string]> = [["celulas", "Células com dados"], ["formulas", "Fórmulas"], ["tabelas", "Tabelas"], ["dinamicas", "Tabelas dinâmicas"], ["graficos", "Gráficos"], ["imagens", "Imagens"], ["formas", "Formas"], ["comentarios", "Notas e comentários"]];
-    const n = (x: number): string => x.toLocaleString(idiomaAtual() === "en" ? "en-US" : idiomaAtual() === "es" ? "es-ES" : "pt-BR");
+    const n = (x: number): string => x.toLocaleString(idiomaAtual());
     caixa("Estatísticas da pasta de trabalho", [tabela(["", "Esta aba", "Pasta inteira"], [
       [tr("Abas"), "", n(p.abas.length)],
       [tr("Última célula usada"), desta.fim, ""],
@@ -262,10 +262,10 @@ export function criarRevisao(h: Anfitriao, { caixa, erro, lerArea, alternarPaine
   const ortografia = (): void => {
     const { planilha: p, aba } = h;
     if (!p || !aba) return;
-    let idioma: Idioma = idiomaAtual();
+    let idioma: IdiomaCompleto = idiomaCompleto();
     let externo: Map<string, string[]> | undefined;
     const corpo = document.createElement("div");
-    const lingua = listaDe("Idioma do texto", NOMES_IDIOMAS.map(([i, n]) => [i, n]), idioma);
+    const lingua = listaDe("Idioma do texto", IDIOMAS_COMPLETOS.map(([i, n]) => [i, n]), idioma);
     const tudo = marca("Mostrar todos os textos, para o corretor do navegador sublinhar", false);
     /** Textos já mudados na janela; só vão para a planilha no OK. */
     const novos = new Map<string, string>();
@@ -336,7 +336,7 @@ export function criarRevisao(h: Anfitriao, { caixa, erro, lerArea, alternarPaine
       }).catch(() => {}); // sem o dicionário do sistema, valem as regras daqui
     };
     lingua.campo.addEventListener("change", () => {
-      idioma = lingua.campo.value as Idioma;
+      idioma = lingua.campo.value as IdiomaCompleto;
       consultar();
       ver();
     });
@@ -359,10 +359,10 @@ export function criarRevisao(h: Anfitriao, { caixa, erro, lerArea, alternarPaine
     const cel = aba.celulas.get(chave(ativa.l, ativa.c));
     const texto = cel && cel.formula === undefined && typeof cel.valor === "string" ? cel.valor : "";
     const palavras = [...new Set(texto.match(/[\p{L}\p{M}]+(?:-[\p{L}\p{M}]+)*/gu) ?? [])];
-    let idioma: Idioma = idiomaAtual();
+    let idioma: IdiomaCompleto = idiomaCompleto();
     const doTexto = palavras.find((x) => sinonimosDe(x, idioma).length) ?? palavras[0] ?? "";
     const campo = campoDe("Palavra", doTexto);
-    const lingua = listaDe("Idioma do texto", NOMES_IDIOMAS.map(([i, n]) => [i, n]), idioma);
+    const lingua = listaDe("Idioma do texto", IDIOMAS_COMPLETOS.map(([i, n]) => [i, n]), idioma);
     const corpo = document.createElement("div");
     let el: HTMLElement | null = null;
     const usar = (s: string): void => {
@@ -394,7 +394,7 @@ export function criarRevisao(h: Anfitriao, { caixa, erro, lerArea, alternarPaine
     };
     campo.campo.addEventListener("input", ver);
     lingua.campo.addEventListener("change", () => {
-      idioma = lingua.campo.value as Idioma;
+      idioma = lingua.campo.value as IdiomaCompleto;
       ver();
     });
     ver();

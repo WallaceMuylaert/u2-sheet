@@ -119,7 +119,7 @@ export interface OpcoesVisualizador extends OpcoesLeitura {
    * erradas, com sugestões. Sem isto, valem a lista de erros comuns e a lista pequena de sinônimos que vêm junto.
    */
   dicionario?: DicionarioExterno;
-  /** Idioma da interface: "pt-BR" (padrão), "en" ou "es". Troca depois com `definirIdioma` ou Exibir → Idioma. */
+  /** Idioma da interface: "pt-BR" (padrão), "en", "es" ou um dos parciais ("fr", "de", "ja"…: o que falta aparece em inglês). Troca depois com `definirIdioma` ou Exibir → Idioma. */
   idioma?: Idioma;
 }
 
@@ -429,7 +429,6 @@ export class VisualizadorPlanilha {
       return s;
     };
     this.#endereco = campo();
-    this.#endereco.title = "Caixa de nome: digite uma célula (ex.: B7), um intervalo (A1:C5) ou um nome definido e tecle Enter; um nome novo dá nome à seleção";
     this.#endereco.style.width = "84px";
     this.#endereco.style.fontWeight = "600";
     this.#conteudo = campo();
@@ -470,6 +469,10 @@ export class VisualizadorPlanilha {
     fx.addEventListener("pointerdown", (e) => e.preventDefault()); // não tira o cursor do que está sendo digitado
     fx.addEventListener("click", () => this.ferramenta("inserirFuncao"));
     barra.append(this.#endereco, cancelar, confirmar, fx, this.#conteudo);
+    fx.dataset.u2Fx = "";
+    // guarda a dica em português: ao trocar o idioma, ela é traduzida de novo
+    this.#dicasDaBarra = [[this.#endereco, "Caixa de nome: digite uma célula (ex.: B7), um intervalo (A1:C5) ou um nome definido e tecle Enter; um nome novo dá nome à seleção"], [cancelar, "Cancelar (Esc)"], [confirmar, "Confirmar (Enter)"], [fx, "Inserir função"]];
+    this.#traduzirBarra();
 
     const area = document.createElement("div");
     Object.assign(area.style, { position: "relative", flex: "1", minHeight: "0" });
@@ -756,6 +759,7 @@ export class VisualizadorPlanilha {
   definirIdioma(i: Idioma): void {
     definirIdioma(i);
     this.#opcoes.idioma = i;
+    this.#traduzirBarra();
     if (this.#faixa) this.#trocarFaixa(true);
     // o painel do assistente é refeito na próxima vez que abrir
     if (this.#painelAssistente) {
@@ -767,6 +771,11 @@ export class VisualizadorPlanilha {
     this.#rolagem.setAttribute("aria-label", tr("Planilha. Use as setas para andar pelas células."));
     this.#pintarAbas();
     this.#agendar();
+  }
+
+  #dicasDaBarra: Array<[HTMLElement, string]> = [];
+  #traduzirBarra(): void {
+    for (const [el, dica] of this.#dicasDaBarra) el.title = tr(dica);
   }
 
   get idioma(): Idioma {
@@ -781,12 +790,16 @@ export class VisualizadorPlanilha {
   }
 
   #trocarFaixa(sim: boolean): void {
+    // refazer a faixa (idioma, tema) não tira a pessoa da guia em que estava
+    const guias = (): HTMLButtonElement[] => Array.from(this.#faixa?.el.querySelectorAll<HTMLButtonElement>("[data-u2-guias] button") ?? []);
+    const aberta = guias().findIndex((b) => b.getAttribute("aria-current") === "true");
     this.#faixa?.el.remove();
     this.#faixa?.folha.remove();
     this.#faixa = sim ? this.#criarFaixa() : null;
     if (this.#faixa) {
       this.#raiz.prepend(this.#faixa.el);
       this.#calco.before(this.#faixa.folha);
+      if (aberta > 0) guias()[aberta]?.click();
       this.#faixa.compactar(this.#compacto);
     }
     this.#atualizarFaixa();
@@ -976,7 +989,7 @@ export class VisualizadorPlanilha {
         this.#rolagem.focus({ preventScroll: true });
       });
       if (editar) {
-        b.title = "Duplo clique para renomear; botão direito (ou segurar o dedo) para mais opções";
+        b.title = tr("Duplo clique para renomear; botão direito (ou segurar o dedo) para mais opções");
         b.style.setProperty("-webkit-touch-callout", "none");
         b.style.userSelect = "none";
         b.addEventListener("dblclick", () => void this.renomearAba(i));
@@ -1043,8 +1056,8 @@ export class VisualizadorPlanilha {
       const mais = document.createElement("button");
       mais.type = "button";
       mais.textContent = "+";
-      mais.title = "Nova aba";
-      mais.setAttribute("aria-label", "Nova aba");
+      mais.title = tr("Nova aba");
+      mais.setAttribute("aria-label", tr("Nova aba"));
       Object.assign(mais.style, { border: "none", padding: "3px 12px", cursor: "pointer", background: "transparent", color: v("abaTexto"), font: "inherit", fontSize: "16px" });
       mais.addEventListener("click", () => this.novaAba());
       this.#barraAbas.append(mais);
@@ -6790,10 +6803,10 @@ export class VisualizadorPlanilha {
       novo.dataset.u2Ficha = "";
       Object.assign(novo.style, { display: "grid", gridTemplateColumns: "130px 1fr 110px auto", gap: "6px", alignItems: "center", borderTop: `1px solid ${v("borda")}`, paddingTop: "10px" });
       const nNome = document.createElement("input");
-      nNome.placeholder = "Novo nome";
+      nNome.placeholder = tr("Novo nome");
       nNome.setAttribute("aria-label", "Novo nome");
       const nRef = document.createElement("input");
-      nRef.placeholder = "Refere-se a";
+      nRef.placeholder = tr("Refere-se a");
       nRef.setAttribute("aria-label", "Refere-se a (novo nome)");
       const sel = this.#intervaloUtil();
       if (sel && this.#aba) nRef.value = formulaParaTela(refDoIntervalo(this.#aba, sel), this.#regiao);
@@ -8568,8 +8581,8 @@ export class VisualizadorPlanilha {
         const nome = Object.assign(document.createElement("input"), { value: s.nomeRef ? `=${s.nomeRef}` : (s.nome ?? "") });
         nome.setAttribute("aria-label", `Nome da série ${i + 1}`);
         const valores = Object.assign(document.createElement("input"), { value: s.valores ? `=${s.valores}` : "" });
-        nome.placeholder = "Nome";
-        valores.placeholder = "Valores (=Aba!$B$2:$B$9)";
+        nome.placeholder = tr("Nome");
+        valores.placeholder = tr("Valores (=Aba!$B$2:$B$9)");
         valores.setAttribute("aria-label", `Valores da série ${i + 1}`);
         const cor = Object.assign(document.createElement("input"), { type: "color", value: (s.cor ?? PALETA[i % PALETA.length]!).toLowerCase() });
         cor.setAttribute("aria-label", `Cor da série ${i + 1}`);

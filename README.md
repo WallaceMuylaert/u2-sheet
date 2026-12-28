@@ -11,7 +11,7 @@ Abre o arquivo que a pessoa já tem, deixa editar e salva de volta em formato do
 ## Por que o U2
 
 - **Abre o que chega por e-mail.** `.xlsx`, `.xlsm`, `.xlsb`, `.xls` (até o do Excel 95), `.ods`, `.csv`, HTML e XML 2003 e SYLK. Abre também `.xlsx` e `.xls` com senha. E salva em `.xlsx`, `.xls`, `.xlsb`, `.ods`, `.csv` e página da Web (`.html`).
-- **Fala português de verdade.** Interface, `=PROCV`, `=SOMASES`, vírgula decimal e `;`. Em inglês e espanhol também, trocando na hora.
+- **Fala português de verdade.** Interface, `=PROCV`, `=SOMASES`, vírgula decimal e `;`. Em inglês e espanhol também, e em mais 24 idiomas nos comandos do dia a dia, trocando na hora.
 - **501 funções**, com matrizes dinâmicas, `LET`, `LAMBDA`, `PROCX`, `FILTRAR`, `AGRUPARPOR` e `PIVOTBY`.
 - **Não é só uma grade.** Tabela dinâmica, gráficos, minigráficos, formas, formatação condicional, validação, comentários, impressão e PDF, com a faixa de opções que todo mundo já conhece.
 - **Várias pessoas no mesmo arquivo**, em tempo real, e histórico de versões. Você escolhe o canal e onde guardar.
@@ -70,7 +70,7 @@ Ao tirar da tela, chame `v.destruir()`. Para só ler os dados, sem tela: `lerArq
 | `barraDeFormula`, `abas` | barra de fórmula e abas embaixo | `true` |
 | `tema` | `"claro"`, `"escuro"` ou `"auto"` (segue o sistema) | `"claro"` |
 | `carregando` | tela de carregamento; `false` desliga, objeto personaliza | ligada |
-| `idioma` | interface em `"pt-BR"`, `"en"` ou `"es"` | `"pt-BR"` |
+| `idioma` | interface em `"pt-BR"`, `"en"`, `"es"` e [mais 24](#idiomas) | `"pt-BR"` |
 | `regiao` | `PT_BR`, `EN_US` ou `ES_ES` (decimal, separador, meses e dias) | `PT_BR` |
 | `assistente` | assistente de IA na tela ([detalhes](#assistente-de-ia-mcp-e-linha-de-comando)) | desligado |
 | `versoes` | histórico de versões | desligado |
@@ -231,7 +231,7 @@ v.ocultarCarregando();
 
 ## Idiomas
 
-`idioma: "pt-BR" | "en" | "es"`, ou **Exibir → Idioma**, troca a faixa, os menus e os avisos na hora (`v.definirIdioma("en")` no código). Os números, as datas e os nomes das funções seguem a `regiao`: com `ES_ES`, `=SUMA(2;3,5)` funciona como na Espanha. No arquivo, tudo fica no formato padrão do Excel.
+`idioma: "pt-BR" | "en" | "es"`, ou **Exibir → Idioma**, troca a faixa, os menus e os avisos na hora (`v.definirIdioma("en")` no código). As guias e os comandos do dia a dia também falam `fr`, `de`, `it`, `ca`, `nl`, `sv`, `da`, `nb`, `fi`, `pl`, `cs`, `ro`, `hu`, `tr`, `ru`, `uk`, `el`, `ar`, `he`, `id`, `vi`, `ja`, `ko` e `zh-CN`, com inglês no resto; em árabe e hebraico a faixa vai da direita para a esquerda. Os números, as datas e os nomes das funções seguem a `regiao`: com `ES_ES`, `=SUMA(2;3,5)` funciona como na Espanha. No arquivo, tudo fica no formato padrão do Excel.
 
 ## Assistente de IA, MCP e linha de comando
 
