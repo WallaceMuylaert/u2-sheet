@@ -1,4 +1,5 @@
 import { diagramaComoGrupo } from "./formasEditar";
+import { lerMarca, URI_GRAFICO } from "./graficosExtras";
 import { URI_CASCATA } from "./model";
 import { attr, decodificar, els, primeiro } from "./xml";
 import { autossuficiente } from "./preservar";
@@ -55,11 +56,13 @@ function corDaSerie(miolo: string): string | undefined {
   return cor ? `#${cor[1]}` : undefined;
 }
 
-export function lerGrafico(xml: string): Pick<Grafico, "tipo" | "titulo" | "series" | "legenda" | "empilhado" | "eixoMin" | "eixoMax"> | null {
+const TIPOS: ReadonlySet<string> = new Set<TipoGrafico>(["coluna", "barra", "linha", "area", "pizza", "dispersao", "radar", "bolhas", "combinacao", "cascata", "rosca", "acoes", "histograma", "pareto", "caixa", "treemap", "explosao", "funil"]);
+
+export function lerGrafico(xml: string): Pick<Grafico, "tipo" | "titulo" | "series" | "legenda" | "empilhado" | "eixoMin" | "eixoMax" | "dinamico"> | null {
   const area = primeiro(xml, "plotArea");
   if (!area) return null;
   const tipos: Array<[string, TipoGrafico]> = [
-    ["barChart", "coluna"], ["lineChart", "linha"], ["areaChart", "area"], ["pieChart", "pizza"], ["doughnutChart", "pizza"], ["scatterChart", "dispersao"], ["radarChart", "radar"], ["bubbleChart", "bolhas"],
+    ["barChart", "coluna"], ["lineChart", "linha"], ["areaChart", "area"], ["pieChart", "pizza"], ["doughnutChart", "rosca"], ["stockChart", "acoes"], ["scatterChart", "dispersao"], ["radarChart", "radar"], ["bubbleChart", "bolhas"],
   ];
   let tipo: TipoGrafico | null = null;
   let miolo = "";
@@ -72,10 +75,11 @@ export function lerGrafico(xml: string): Pick<Grafico, "tipo" | "titulo" | "seri
     }
   }
   if (!tipo) return null;
+  const marca = xml.includes(URI_GRAFICO) ? lerMarca(attr(primeiro(xml, "marca"), "dados") ?? "", TIPOS) : null;
   // colunas e linha no mesmo gráfico: combinação (cada série lembra de qual grupo veio)
   const barras = primeiro(area.miolo, "barChart");
   const linhas = primeiro(area.miolo, "lineChart");
-  const combinado = !!barras && !!linhas && attr(primeiro(barras.miolo, "barDir"), "val") !== "bar";
+  const combinado = tipo !== "acoes" && !!barras && !!linhas && attr(primeiro(barras.miolo, "barDir"), "val") !== "bar";
   const grupoDe = new Map<string, "coluna" | "linha">();
   if (combinado) {
     for (const s of els(barras!.miolo, "ser")) grupoDe.set(s.miolo, "coluna");
@@ -126,7 +130,7 @@ export function lerGrafico(xml: string): Pick<Grafico, "tipo" | "titulo" | "seri
     const v = attr(primeiro(escala, n), "val");
     return v !== null && Number.isFinite(Number(v)) ? Number(v) : undefined;
   };
-  return { tipo, titulo: textoTitulo || null, series, legenda, empilhado, eixoMin: num("min"), eixoMax: num("max") };
+  return { tipo, titulo: textoTitulo || null, series, legenda, empilhado, eixoMin: num("min"), eixoMax: num("max"), ...marca };
 }
 
 const MIMES: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", bmp: "image/bmp", svg: "image/svg+xml", webp: "image/webp", tif: "image/tiff", tiff: "image/tiff", emf: "image/x-emf", wmf: "image/x-wmf" };

@@ -39,6 +39,13 @@ Com o assistente: `http://localhost:5199/?ia=http://servidor:8000`.
 - [ ] **.xlsb do Excel com escalas de cor, barras e ícones:** abrir e ver as cores, barras e ícones iguais aos do Excel.
 - [ ] **Tabela dinâmica:** campo calculado com nome que tem espaço e acento; recolher/expandir com três campos nas linhas; segmentação com muitos valores (rolagem do painel) e em tema escuro; salvar, fechar e reabrir: tudo volta.
 
+### Novidades da 0.7.0 no Excel de verdade
+
+- [ ] Salvar um `.xlsx` com rosca, ações, histograma, Pareto, caixa, treemap, explosão solar e funil: o Excel abre **sem pedir reparo** e mostra o gráfico comum equivalente.
+- [ ] Gráfico dinâmico: idem; depois reabrir no U2 e atualizar a tabela dinâmica.
+- [ ] Cálculo manual e Mostrar fórmulas: o Excel abre do mesmo jeito.
+- [ ] Imprimir uma planilha larga: as colunas que não cabem vão para as páginas seguintes, no Chrome e no Firefox.
+
 ## 3. Assistente de IA (servidor real)
 
 - [ ] Sem `?ia=`, não aparece botão nenhum.

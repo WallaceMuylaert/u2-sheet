@@ -20,27 +20,30 @@ Legenda do U2: ✅ feito · 🟡 parcial · ❌ falta. Caixinha: `[x]` quando o 
 ## Comparação com o checklist do próprio GridCraft (28/12/2026)
 
 Fonte: `docs/parity-checklist.md` e `docs/file-format-parity.md` do repositório deles (commit `62c8582`). Eles listam 296 comandos do Excel e
-declaram 282 prontos. O programa não foi aberto. **O U2 não tem tudo o que eles têm.** O que falta aqui, conferido no nosso código:
+declaram 282 prontos. O programa não foi aberto. **O U2 não tem tudo o que eles têm.** O que faltava aqui, conferido no nosso código (o marcado entrou na 0.7.0):
 
 | Área | Tem no GridCraft e falta no U2 | Prioridade | OK |
 | --- | --- | --- | --- |
-| Início | inserir/excluir células deslocando, mesclar através, gerenciar regras da formatação condicional, Ir para especial, série por diálogo | A | [ ] |
+| Início | inserir/excluir células deslocando, mesclar através, gerenciar regras da formatação condicional, Ir para especial, série por diálogo | A | [x] |
 | Início | sublinhado duplo pela faixa, sobrescrito e subscrito, cor da aba pela tela | M | [ ] |
-| Fórmulas | janela Inserir função, mostrar fórmulas, verificação de erros, cálculo manual, criar nomes a partir da seleção | A | [ ] |
+| Fórmulas | janela Inserir função, mostrar fórmulas, verificação de erros, cálculo manual, criar nomes a partir da seleção | A | [x] |
 | Fórmulas | avaliar fórmula, janela de inspeção | M | [ ] |
-| Dados | Atingir meta, filtro avançado, consolidar, circular dados inválidos | A | [ ] |
+| Dados | Atingir meta, filtro avançado, consolidar, circular dados inválidos | A | [x] |
 | Dados | cenários, tabela de dados, planilha de previsão, Solver, análise de dados | M | [ ] |
-| Inserir | criar rosca, histograma, Pareto, caixa, treemap, explosão solar, funil e ações; gráficos recomendados e gráfico dinâmico | A | [ ] |
+| Inserir | criar rosca, histograma, Pareto, caixa, treemap, explosão solar, funil e ações; gráficos recomendados e gráfico dinâmico | A | [x] |
 | Inserir | caixa de seleção na célula, símbolo, ícones, segmentação de tabela | M | [ ] |
 | Inserir | equação, WordArt, desenho à mão, botão, controle giratório e barra de rolagem | B | [ ] |
 | Layout | fontes do tema, plano de fundo, painel de seleção, alinhar objetos | M | [ ] |
 | Revisão | proteger a estrutura da pasta, intervalos editáveis, painel de comentários (próximo, anterior) | M | [ ] |
 | Revisão | ortografia, sinônimos, estatísticas da pasta, verificar acessibilidade | M | [ ] |
-| Exibir | visualização de quebra de página, congelar só a linha de cima ou a primeira coluna, zoom na seleção, dividir | A | [ ] |
+| Exibir | visualização de quebra de página, congelar só a linha de cima ou a primeira coluna, zoom na seleção | A | [x] |
+| Exibir | dividir a janela em painéis que rolam separados | A | [ ] |
 | Exibir | modos de exibição personalizados, nova janela, da direita para a esquerda | B | [ ] |
 | Automação | gravar, editar e rodar macros próprias | B | [ ] |
 | Arquivo | exportar HTML, abrir SYLK, senha para modificar | B | [ ] |
 | Idiomas | mais de 20 idiomas (a maioria só em parte; o U2 tem 3, completos) | B | [ ] |
+
+Ressalva: histograma, Pareto, caixa, treemap, explosão solar e funil são gravados no `.xlsx` como o gráfico comum mais parecido (o U2 reabre o original), e os que o Excel cria nesses tipos ainda não são lidos.
 
 O que o **U2 tem e eles declaram não ter ou ter só em parte**:
 

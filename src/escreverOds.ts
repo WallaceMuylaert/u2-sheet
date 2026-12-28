@@ -295,7 +295,7 @@ const pontosDaPizza = (valores: string): string => {
   const n = m ? Math.min(64, Number(m[2]) - Number(m[1]) + 1) : 1;
   return Array.from({ length: n }, (_, i) => `<chart:data-point chart:style-name="p${i}"/>`).join("");
 };
-const CLASSE_ODS: Record<string, string> = { coluna: "chart:bar", barra: "chart:bar", linha: "chart:line", area: "chart:area", pizza: "chart:circle", dispersao: "chart:scatter", radar: "chart:radar", combinacao: "chart:bar" };
+const CLASSE_ODS: Record<string, string> = { coluna: "chart:bar", barra: "chart:bar", linha: "chart:line", area: "chart:area", pizza: "chart:circle", rosca: "chart:ring", dispersao: "chart:scatter", radar: "chart:radar", combinacao: "chart:bar" };
 /** 'Vendas'!$B$2:$B$5 (como o Excel) para 'Vendas'.$B$2:'Vendas'.$B$5 (como o ODF). */
 export function intervaloOds(ref: string | undefined, abaPadrao: string): string | null {
   if (!ref) return null;
@@ -318,11 +318,11 @@ export function xmlDoGraficoOds(g: Grafico, aba: string): string | null {
     const nome = intervaloOds(s.nomeRef, aba);
     const tipo = g.tipo === "combinacao" && s.tipoSerie === "linha" ? "chart:line" : classe;
     const x = g.tipo === "dispersao" ? intervaloOds(s.x, aba) : null;
-    return `<chart:series chart:style-name="s${i}" chart:values-cell-range-address="${X(valores)}"${nome ? ` chart:label-cell-address="${X(nome)}"` : ""} chart:class="${tipo}">${x ? `<chart:domain table:cell-range-address="${X(x)}"/>` : ""}${g.tipo === "pizza" ? pontosDaPizza(valores) : ""}</chart:series>`;
+    return `<chart:series chart:style-name="s${i}" chart:values-cell-range-address="${X(valores)}"${nome ? ` chart:label-cell-address="${X(nome)}"` : ""} chart:class="${tipo}">${x ? `<chart:domain table:cell-range-address="${X(x)}"/>` : ""}${g.tipo === "pizza" || g.tipo === "rosca" ? pontosDaPizza(valores) : ""}</chart:series>`;
   }).join("");
   // cores das séries (as do Office, como o U2 desenha), eixos com os números e rótulos, fundo branco
   const estilosSeries = g.series.map((_, i) => `<style:style style:name="s${i}" style:family="chart"><style:graphic-properties draw:fill="solid" draw:fill-color="${COR_SERIE(i)}" svg:stroke-color="${COR_SERIE(i)}"${g.tipo === "linha" ? ' svg:stroke-width="0.07cm"' : g.tipo === "dispersao" ? ' draw:stroke="none"' : ""}/>${g.tipo === "dispersao" ? '<style:chart-properties chart:symbol-type="automatic"/>' : ""}</style:style>`).join("");
-  const pontos = g.tipo === "pizza" ? Array.from({ length: 64 }, (_, i) => `<style:style style:name="p${i}" style:family="chart"><style:graphic-properties draw:fill="solid" draw:fill-color="${COR_SERIE(i)}" svg:stroke-color="#FFFFFF"/></style:style>`).join("") : "";
+  const pontos = g.tipo === "pizza" || g.tipo === "rosca" ? Array.from({ length: 64 }, (_, i) => `<style:style style:name="p${i}" style:family="chart"><style:graphic-properties draw:fill="solid" draw:fill-color="${COR_SERIE(i)}" svg:stroke-color="#FFFFFF"/></style:style>`).join("") : "";
   const eixo = '<style:style style:name="ex" style:family="chart"><style:chart-properties chart:display-label="true"/><style:text-properties fo:font-size="8pt"/></style:style>';
   const parede = '<style:style style:name="pw" style:family="chart"><style:graphic-properties draw:fill="solid" draw:fill-color="#FFFFFF" svg:stroke-color="#D9D9D9"/></style:style>';
   const props = [g.tipo === "barra" ? 'chart:vertical="true"' : 'chart:vertical="false"', g.empilhado ? 'chart:stacked="true"' : "", g.tipo === "linha" || g.tipo === "combinacao" ? 'chart:symbol-type="automatic"' : ""].filter(Boolean).join(" ");
@@ -335,7 +335,7 @@ export function xmlDoGraficoOds(g: Grafico, aba: string): string | null {
 export function perdasNoOds(p: Planilha): string[] {
   const r = new Set<string>();
   for (const a of p.abas) {
-    if (a.graficos?.some((g) => !CLASSE_ODS[g.tipo])) r.add("gráficos de bolhas e cascata");
+    if (a.graficos?.some((g) => !CLASSE_ODS[g.tipo])) r.add("gráficos de bolhas, ações, cascata e os estatísticos e hierárquicos");
     if (a.tabelas?.length) r.add("o estilo das tabelas (fica o intervalo com filtro)");
     if (a.condicionais?.some((x) => !["cellIs", "expression", "colorScale", "dataBar", "iconSet"].includes(x.tipo))) r.add("algumas regras de formatação condicional (texto, datas, acima da média, 10 maiores…)");
     if (a.preservado?.formas?.length) r.add("formas e caixas de texto");

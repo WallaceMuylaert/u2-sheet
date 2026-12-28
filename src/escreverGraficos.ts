@@ -1,4 +1,6 @@
 import { ancoraDePosicao, PALETA, posicaoAbsoluta } from "./grafico";
+import type { DadosGrafico } from "./grafico";
+import { comoClassico, marcaDoGrafico, URI_GRAFICO } from "./graficosExtras";
 import { xmlFormas } from "./preservar";
 import { URI_CASCATA, type Aba, type Flutuante, type Grafico, type SerieGrafico } from "./model";
 
@@ -11,6 +13,10 @@ const NS_C = 'xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" x
 const semHex = (c: string): string => c.replace("#", "").toUpperCase().padStart(6, "0").slice(0, 6);
 
 
+/** Números e textos escritos no próprio gráfico (os calculados, que não estão em célula nenhuma). */
+const numerosFixos = (v: Array<number | null>): string => `<c:numLit><c:formatCode>General</c:formatCode><c:ptCount val="${v.length}"/>${v.map((x, i) => (x === null ? "" : `<c:pt idx="${i}"><c:v>${x}</c:v></c:pt>`)).join("")}</c:numLit>`;
+const textosFixos = (v: string[]): string => `<c:strLit><c:ptCount val="${v.length}"/>${v.map((x, i) => `<c:pt idx="${i}"><c:v>${X(x)}</c:v></c:pt>`).join("")}</c:strLit>`;
+
 function xmlSerie(gr: Grafico, s: SerieGrafico, i: number): string {
   // na combinação, cada série é escrita no formato do seu grupo
   const g: Grafico = gr.tipo === "combinacao" ? { ...gr, tipo: s.tipoSerie === "linha" ? "linha" : "coluna" } : gr.tipo === "cascata" ? { ...gr, tipo: "coluna" } : gr;
@@ -19,8 +25,12 @@ function xmlSerie(gr: Grafico, s: SerieGrafico, i: number): string {
   const preenchimento = `<a:solidFill><a:srgbClr val="${cor}"/></a:solidFill>`;
   const sp = g.tipo === "linha" || g.tipo === "dispersao" || g.tipo === "radar" ? `<c:spPr><a:ln w="28575" cap="rnd">${preenchimento}<a:round/></a:ln></c:spPr>` : `<c:spPr>${preenchimento}</c:spPr>`;
   const cabeca = `<c:idx val="${i}"/><c:order val="${i}"/>${tx}${sp}`;
-  const val = `<c:val><c:numRef><c:f>${X(s.valores)}</c:f></c:numRef></c:val>`;
-  const cat = s.categorias ? `<c:cat><c:strRef><c:f>${X(s.categorias)}</c:f></c:strRef></c:cat>` : "";
+  const fixa = !s.valores && s.cacheValores;
+  const val = `<c:val>${fixa ? numerosFixos(s.cacheValores!) : `<c:numRef><c:f>${X(s.valores)}</c:f></c:numRef>`}</c:val>`;
+  // rótulos em mais de uma coluna: o Excel usa outra marca
+  const niveis = /\$([A-Z]+)\$\d+:\$([A-Z]+)\$/.exec(s.categorias ?? "");
+  const tipoRef = niveis && niveis[1] !== niveis[2] ? "multiLvlStrRef" : "strRef";
+  const cat = s.categorias ? `<c:cat><c:${tipoRef}><c:f>${X(s.categorias)}</c:f></c:${tipoRef}></c:cat>` : fixa && s.cacheCategorias ? `<c:cat>${textosFixos(s.cacheCategorias)}</c:cat>` : "";
   if (g.tipo === "bolhas") {
     const xv = s.x ? `<c:xVal><c:numRef><c:f>${X(s.x)}</c:f></c:numRef></c:xVal>` : "";
     const tam = s.tamanhos ? `<c:bubbleSize><c:numRef><c:f>${X(s.tamanhos)}</c:f></c:numRef></c:bubbleSize>` : "";
@@ -32,7 +42,9 @@ function xmlSerie(gr: Grafico, s: SerieGrafico, i: number): string {
     return `<c:ser>${cabeca}<c:marker><c:symbol val="circle"/><c:size val="5"/></c:marker>${xv}<c:yVal><c:numRef><c:f>${X(s.valores)}</c:f></c:numRef></c:yVal><c:smooth val="0"/></c:ser>`;
   }
   if (g.tipo === "linha") return `<c:ser>${cabeca}<c:marker><c:symbol val="none"/></c:marker>${cat}${val}<c:smooth val="0"/></c:ser>`;
-  if (g.tipo === "pizza") return `<c:ser>${cabeca}${cat}${val}</c:ser>`;
+  // ações: só os pontos (sem a linha que os ligaria); a caixa e o fio são do próprio gráfico
+  if (g.tipo === "acoes") return `<c:ser><c:idx val="${i}"/><c:order val="${i}"/>${tx}<c:spPr><a:ln w="28575"><a:noFill/></a:ln></c:spPr><c:marker><c:symbol val="none"/></c:marker>${cat}${val}<c:smooth val="0"/></c:ser>`;
+  if (g.tipo === "pizza" || g.tipo === "rosca") return `<c:ser>${cabeca}${cat}${val}</c:ser>`;
   if (g.tipo === "area") return `<c:ser>${cabeca}${cat}${val}</c:ser>`;
   return `<c:ser>${cabeca}<c:invertIfNegative val="0"/>${cat}${val}</c:ser>`;
 }
@@ -42,17 +54,27 @@ const eixoCat = (pos: string): string =>
 const eixoVal = (id: number, cruza: number, pos: string, grade = true, lim?: Pick<Grafico, "eixoMin" | "eixoMax">): string =>
   `<c:valAx><c:axId val="${id}"/><c:scaling><c:orientation val="minMax"/>${lim?.eixoMax !== undefined ? `<c:max val="${lim.eixoMax}"/>` : ""}${lim?.eixoMin !== undefined ? `<c:min val="${lim.eixoMin}"/>` : ""}</c:scaling><c:delete val="0"/><c:axPos val="${pos}"/>${grade ? "<c:majorGridlines/>" : ""}<c:numFmt formatCode="General" sourceLinked="1"/><c:majorTickMark val="out"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:crossAx val="${cruza}"/><c:crosses val="autoZero"/><c:crossBetween val="${grade ? "between" : "midCat"}"/></c:valAx>`;
 
-/** XML de um gráfico. Se veio de um arquivo e não depende de partes extras, grava como veio (preserva o estilo do Excel). */
-export function xmlDoGrafico(g: Grafico): string {
-  if (g.xmlOriginal && !/\sr:id="/.test(g.xmlOriginal)) return g.xmlOriginal;
+/**
+ * XML de um gráfico. Se veio de um arquivo e não depende de partes extras, grava como veio (preserva o estilo do Excel).
+ * `dados` são os números de agora: os tipos calculados (histograma, Pareto…) vão com eles escritos.
+ */
+export function xmlDoGrafico(original: Grafico, dados?: DadosGrafico): string {
+  const marca = marcaDoGrafico(original);
+  if (!marca && original.xmlOriginal && !/\sr:id="/.test(original.xmlOriginal)) return original.xmlOriginal;
+  const g = dados ? comoClassico(original, dados) : original;
   const series = g.series.map((s, i) => xmlSerie(g, s, i)).join("");
   let plot = "";
-  let ext = "";
+  let ext = marca ? `<c:extLst><c:ext uri="${URI_GRAFICO}" xmlns:u2="urn:u2-sheet:grafico"><u2:marca dados="${X(marca)}"/></c:ext></c:extLst>` : "";
   switch (g.tipo) {
     case "combinacao": {
       const doTipo = (t: "coluna" | "linha"): string => g.series.map((s, i) => [s, i] as const).filter(([s]) => (s.tipoSerie === "linha" ? "linha" : "coluna") === t).map(([s, i]) => xmlSerie(g, s, i)).join("");
       const cols = doTipo("coluna");
       const lins = doTipo("linha");
+      if (original.tipo === "pareto") {
+        // a linha do acumulado tem eixo próprio, à direita, de 0 a 100%
+        plot = `<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/><c:varyColors val="0"/>${cols}<c:gapWidth val="10"/><c:axId val="111"/><c:axId val="222"/></c:barChart><c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>${lins}<c:marker val="1"/><c:axId val="333"/><c:axId val="444"/></c:lineChart>${eixoCat("b")}${eixoVal(222, 111, "l", true, g)}${eixoCat("b").replace('"111"', '"333"').replace('<c:crossAx val="222"/>', '<c:crossAx val="444"/>').replace('<c:delete val="0"/>', '<c:delete val="1"/>')}${eixoVal(444, 333, "r", true, { eixoMin: 0, eixoMax: 1 }).replace("<c:majorGridlines/>", "").replace('formatCode="General" sourceLinked="1"', 'formatCode="0%" sourceLinked="0"').replace('<c:crosses val="autoZero"/>', '<c:crosses val="max"/>')}`;
+        break;
+      }
       plot = `${cols ? `<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/><c:varyColors val="0"/>${cols}<c:gapWidth val="150"/><c:axId val="111"/><c:axId val="222"/></c:barChart>` : ""}${lins ? `<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>${lins}<c:marker val="1"/><c:axId val="111"/><c:axId val="222"/></c:lineChart>` : ""}${eixoCat("b")}${eixoVal(222, 111, "l", true, g)}`;
       break;
     }
@@ -70,7 +92,7 @@ export function xmlDoGrafico(g: Grafico): string {
       break;
     case "coluna":
     case "barra":
-      plot = `<c:barChart><c:barDir val="${g.tipo === "barra" ? "bar" : "col"}"/><c:grouping val="${g.empilhado ? "stacked" : "clustered"}"/><c:varyColors val="0"/>${series}<c:gapWidth val="150"/>${g.empilhado ? '<c:overlap val="100"/>' : ""}<c:axId val="111"/><c:axId val="222"/></c:barChart>${eixoCat(g.tipo === "barra" ? "l" : "b")}${eixoVal(222, 111, g.tipo === "barra" ? "b" : "l", true, g)}`;
+      plot = `<c:barChart><c:barDir val="${g.tipo === "barra" ? "bar" : "col"}"/><c:grouping val="${g.empilhado ? "stacked" : "clustered"}"/><c:varyColors val="0"/>${series}<c:gapWidth val="${original.tipo === "histograma" ? 0 : original.tipo === "funil" ? 10 : 150}"/>${g.empilhado ? '<c:overlap val="100"/>' : ""}<c:axId val="111"/><c:axId val="222"/></c:barChart>${eixoCat(g.tipo === "barra" ? "l" : "b")}${eixoVal(222, 111, g.tipo === "barra" ? "b" : "l", true, g)}`;
       break;
     case "linha":
       plot = `<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>${series}<c:marker val="1"/><c:axId val="111"/><c:axId val="222"/></c:lineChart>${eixoCat("b")}${eixoVal(222, 111, "l", true, g)}`;
@@ -80,6 +102,13 @@ export function xmlDoGrafico(g: Grafico): string {
       break;
     case "pizza":
       plot = `<c:pieChart><c:varyColors val="1"/>${series}<c:firstSliceAng val="0"/></c:pieChart>`;
+      break;
+    case "rosca":
+      plot = `<c:doughnutChart><c:varyColors val="1"/>${series}<c:firstSliceAng val="0"/><c:holeSize val="50"/></c:doughnutChart>`;
+      break;
+    case "acoes":
+      // o Excel exige 3 ou 4 séries; com abertura, a caixa entre abertura e fechamento
+      plot = `<c:stockChart>${series}<c:hiLowLines/>${g.series.length > 3 ? '<c:upDownBars><c:gapWidth val="100"/><c:upBars/><c:downBars/></c:upDownBars>' : ""}<c:axId val="111"/><c:axId val="222"/></c:stockChart>${eixoCat("b")}${eixoVal(222, 111, "l", true, g)}`;
       break;
     case "dispersao":
       plot = `<c:scatterChart><c:scatterStyle val="lineMarker"/><c:varyColors val="0"/>${series}<c:axId val="111"/><c:axId val="222"/></c:scatterChart>${eixoVal(111, 222, "b", false)}${eixoVal(222, 111, "l", true, g)}`;

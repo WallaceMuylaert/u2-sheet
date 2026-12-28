@@ -91,7 +91,7 @@ export function lerGraficoXls(regs: RegistroBiff[], inicio: number, formula: For
       }
       case 0x1018: grupos.push({ tipo: "linha", empilhado: dados.length >= 2 && (d.getUint16(0, true) & 3) !== 0 }); break;
       case 0x101a: grupos.push({ tipo: "area", empilhado: dados.length >= 2 && (d.getUint16(0, true) & 3) !== 0 }); break;
-      case 0x1019: grupos.push({ tipo: "pizza", empilhado: false }); break;
+      case 0x1019: grupos.push({ tipo: dados.length >= 4 && d.getUint16(2, true) > 0 ? "rosca" : "pizza", empilhado: false }); break; // PIE (com furo = rosca)
       case 0x101b: grupos.push({ tipo: "dispersao", empilhado: false, bolhas: dados.length >= 6 && (d.getUint16(4, true) & 1) !== 0 }); break;
       case 0x103e: case 0x1040: grupos.push({ tipo: "radar", empilhado: false }); break; // RADAR, RADARAREA
       case 0x1015: if (dados.length >= 17) { // LEGEND

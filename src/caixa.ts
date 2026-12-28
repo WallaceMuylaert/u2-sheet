@@ -1,3 +1,4 @@
+import { t as tr } from "./idioma";
 import { v } from "./tema";
 
 /** Peças das caixas de diálogo: a moldura (com OK e Cancelar), campos com rótulo, listas, marcadores e cores. */
@@ -20,7 +21,7 @@ export function criarCaixa(titulo: string, conteudo: HTMLElement[], confirmar: (
     Object.assign(b.style, ESTILO_CAMPO, { cursor: "pointer", padding: "5px 14px" });
     return b;
   };
-  const nao = botao("Cancelar", "button");
+  const nao = botao(tr("Cancelar"), "button");
   nao.addEventListener("click", cancelar);
   const botoes = document.createElement("div");
   Object.assign(botoes.style, { display: "flex", justifyContent: "flex-end", gap: "8px" });

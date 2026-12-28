@@ -1,6 +1,6 @@
 import { deslocarFiltro } from "./filtro";
 import { deslocarFormulasPreservadas, deslocarPosicoes } from "./preservar";
-import { chave, type NomeDefinido, type Aba, type Borda, type Celula, type Estilo, type Intervalo, type Flutuante, type RegraCondicional, type Validacao, type Tabela, type Comentario, type Link, type Filtro, type Planilha, type Preservado, type Valor } from "./model";
+import { chave, type NomeDefinido, type Aba, type Borda, type Celula, type Estilo, type Intervalo, type Flutuante, type Grafico, type SerieGrafico, type RegraCondicional, type Validacao, type Tabela, type Comentario, type Link, type Filtro, type Planilha, type Preservado, type Valor } from "./model";
 import { formatarValor, PT_BR, type Regiao } from "./numfmt";
 import { serialDeData } from "./datas";
 import { indiceParaColuna } from "./xlsx";
@@ -576,7 +576,7 @@ interface FotoAba {
   links: Map<string, Link> | undefined;
   filtro: Filtro | undefined;
   preservado: Preservado | undefined;
-  objetos: Array<[Flutuante, { l: number; c: number }]>;
+  objetos: Array<[Flutuante, Partial<Pick<Grafico, "l" | "c" | "series" | "xmlOriginal">>]>;
 }
 
 function foto(a: Aba): FotoAba {
@@ -592,7 +592,7 @@ function foto(a: Aba): FotoAba {
     links: a.links ? new Map(a.links) : undefined,
     filtro: a.filtro,
     preservado: a.preservado,
-    objetos: [...(a.graficos ?? []), ...(a.imagens ?? [])].map((o) => [o, { l: o.l, c: o.c }]),
+    objetos: [...(a.graficos ?? []), ...(a.imagens ?? [])].map((o) => [o, o.tipo === "imagem" ? { l: o.l, c: o.c } : { l: o.l, c: o.c, series: o.series, xmlOriginal: o.xmlOriginal }]),
   };
 }
 
@@ -625,6 +625,10 @@ function comandoEstrutura(aba: Aba, rotulo: string, operar: () => void, planilha
   let depois: FotoAba | null = null;
   // Fórmulas de outras abas também são reescritas, então elas entram na foto.
   type FotoDeOutra = [Aba, Map<string, Celula>, Preservado | undefined];
+  const graficosAgora = (): Array<[Grafico, SerieGrafico[], string | undefined]> => (planilha ? planilha.abas.flatMap((a) => (a.graficos ?? []).map((g): [Grafico, SerieGrafico[], string | undefined] => [g, g.series, g.xmlOriginal])) : []);
+  const voltaGraficos = (l: ReturnType<typeof graficosAgora>): void => l.forEach(([g, s, x]) => Object.assign(g, { series: s, xmlOriginal: x }));
+  let graficosAntes: ReturnType<typeof graficosAgora> = [];
+  let graficosDepois: ReturnType<typeof graficosAgora> = [];
   const outras = (): FotoDeOutra[] => (planilha ? planilha.abas.filter((a) => a !== aba).map((a): FotoDeOutra => [a, new Map(a.celulas), a.preservado]) : []);
   // listas de nomes são trocadas por inteiro (nunca mexidas no lugar), então guardar a referência basta
   // (as definições de tabela dinâmica também: apontam para células de outra aba)
@@ -653,39 +657,64 @@ function comandoEstrutura(aba: Aba, rotulo: string, operar: () => void, planilha
         antes = foto(aba);
         outrasAntes = outras();
         nomesAntes = nomesAgora();
+        graficosAntes = graficosAgora();
         operar();
         depois = foto(aba);
         outrasDepois = outras();
         nomesDepois = nomesAgora();
+        graficosDepois = graficosAgora();
       } else {
         restaurar(aba, depois);
         volta(outrasDepois);
         voltaNomes(nomesDepois);
+        voltaGraficos(graficosDepois);
       }
     },
     desfazer() {
       if (antes) restaurar(aba, antes);
       volta(outrasAntes);
       voltaNomes(nomesAntes);
+      voltaGraficos(graficosAntes);
     },
   };
 }
 
 /** Reescreve as referências das fórmulas de todas as abas depois de inserir/excluir linhas ou colunas. */
-function ajustarFormulas(planilha: Planilha | undefined, aba: Aba, eixo: "l" | "c", em: number, n: number, modo: "inserir" | "excluir"): void {
+function ajustarFormulas(planilha: Planilha | undefined, aba: Aba, eixo: "l" | "c", em: number, n: number, modo: "inserir" | "excluir", banda?: readonly [number, number]): void {
   if (!planilha) return;
   for (const a of planilha.abas) {
     for (const [k, cel] of a.celulas) {
       if (cel.formula === undefined) continue;
-      const nova = deslocarReferencias(cel.formula, a.nome, aba.nome, eixo, em, n, modo);
+      const nova = deslocarReferencias(cel.formula, a.nome, aba.nome, eixo, em, n, modo, banda);
       if (nova !== cel.formula) a.celulas.set(k, { ...cel, formula: nova });
     }
   }
-  for (const a of planilha.abas) if (a.preservado) a.preservado = deslocarFormulasPreservadas(a.preservado, a.nome, aba.nome, eixo, em, n, modo);
-  for (const a of planilha.abas) if (a.dinamica && a.dinamica.origem.toLowerCase() === aba.nome.toLowerCase()) a.dinamica = deslocarDinamica(a.dinamica, eixo, em, n, modo);
+  // os dados dos gráficos também são referências (listas trocadas por inteiro, para o desfazer devolver a original)
+  for (const a of planilha.abas) {
+    for (const g of a.graficos ?? []) {
+      let mudou = false;
+      const series = g.series.map((s) => {
+        const nova = { ...s };
+        for (const k of ["nomeRef", "categorias", "valores", "x", "tamanhos"] as const) {
+          const antes = s[k];
+          if (!antes) continue;
+          const depois = deslocarReferencias(antes, a.nome, aba.nome, eixo, em, n, modo, banda);
+          if (depois === antes || depois.includes("#REF!")) continue; // dados apagados: fica o que o gráfico já mostrava
+          nova[k] = depois;
+          mudou = true;
+        }
+        return nova;
+      });
+      if (!mudou) continue;
+      g.series = series;
+      delete g.xmlOriginal;
+    }
+  }
+  if (!banda) for (const a of planilha.abas) if (a.preservado) a.preservado = deslocarFormulasPreservadas(a.preservado, a.nome, aba.nome, eixo, em, n, modo);
+  if (!banda) for (const a of planilha.abas) if (a.dinamica && a.dinamica.origem.toLowerCase() === aba.nome.toLowerCase()) a.dinamica = deslocarDinamica(a.dinamica, eixo, em, n, modo);
   // nomes definidos também apontam para células
   const ajustar = (dono: { nomes?: NomeDefinido[] | undefined }, abaDoNome: string): void => {
-    if (dono.nomes) dono.nomes = dono.nomes.map((x) => ({ ...x, ref: deslocarReferencias(x.ref, abaDoNome, aba.nome, eixo, em, n, modo) }));
+    if (dono.nomes) dono.nomes = dono.nomes.map((x) => ({ ...x, ref: deslocarReferencias(x.ref, abaDoNome, aba.nome, eixo, em, n, modo, banda) }));
   };
   ajustar(planilha, "\u0000");
   for (const a of planilha.abas) ajustar(a, a.nome);
@@ -835,6 +864,81 @@ export const inserirLinhas = (aba: Aba, em: number, n = 1, planilha?: Planilha):
 export const excluirLinhas = (aba: Aba, em: number, n = 1, planilha?: Planilha): Comando => estruturar(aba, "Excluir linhas", "l", em, n, "excluir", planilha);
 export const inserirColunas = (aba: Aba, em: number, n = 1, planilha?: Planilha): Comando => estruturar(aba, "Inserir colunas", "c", em, n, "inserir", planilha);
 export const excluirColunas = (aba: Aba, em: number, n = 1, planilha?: Planilha): Comando => estruturar(aba, "Excluir colunas", "c", em, n, "excluir", planilha);
+
+export type EmpurrarCelulas = "direita" | "baixo" | "esquerda" | "cima";
+
+/**
+ * Inserir (`direita`, `baixo`) ou excluir (`esquerda`, `cima`) só as células do intervalo, empurrando as vizinhas.
+ * Fórmulas, nomes, gráficos, notas, links, mesclagens, validações e regras que cabem na faixa empurrada acompanham.
+ * Devolve o motivo quando não dá (tabela, matriz ou mesclagem cortada ao meio), como o Excel.
+ */
+export function empurrarCelulas(planilha: Planilha, aba: Aba, r: Intervalo, para: EmpurrarCelulas): Comando | string {
+  const eixo = para === "baixo" || para === "cima" ? "l" : "c";
+  const modo = para === "baixo" || para === "direita" ? "inserir" : "excluir";
+  const [a1, a2, b1, b2] = eixo === "l" ? (["l1", "l2", "c1", "c2"] as const) : (["c1", "c2", "l1", "l2"] as const);
+  const em = r[a1];
+  const n = r[a2] - em + 1;
+  const banda = [r[b1], r[b2]] as const;
+  const naBanda = (i: Intervalo): boolean => i[b1] >= banda[0] && i[b2] <= banda[1];
+  const toca = (i: Intervalo): boolean => i[a2] >= em && i[b1] <= banda[1] && i[b2] >= banda[0];
+  // o que é uma peça só tem de andar inteiro, ou ficar fora do caminho
+  const inteiro = (i: Intervalo): boolean => !toca(i) || (naBanda(i) && i[a1] >= (modo === "inserir" ? em : em + n)) || (modo === "excluir" && naBanda(i) && i[a1] >= em && i[a2] < em + n);
+  if (aba.dinamica) return "Não dá para empurrar células numa tabela dinâmica.";
+  if (aba.mesclagens.some((m) => !inteiro(m))) return "Há células mescladas no caminho. Desfaça a mesclagem e tente de novo.";
+  if (aba.tabelas?.some((t) => !inteiro(t.intervalo)) || (aba.filtro && !inteiro(aba.filtro.intervalo))) return "Isso cortaria uma tabela ou um filtro ao meio. Insira ou exclua a linha ou a coluna inteira.";
+  const limite = eixo === "l" ? 1_048_576 : 16_384;
+  for (const [k, cel] of aba.celulas) {
+    const v = k.indexOf(",");
+    const p = { l: +k.slice(0, v), c: +k.slice(v + 1) };
+    if (cel.matriz && !inteiro({ l1: p.l, c1: p.c, l2: p.l + cel.matriz.filas - 1, c2: p.c + cel.matriz.cols - 1 })) return "Isso cortaria uma fórmula matricial ao meio.";
+    const outro = eixo === "l" ? p.c : p.l;
+    if (modo === "inserir" && outro >= banda[0] && outro <= banda[1] && p[eixo] >= em && p[eixo] + n >= limite && (cel.valor !== null || cel.formula)) return "Há dados no fim da planilha, e eles sairiam dela.";
+  }
+  const mover = (i: Intervalo): Intervalo | null => {
+    if (!naBanda(i) || i[a2] < em) return i;
+    const ini = i[a1], fim = i[a2];
+    const ni = modo === "inserir" ? (ini >= em ? ini + n : ini) : ini < em ? ini : ini >= em + n ? ini - n : em;
+    const nf = modo === "inserir" ? Math.min(fim + n, limite - 1) : fim >= em + n ? fim - n : em - 1;
+    return nf < ni ? null : { ...i, [a1]: ni, [a2]: nf };
+  };
+  const moverChaves = <T,>(m: Map<string, T>): Map<string, T> => {
+    const novo = new Map<string, T>();
+    for (const [k, x] of m) {
+      const v = k.indexOf(",");
+      const l = +k.slice(0, v), c = +k.slice(v + 1);
+      const j = mover({ l1: l, c1: c, l2: l, c2: c });
+      if (j) novo.set(chave(j.l1, j.c1), x);
+    }
+    return novo;
+  };
+  const moverLista = <T extends { intervalos: Intervalo[] }>(lista: T[]): T[] =>
+    lista.flatMap((x) => {
+      const intervalos = x.intervalos.map(mover).filter((i): i is Intervalo => i !== null);
+      return intervalos.length ? [{ ...x, intervalos }] : [];
+    });
+  const ref = (f: string): string => (f.startsWith('"') ? f : deslocarReferencias(f, aba.nome, aba.nome, eixo, em, n, modo, banda));
+  return comandoEstrutura(aba, modo === "inserir" ? "Inserir células" : "Excluir células", () => {
+    aba.celulas = moverChaves(aba.celulas);
+    if (aba.comentarios) aba.comentarios = moverChaves(aba.comentarios);
+    if (aba.links) aba.links = moverChaves(aba.links);
+    aba.mesclagens = aba.mesclagens.map(mover).filter((i): i is Intervalo => i !== null);
+    if (aba.condicionais) aba.condicionais = moverLista(aba.condicionais).map((x) => (x.formulas ? { ...x, formulas: x.formulas.map(ref) } : x));
+    if (aba.validacoes) aba.validacoes = moverLista(aba.validacoes).map((x) => ({ ...x, formula1: x.formula1 && ref(x.formula1), formula2: x.formula2 && ref(x.formula2) }));
+    if (aba.tabelas) aba.tabelas = aba.tabelas.flatMap((t) => {
+      const intervalo = mover(t.intervalo);
+      return intervalo ? [{ ...t, intervalo }] : [];
+    });
+    if (aba.filtro) {
+      const f = aba.filtro;
+      const intervalo = mover(f.intervalo);
+      const dc = (intervalo?.c1 ?? 0) - f.intervalo.c1;
+      const andar = <T,>(m: Map<number, T>): Map<number, T> => new Map([...m].map(([c, x]) => [c + dc, x]));
+      aba.filtro = intervalo ? { ...f, intervalo, colunas: andar(f.colunas), ...(f.condicoes ? { condicoes: andar(f.condicoes) } : {}) } : undefined;
+    }
+    recontar(aba, aba.celulas.keys());
+    ajustarFormulas(planilha, aba, eixo, em, n, modo, banda);
+  }, planilha);
+}
 
 // ---------------------------------------------------------------- histórico
 

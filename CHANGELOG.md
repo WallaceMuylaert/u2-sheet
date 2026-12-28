@@ -2,6 +2,27 @@
 
 Segue [Versionamento Semântico](https://semver.org/lang/pt-BR/). Enquanto a versão começa com `0.`, a API pode mudar entre versões.
 
+## [0.7.0] - 2026-12-28
+
+### Novo
+
+- **Dados:** Atingir meta, Filtro avançado (no local ou copiando), Consolidar (por rótulos ou por posição) e Circular dados inválidos.
+- **Fórmulas:** janela Inserir função (`fx`, Shift+F3) com busca, categorias e explicação; Mostrar fórmulas (Ctrl+`); Verificação de erros; cálculo manual com F9 (vai no `.xlsx`); Criar nomes da seleção.
+- **Início:** inserir e excluir células empurrando as outras, Série, Ir para especial, Mesclar através e Gerenciar regras da formatação condicional.
+- **Gráficos:** rosca, ações, histograma, Pareto, caixa, treemap, explosão solar e funil; Gráficos recomendados, com miniaturas; e **gráfico dinâmico**, que muda junto com a tabela dinâmica.
+- **Exibir e Layout:** Quebras de página (com o número de cada uma), Zoom na seleção, Congelar linha de cima e Congelar primeira coluna.
+- Tudo em português, inglês e espanhol.
+
+Histograma, Pareto, caixa, treemap, explosão solar e funil vão para o `.xlsx` como o gráfico comum mais parecido, com os números do momento (rosca e ações vão no formato do Excel). O U2 reabre o tipo original.
+
+### Corrigido
+
+- **Gráficos não acompanhavam** linhas e colunas inseridas ou excluídas: continuavam apontando para as células de antes.
+- **Impressão de planilha larga:** as colunas que não cabem no papel vão para as páginas seguintes, e os gráficos saem na página deles.
+- Ao digitar na célula, a barra de fórmulas mostra o texto, e o campo cresce com ele.
+- Gráfico de rosca do Excel abria como pizza.
+- O servidor MCP informava a versão antiga.
+
 ## [0.6.0] - 2026-12-28
 
 ### Novo

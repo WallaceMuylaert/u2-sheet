@@ -113,7 +113,7 @@ export interface Mesclagem {
 export const URI_CASCATA = "{9B3D7C51-2E4A-4C2B-8F0D-55A2C0CA5CDE}";
 
 /** `combinacao`: colunas e linhas juntas (cada série diz o seu em `tipoSerie`); `cascata`: entradas e saídas acumuladas. */
-export type TipoGrafico = "coluna" | "barra" | "linha" | "area" | "pizza" | "dispersao" | "radar" | "bolhas" | "combinacao" | "cascata";
+export type TipoGrafico = "coluna" | "barra" | "linha" | "area" | "pizza" | "dispersao" | "radar" | "bolhas" | "combinacao" | "cascata" | "rosca" | "acoes" | "histograma" | "pareto" | "caixa" | "treemap" | "explosao" | "funil";
 
 export interface SerieGrafico {
   /** Nome fixo (quando não vem de uma célula). */
@@ -146,6 +146,8 @@ export interface Grafico {
   /** Limites do eixo de valores escolhidos à mão (sem eles, automáticos). */
   eixoMin?: number | undefined;
   eixoMax?: number | undefined;
+  /** Gráfico dinâmico: as séries são refeitas quando a tabela dinâmica da aba muda. */
+  dinamico?: true | undefined;
   /** Canto superior esquerdo: célula + deslocamento em px dentro dela. */
   l: number;
   c: number;
@@ -282,6 +284,8 @@ export interface Planilha {
   temaXml?: string | undefined;
   /** Proteção da estrutura da pasta (`workbookProtection`), devolvida ao salvar. */
   protecao?: string | undefined;
+  /** Cálculo manual (Fórmulas → Opções de cálculo): as fórmulas só são refeitas com F9. */
+  calculoManual?: true | undefined;
   /** O que o arquivo tinha e que o U2 não grava, em palavras (ex.: "tabela dinâmica"). */
   naoGravados?: string[] | undefined;
 }

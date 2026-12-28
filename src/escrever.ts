@@ -1,3 +1,4 @@
+import { dadosDoGrafico } from "./grafico";
 import { GravadorDeImagens, RELS_DO_WORKBOOK } from "./imagemNaCelula";
 import { IDS_DOS_PRONTOS } from "./estilosPadrao";
 import { strToU8, zipSync } from "fflate";
@@ -314,7 +315,7 @@ export function escreverXlsx(p: Planilha): Uint8Array {
         return rel(k + 1, "image", `../media/${nome}`);
       }
       const n = ++nGraficos;
-      arquivos[`xl/charts/chart${n}.xml`] = strToU8(xmlDoGrafico(g));
+      arquivos[`xl/charts/chart${n}.xml`] = strToU8(xmlDoGrafico(g, dadosDoGrafico(p, i, g)));
       extras.push(`<Override PartName="/xl/charts/chart${n}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>`);
       return rel(k + 1, "chart", `../charts/chart${n}.xml`);
     });
@@ -341,7 +342,7 @@ export function escreverXlsx(p: Planilha): Uint8Array {
     arquivos["xl/metadata.xml"] = strToU8(xmlMetadados(comDinamicas, pt));
   } else if (comDinamicas) arquivos["xl/metadata.xml"] = strToU8(XML_METADADOS);
   if (comDinamicas || comImagens) extras.push('<Override PartName="/xl/metadata.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheetMetadata+xml"/>');
-  arquivos["xl/workbook.xml"] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook ${NS} ${NS_R}>${p.macros?.codigoPasta ? `<workbookPr codeName="${escaparXml(p.macros.codigoPasta)}"/>` : ""}${p.protecao ?? ""}<bookViews><workbookView/></bookViews><sheets>${abas.map((a, i) => `<sheet name="${escaparXml(a.nome.slice(0, 31))}" sheetId="${i + 1}"${a.oculta ? ` state="${a.oculta}"` : ""} r:id="rId${i + 1}"/>`).join("")}</sheets>${xmlNomesDefinidos(p, abas)}${caches.length ? `<pivotCaches>${caches.map((n) => `<pivotCache cacheId="${n}" r:id="rId${abas.length + 20 + n}"/>`).join("")}</pivotCaches>` : ""}</workbook>`);
+  arquivos["xl/workbook.xml"] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook ${NS} ${NS_R}>${p.macros?.codigoPasta ? `<workbookPr codeName="${escaparXml(p.macros.codigoPasta)}"/>` : ""}${p.protecao ?? ""}<bookViews><workbookView/></bookViews><sheets>${abas.map((a, i) => `<sheet name="${escaparXml(a.nome.slice(0, 31))}" sheetId="${i + 1}"${a.oculta ? ` state="${a.oculta}"` : ""} r:id="rId${i + 1}"/>`).join("")}</sheets>${xmlNomesDefinidos(p, abas)}${p.calculoManual ? '<calcPr calcId="191029" calcMode="manual"/>' : ""}${caches.length ? `<pivotCaches>${caches.map((n) => `<pivotCache cacheId="${n}" r:id="rId${abas.length + 20 + n}"/>`).join("")}</pivotCaches>` : ""}</workbook>`);
   arquivos["xl/_rels/workbook.xml.rels"] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${abas.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}<Relationship Id="rId${abas.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId${abas.length + 2}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/>${p.temaXml ? `<Relationship Id="rId${abas.length + 3}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/theme1.xml"/>` : ""}${pessoas.size ? `<Relationship Id="rId${abas.length + 4}" Type="http://schemas.microsoft.com/office/2017/10/relationships/person" Target="persons/person.xml"/>` : ""}${comDinamicas || comImagens ? `<Relationship Id="rId${abas.length + 5}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sheetMetadata" Target="metadata.xml"/>` : ""}${comImagens ? RELS_DO_WORKBOOK.map(([t, alvo], k) => `<Relationship Id="rId${abas.length + 6 + k}" Type="${t}" Target="${alvo}"/>`).join("") : ""}${p.macros ? `<Relationship Id="rId${abas.length + 10}" Type="http://schemas.microsoft.com/office/2006/relationships/vbaProject" Target="vbaProject.bin"/>` : ""}${caches.map((n) => `<Relationship Id="rId${abas.length + 20 + n}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotCacheDefinition" Target="pivotCache/pivotCacheDefinition${n}.xml"/>`).join("")}</Relationships>`);
   // macros: o arquivo de VBA volta intacto (e a assinatura digital, se havia), e a pasta vira "habilitada para macro"
   if (p.macros) {

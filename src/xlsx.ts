@@ -591,7 +591,7 @@ export function lerXlsx(bytes: Uint8Array, opcoes: OpcoesLeitura = {}): Planilha
   }
   lerNomesDeImpressao(workbook, porIndice);
   const nomes = lerNomesDefinidos(workbook, porIndice);
-  const pasta: Planilha = { abas, estilos, tema, ...(nomes.length ? { nomes } : {}) };
+  const pasta: Planilha = { abas, estilos, tema, ...(nomes.length ? { nomes } : {}), ...(/^manual$/i.test(attr(primeiro(workbook, "calcPr"), "calcMode") ?? "") ? { calculoManual: true as const } : {}) };
   // tema com imagem de fundo depende de outro arquivo: fica o padrão
   if (temaXml && !/\sr:embed="/.test(temaXml)) pasta.temaXml = temaXml;
   const protecao = primeiro(workbook, "workbookProtection");

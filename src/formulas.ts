@@ -794,7 +794,11 @@ export function formulaDeTela(texto: string, r: Regiao): string | null {
 // ------------------------------------------------------------------ ajuste de referências (inserir/excluir)
 
 /** Reescreve as referências de uma fórmula quando linhas/colunas de `abaAlvo` são inseridas ou excluídas. */
-export function deslocarReferencias(formula: string, abaDaFormula: string, abaAlvo: string, eixo: "l" | "c", em: number, n: number, modo: "inserir" | "excluir"): string {
+/**
+ * `banda`: só as referências que cabem inteiras nessas colunas (eixo "l") ou linhas (eixo "c") andam. É o caso de
+ * inserir ou excluir células empurrando as vizinhas, em vez da linha ou coluna inteira.
+ */
+export function deslocarReferencias(formula: string, abaDaFormula: string, abaAlvo: string, eixo: "l" | "c", em: number, n: number, modo: "inserir" | "excluir", banda?: readonly [number, number]): string {
   let ast: Nodo;
   try {
     ast = analisar(formula);
@@ -802,15 +806,17 @@ export function deslocarReferencias(formula: string, abaDaFormula: string, abaAl
     return formula;
   }
   const mapa = (i: number): number => (modo === "inserir" ? (i >= em ? i + n : i) : i < em ? i : i >= em + n ? i - n : -1);
+  const outro = eixo === "l" ? "c" : "l";
+  const fora = (a: Ponto, b: Ponto): boolean => !!banda && (Math.min(a[outro], b[outro]) < banda[0] || Math.max(a[outro], b[outro]) > banda[1]);
   const visita = (x: Nodo): Nodo => {
     switch (x.t) {
       case "ref": {
-        if ((x.aba ?? abaDaFormula) !== abaAlvo) return x;
+        if ((x.aba ?? abaDaFormula) !== abaAlvo || fora(x.p, x.p)) return x;
         const j = mapa(x.p[eixo]);
         return j < 0 ? { t: "err", v: "#REF!" } : { ...x, p: { ...x.p, [eixo]: j } };
       }
       case "range": {
-        if ((x.aba ?? abaDaFormula) !== abaAlvo) return x;
+        if ((x.aba ?? abaDaFormula) !== abaAlvo || fora(x.a, x.b)) return x;
         const ini = x.a[eixo];
         const fim = x.b[eixo];
         let ni: number;
@@ -1049,7 +1055,7 @@ function operar(op: string, x: V, y: V, r: Regiao): V {
 }
 
 // critérios de SOMASE / CONT.SE ...
-function criterio(c: Escalar): (v: Escalar) => boolean {
+export function criterio(c: Escalar): (v: Escalar) => boolean {
   if (typeof c === "number") return (v) => typeof v === "number" && v === c;
   if (typeof c === "boolean") return (v) => v === c;
   if (c === null) return (v) => v === null || v === "";

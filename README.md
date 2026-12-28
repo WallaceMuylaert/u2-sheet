@@ -122,6 +122,8 @@ Digite `=` numa célula. Funciona com **nomes em português ou inglês** (`=SOMA
 - **Ao abrir**, o que o Excel já calculou não é tocado; só as fórmulas que vieram sem valor são calculadas. Fórmulas compartilhadas do Excel são expandidas.
 - **Função que o motor ainda não conhece** mantém o valor guardado no arquivo, em vez de virar erro.
 
+**Análise e ajuda:** Inserir função (`fx` ou Shift+F3: procura pelo que a função faz), Atingir meta, Consolidar, Filtro avançado, Verificação de erros, Mostrar fórmulas (Ctrl+`) e cálculo manual (F9).
+
 ## Tabelas, validação, notas e links
 
 - **Tabelas** (Ctrl+T): cabeçalho, filtro, linhas em faixas, estilos do Excel (claro, médio, escuro), linha de totais com `SUBTOTAL`. Gravadas como tabela de verdade: abrem no Excel como tabela.
@@ -145,7 +147,7 @@ O mesmo botão, dentro da aba dela, edita os campos; **Dados → Atualizar** ref
 
 ## Gráficos, imagens, formas e minigráficos
 
-Colunas, barras, linhas, áreas, pizza, dispersão, combinação, radar, bolhas e cascata aparecem no lugar certo, nos temas claro e escuro, e acompanham as edições. Na aba **Inserir** dá para criar um gráfico com os dados selecionados; clique para selecionar, arraste para mover, use as alças para redimensionar e Delete para apagar. Imagens (PNG, JPEG, GIF, WebP…) são exibidas e podem ser inseridas. Gráficos e imagens são gravados no `.xlsx`.
+Colunas, barras, linhas, áreas, pizza, rosca, dispersão, combinação, radar, bolhas, cascata, ações, histograma, Pareto, caixa, treemap, explosão solar e funil aparecem no lugar certo, nos temas claro e escuro, e acompanham as edições. Na aba **Inserir** dá para criar um gráfico com os dados selecionados; clique para selecionar, arraste para mover, use as alças para redimensionar e Delete para apagar. Imagens (PNG, JPEG, GIF, WebP…) são exibidas e podem ser inseridas. Gráficos e imagens são gravados no `.xlsx`.
 
 **Formas e caixas de texto** (Inserir → Formas, Caixa de texto): 17 figuras e linhas com ou sem seta. Digite para escrever na forma selecionada; arraste para mover, use as alças (ou as pontas da linha, com Shift para alinhar) e as setas do teclado para ajustar. O botão direito, ou **Formatar forma**, muda a letra, o preenchimento, o contorno e o giro (em graus), duplica, põe na frente ou atrás e gira (arrastando a bolinha acima da forma, com Shift de 15 em 15°, ou 90° pelo menu). As que vieram do Excel também podem ser editadas, e o que o U2 não conhece nelas é mantido. Sombra e brilho aparecem na tela e na impressão, e o SmartArt aparece como um grupo de formas.
 
@@ -288,9 +290,10 @@ O `e2e` precisa do `npm run dev -- --port 5199` ligado e de `PLAYWRIGHT_CHROMIUM
 
 ## O que ainda não tem
 
-- **Análise:** Atingir meta, cenários, Solver, tabela de dados, previsão, filtro avançado e consolidar.
-- **Fórmulas:** janela Inserir função, avaliar passo a passo, janela de inspeção, mostrar fórmulas e cálculo manual.
-- **Objetos:** rosca, histograma, treemap, explosão solar, funil e ações entre os gráficos que dá para criar; gráfico dinâmico, equação, WordArt, ícones, desenho à mão e caixas de seleção.
+- **Análise:** cenários, Solver, tabela de dados e previsão.
+- **Fórmulas:** avaliar passo a passo e janela de inspeção.
+- **Gráficos:** histograma, Pareto, caixa, treemap, explosão solar e funil são salvos no `.xlsx` como o gráfico comum mais parecido (no U2 voltam iguais); os que o Excel cria nesses tipos ainda não são lidos. O gráfico dinâmico, no Excel, é um gráfico comum.
+- **Objetos:** equação, WordArt, ícones, desenho à mão e caixas de seleção.
 - **Revisão e exibição:** ortografia, verificar acessibilidade, dividir a janela e gravar macros.
 - **Conferência no Excel 365:** os arquivos salvos foram conferidos com LibreOffice e leitores independentes; a conferência no Excel de verdade está [em andamento](docs/TESTES-MANUAIS.md).
 - Excel 4 e anteriores; gravar `.xls` com senha (abrir funciona). Nos `.xls` e `.xlsb`, as matrizes literais (o `.xlsx` lê).

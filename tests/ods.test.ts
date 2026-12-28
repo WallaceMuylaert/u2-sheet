@@ -76,7 +76,7 @@ describe("formatos e matrizes no .ods", async () => {
     expect(perdasNoOds(p)).toEqual([]);
     a.graficos = [{} as never];
     // os gráficos agora vão para o .ods; um sem tipo conhecido (como bolhas e cascata) ainda avisa
-    expect(perdasNoOds(p)).toEqual(["gráficos de bolhas e cascata"]);
+    expect(perdasNoOds(p)).toEqual(["gráficos de bolhas, ações, cascata e os estatísticos e hierárquicos"]);
   });
 });
 
@@ -193,6 +193,6 @@ describe(".ods: gráficos", async () => {
     expect(z["Object 3/content.xml"]).toBeUndefined(); // bolhas: sem equivalente
     expect(strFromU8(z["content.xml"]!)).toContain('<draw:object xlink:href="./Object 1"');
     expect(strFromU8(z["META-INF/manifest.xml"]!)).toContain('manifest:full-path="Object 1/" manifest:version="1.2" manifest:media-type="application/vnd.oasis.opendocument.chart"');
-    expect(perdasNoOds(p)).toEqual(["gráficos de bolhas e cascata"]);
+    expect(perdasNoOds(p)).toEqual(["gráficos de bolhas, ações, cascata e os estatísticos e hierárquicos"]);
   });
 });

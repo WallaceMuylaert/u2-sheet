@@ -1,5 +1,6 @@
 import { chave, type Aba, type Grafico, type Intervalo, type Planilha, type SerieGrafico, type TipoGrafico } from "./model";
 import { analisar, type Nodo } from "./formulas";
+import { desenharExtra, ehExtra } from "./graficosExtras";
 import { indiceParaColuna } from "./xlsx";
 
 /** Gráficos: dados a partir das células, escala dos eixos, criação a partir da seleção e desenho em canvas. */
@@ -18,12 +19,35 @@ export interface SerieResolvida {
 
 export interface DadosGrafico {
   categorias: string[];
+  /** Categorias em mais de uma coluna (treemap e explosão solar): uma lista por nível, do grupo de fora para o de dentro. */
+  niveis?: string[][];
   series: SerieResolvida[];
 }
 
 // ------------------------------------------------------------------ dados
 
-function celulasDaReferencia(p: Planilha, abaAtual: number, ref: string): Array<{ texto: string; valor: unknown }> | null {
+type CelulasLidas = Array<{ texto: string; valor: unknown }> & { colunas?: number };
+
+/** "(A!$B$2:$B$4,A!$B$6)": vários intervalos numa referência só, como o Excel guarda. */
+function partesDaUniao(ref: string): string[] | null {
+  if (!ref.startsWith("(") || !ref.endsWith(")")) return null;
+  const miolo = ref.slice(1, -1);
+  const partes = miolo.match(/(?:'(?:[^']|'')*'|[^',])+/g);
+  return partes && partes.length > 1 ? partes : null;
+}
+
+function celulasDaReferencia(p: Planilha, abaAtual: number, ref: string): CelulasLidas | null {
+  const uniao = partesDaUniao(ref);
+  if (uniao) {
+    const juntas: CelulasLidas = [];
+    for (const parte of uniao) {
+      const lidas = celulasDaReferencia(p, abaAtual, parte);
+      if (!lidas) return null;
+      juntas.push(...lidas);
+      juntas.colunas = lidas.colunas ?? 1;
+    }
+    return juntas;
+  }
   let n: Nodo;
   try {
     n = analisar(ref);
@@ -41,7 +65,8 @@ function celulasDaReferencia(p: Planilha, abaAtual: number, ref: string): Array<
   const l2 = Math.min(Math.max(a.l, b.l), Math.max(l1, aba.linhas - 1));
   const c1 = Math.min(a.c, b.c);
   const c2 = Math.min(Math.max(a.c, b.c), Math.max(c1, aba.colunas - 1));
-  const out: Array<{ texto: string; valor: unknown }> = [];
+  const out: CelulasLidas = [];
+  out.colunas = c2 - c1 + 1;
   for (let l = l1; l <= l2; l++) {
     for (let c = c1; c <= c2; c++) {
       const cel = aba.celulas.get(chave(l, c));
@@ -57,6 +82,7 @@ const numero = (v: unknown): number | null => (typeof v === "number" && Number.i
 export function dadosDoGrafico(p: Planilha, abaAtual: number, g: Grafico): DadosGrafico {
   const series: SerieResolvida[] = [];
   let categorias: string[] = [];
+  let niveis: string[][] | undefined;
   g.series.forEach((s, i) => {
     const vals = celulasDaReferencia(p, abaAtual, s.valores);
     const valores = vals ? vals.map((c) => numero(c.valor)) : (s.cacheValores ?? []);
@@ -68,7 +94,11 @@ export function dadosDoGrafico(p: Planilha, abaAtual: number, g: Grafico): Dados
     const x = s.x ? (celulasDaReferencia(p, abaAtual, s.x)?.map((c) => numero(c.valor)) ?? null) : null;
     if (i === 0 || categorias.length === 0) {
       const cats = s.categorias ? celulasDaReferencia(p, abaAtual, s.categorias) : null;
-      if (cats) categorias = cats.map((c) => c.texto);
+      const k = cats?.colunas ?? 1;
+      if (cats && k > 1 && cats.length === k * valores.length) {
+        niveis = Array.from({ length: k }, (_, n) => cats.filter((_, j) => j % k === n).map((c) => c.texto));
+        categorias = valores.map((_, j) => niveis!.map((nv) => nv[j]!).filter(Boolean).join(" "));
+      } else if (cats) categorias = cats.map((c) => c.texto);
       else if (s.cacheCategorias) categorias = s.cacheCategorias;
     }
     const tamanhos = s.tamanhos ? (celulasDaReferencia(p, abaAtual, s.tamanhos)?.map((c) => numero(c.valor)) ?? null) : null;
@@ -76,7 +106,7 @@ export function dadosDoGrafico(p: Planilha, abaAtual: number, g: Grafico): Dados
   });
   const n = Math.max(0, ...series.map((s) => s.valores.length));
   while (categorias.length < n) categorias.push(String(categorias.length + 1));
-  return { categorias, series };
+  return { categorias, series, ...(niveis ? { niveis } : {}) };
 }
 
 // ------------------------------------------------------------------ escala
@@ -182,32 +212,40 @@ export function graficoDaSelecao(aba: Aba, i: Intervalo, tipo: TipoGrafico): Gra
     for (let c = c1 + 1; c <= c2; c++) series.push({ ...(temTitulo ? { nomeRef: refDe(aba, l1, c, l1, c) } : { nome: `Série${c - c1}` }), x: refDe(aba, l0, c1, l2, c1), valores: refDe(aba, l0, c, l2, c) });
     return novo(aba, i, tipo, series, null);
   }
+  // níveis (treemap, explosão solar): todas as colunas de texto do começo; ações: a 1ª coluna são as datas
+  let cFim = c1;
+  if (tipo === "treemap" || tipo === "explosao") while (cFim + 1 < c2 && ehTexto(v(l0, cFim + 1))) cFim++;
+  const datas = tipo === "acoes" && !cat && c2 - c1 >= 3;
   const series: SerieGrafico[] = [];
   const colunasNum: number[] = [];
-  for (let c = cIni; c <= c2; c++) {
+  for (let c = Math.max(cIni + (datas ? 1 : 0), cat ? cFim + 1 : cIni); c <= c2; c++) {
     let tem = false;
     for (let l = l0; l <= l2; l++) if (typeof v(l, c) === "number") tem = true;
     if (tem) colunasNum.push(c);
   }
-  if (!colunasNum.length) return null;
+  if (!colunasNum.length || (tipo === "acoes" && colunasNum.length < 3)) return null;
+  if (tipo === "acoes") colunasNum.splice(4);
   for (const c of colunasNum) {
     series.push({
       ...(temTitulo ? { nomeRef: refDe(aba, l1, c, l1, c) } : { nome: `Série${series.length + 1}` }),
-      ...(cat ? { categorias: refDe(aba, l0, c1, l2, c1) } : {}),
+      ...((cat || datas) && tipo !== "histograma" && tipo !== "caixa" ? { categorias: refDe(aba, l0, c1, l2, cFim) } : {}),
       valores: refDe(aba, l0, c, l2, c),
       // combinação: a 1ª série em colunas, as outras em linha (o padrão do Excel)
       ...(tipo === "combinacao" ? { tipoSerie: series.length ? ("linha" as const) : ("coluna" as const) } : {}),
     });
-    if (tipo === "pizza" || tipo === "cascata") break;
+    if (UMA_SERIE.has(tipo)) break;
   }
   void l1;
   void c1;
   return novo(aba, i, tipo, series, temTitulo && series.length === 1 ? String(v(l1, colunasNum[0]!)) : null);
 }
 
+/** Tipos que mostram uma série só. */
+const UMA_SERIE: ReadonlySet<TipoGrafico> = new Set<TipoGrafico>(["pizza", "cascata", "rosca", "histograma", "pareto", "treemap", "explosao", "funil"]);
+
 function novo(aba: Aba, i: Intervalo, tipo: TipoGrafico, series: SerieGrafico[], titulo: string | null): Grafico {
   const g: Grafico = {
-    tipo, titulo, series, legenda: tipo === "pizza" || series.length > 1 ? "r" : null, empilhado: false,
+    tipo, titulo, series, legenda: tipo === "caixa" || tipo === "acoes" ? null : tipo === "pizza" || tipo === "rosca" || series.length > 1 ? "r" : null, empilhado: false,
     l: i.l1, c: i.c2 + 2, dx: 0, dy: 0, largura: 480, altura: 288,
   };
   void aba;
@@ -294,7 +332,7 @@ export function desenharGrafico(ctx: CanvasRenderingContext2D, g: Grafico, d: Da
     h -= 26;
   }
   // legenda
-  const itensLegenda = g.tipo === "cascata" ? [{ nome: "Aumento", cor: PALETA[0]! }, { nome: "Redução", cor: PALETA[1]! }] : g.tipo === "pizza" ? d.categorias.map((c, i) => ({ nome: c, cor: PALETA[i % PALETA.length]! })) : d.series.map((s) => ({ nome: s.nome, cor: s.cor }));
+  const itensLegenda = g.tipo === "cascata" ? [{ nome: "Aumento", cor: PALETA[0]! }, { nome: "Redução", cor: PALETA[1]! }] : g.tipo === "pizza" || g.tipo === "rosca" ? d.categorias.map((c, i) => ({ nome: c, cor: PALETA[i % PALETA.length]! })) : d.series.map((s) => ({ nome: s.nome, cor: s.cor }));
   if (g.legenda && itensLegenda.length) {
     ctx.font = "12px system-ui, sans-serif";
     const lg = g.legenda;
@@ -338,6 +376,7 @@ export function desenharGrafico(ctx: CanvasRenderingContext2D, g: Grafico, d: Da
   if (g.tipo === "pizza") desenharPizza(ctx, d, { x, y, w, h }, cores);
   else if (g.tipo === "dispersao" || g.tipo === "bolhas") desenharDispersao(ctx, d, { x, y, w, h }, cores, fmt);
   else if (g.tipo === "radar") desenharRadar(ctx, d, { x, y, w, h }, cores, fmt);
+  else if (ehExtra(g.tipo)) desenharExtra(ctx, g, d, { x, y, w, h }, cores, fmt, { paleta: PALETA, textoCurto, escala: (min, max, zero) => escalaComLimites(g, min, max, zero) });
   else desenharEixos(ctx, g, d, { x, y, w, h }, cores, fmt);
   ctx.restore();
 }

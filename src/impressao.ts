@@ -69,6 +69,59 @@ export function intervaloDeImpressao(aba: Aba, cfg: ConfigImpressao = {}): Inter
   return l2 < 0 ? null : { l1: 0, c1: 0, l2, c2 };
 }
 
+/** Largura e altura que cabem numa página (px a 96 dpi) e a escala do "ajustar à largura". */
+function folhaUtil(aba: Aba, cfg: ConfigImpressao, r: Intervalo): { larg: number; alt: number; escala: number } {
+  const m = cfg.margens ?? { esq: 0.7, dir: 0.7, cima: 0.75, baixo: 0.75 };
+  const folha = PAPEIS[cfg.papel ?? PAPEL_PADRAO];
+  const [w, h] = cfg.paisagem ? [folha.alt, folha.larg] : [folha.larg, folha.alt];
+  const larg = (w - m.esq - m.dir) * 96;
+  let total = 0;
+  for (let c = r.c1; c <= r.c2; c++) if (!aba.ocultaColunas.has(c)) total += aba.largurasColunas.get(c) ?? aba.larguraPadrao;
+  return { larg, alt: (h - m.cima - m.baixo) * 96, escala: cfg.ajustarLargura && total > larg ? larg / total : 1 };
+}
+
+/** Colunas de cada página lado a lado: quebra nas manuais e onde a largura do papel acaba (como o Excel). */
+export function paginasDeColunas(aba: Aba, cfg: ConfigImpressao, r: Intervalo): number[][] {
+  const { larg, escala } = folhaUtil(aba, cfg, r);
+  const manuais = new Set(aba.preservado?.quebrasColunas ?? []);
+  const blocos: number[][] = [[]];
+  let usada = 0;
+  for (let c = r.c1; c <= r.c2; c++) {
+    if (aba.ocultaColunas.has(c)) continue;
+    const w = (aba.largurasColunas.get(c) ?? aba.larguraPadrao) * escala;
+    if (blocos.at(-1)!.length && (manuais.has(c) || usada + w > larg + 0.5)) {
+      blocos.push([]);
+      usada = 0;
+    }
+    blocos.at(-1)!.push(c);
+    usada += w;
+  }
+  return blocos;
+}
+
+/** Onde cada página começa: as quebras manuais e as automáticas. As de linha são as que o papel daria (o navegador pode variar um pouco). */
+export function paginasDaAba(aba: Aba, cfg: ConfigImpressao = {}): { area: Intervalo; linhas: number[]; colunas: number[] } | null {
+  const area = intervaloDeImpressao(aba, cfg);
+  if (!area) return null;
+  const { alt, escala } = folhaUtil(aba, cfg, area);
+  const altura = (l: number): number => (aba.ocultaLinhas.has(l) ? 0 : (aba.alturasLinhas.get(l) ?? aba.alturaPadrao) * escala);
+  const rep = cfg.repetirLinhas;
+  let cabecalho = 0;
+  if (rep) for (let l = rep.l1; l <= rep.l2; l++) cabecalho += altura(l);
+  const manuais = new Set(aba.preservado?.quebrasLinhas ?? []);
+  const linhas: number[] = [];
+  let usada = 0;
+  for (let l = area.l1; l <= area.l2; l++) {
+    const h = altura(l);
+    if (l > area.l1 && h > 0 && (manuais.has(l) || (usada > 0 && usada + h > alt + 0.5))) {
+      linhas.push(l);
+      usada = cabecalho;
+    }
+    usada += h;
+  }
+  return { area, linhas, colunas: paginasDeColunas(aba, cfg, area).slice(1).map((b) => b[0]!) };
+}
+
 /** Página HTML completa para imprimir. `efeito` traz o que tabelas e formatação condicional mudam. */
 export function htmlDeImpressao(
   aba: Aba, estilos: Estilo[], cfg: ConfigImpressao = {}, efeito?: (l: number, c: number) => Efeito | null,
@@ -93,11 +146,7 @@ thead{display:table-header-group}
   const colunas: number[] = [];
   for (let c = r.c1; c <= r.c2; c++) if (!aba.ocultaColunas.has(c)) colunas.push(c);
   const largura = (c: number): number => aba.largurasColunas.get(c) ?? aba.larguraPadrao;
-  const total = colunas.reduce((s, c) => s + largura(c), 0);
-  // largura útil em px (96 dpi): a do papel menos as margens
-  const folha = PAPEIS[cfg.papel ?? PAPEL_PADRAO];
-  const util = ((cfg.paisagem ? folha.alt : folha.larg) - m.esq - m.dir) * 96;
-  const escala = cfg.ajustarLargura && total > util ? util / total : 1;
+  const { escala } = folhaUtil(aba, cfg, r);
 
   // mesclagens: a 1ª célula da mesclagem em cada faixa de colunas (separadas pelas quebras) recebe colspan/rowspan
   // contando só as colunas daquela faixa; o texto fica onde está a âncora; as outras células somem
@@ -111,12 +160,7 @@ thead{display:table-header-group}
 
   // quebras de página manuais (Layout → Quebras no Excel): linha nova começa página; coluna nova divide a tabela
   const quebrasL = new Set((aba.preservado?.quebrasLinhas ?? []).filter((l) => l > r.l1 && l <= r.l2));
-  const blocos: number[][] = [[]];
-  const quebrasC = new Set(aba.preservado?.quebrasColunas ?? []);
-  for (const c of colunas) {
-    if (quebrasC.has(c) && blocos.at(-1)!.length) blocos.push([]);
-    blocos.at(-1)!.push(c);
-  }
+  const blocos = paginasDeColunas(aba, cfg, r);
 
   const linha = (l: number, cols: number[] = colunas, quebra = false): string => {
     const alt = aba.alturasLinhas.get(l) ?? aba.alturaPadrao;
@@ -205,8 +249,7 @@ thead{display:table-header-group}
   const cols = blocos[0]!.map((c) => `<col style="width:${largura(c)}px">`).join("");
   const zoom = escala < 1 ? ` style="zoom:${escala.toFixed(4)}"` : "";
 
-  // gráficos e imagens: posição na área = posição na planilha menos a do canto da área
-  let flutuantes = "";
+  // gráficos e imagens: posição na página = posição na planilha menos a do canto dela
   const altTotal = (de: number, ate: number): number => {
     let h = 0;
     for (let l = de; l <= ate; l++) if (!aba.ocultaLinhas.has(l)) h += aba.alturasLinhas.get(l) ?? aba.alturaPadrao;
@@ -214,23 +257,30 @@ thead{display:table-header-group}
   };
   const altCab = rep && (rep.l2 < r.l1 || rep.l1 > r.l2) ? altTotal(rep.l1, rep.l2) : 0;
   const altArea = altTotal(r.l1, r.l2);
-  if (objetos.length) {
-    const canto = posicaoAbsoluta(aba, { l: r.l1, c: r.c1, dx: 0, dy: 0 });
+  const flutuantesDe = (bloco: number[]): string => {
+    let flutuantes = "";
+    if (!objetos.length || !bloco.length) return flutuantes;
+    const canto = posicaoAbsoluta(aba, { l: r.l1, c: bloco[0]!, dx: 0, dy: 0 });
     for (const o of objetos) {
       const pos = posicaoAbsoluta(aba, o);
       const x = pos.x - canto.x;
       const y = pos.y - canto.y + altCab;
-      if (x + o.largura <= 0 || y + o.altura <= 0 || x >= largBloco(blocos[0]!) || y >= altArea + altCab) continue;
+      if (x + o.largura <= 0 || y + o.altura <= 0 || x >= largBloco(bloco) || y >= altArea + altCab) continue;
       flutuantes += `<img alt="" src="${esc(o.src)}" style="position:absolute;left:${Math.round(x)}px;top:${Math.round(y)}px;width:${Math.round(o.largura)}px;height:${Math.round(o.altura)}px">`;
     }
-  }
+    return flutuantes;
+  };
   const tabela = `<table><colgroup>${cols}</colgroup>${thead ? `<thead>${thead}</thead>` : ""}<tbody>${corpo}</tbody></table>`;
+  const flutuantes = flutuantesDe(blocos[0]!);
   const envolta = flutuantes ? `<div style="position:relative;width:${largBloco(blocos[0]!)}px;overflow:hidden">${tabela}${flutuantes}</div>` : tabela;
-  // as outras faixas de colunas (depois de uma quebra de coluna) saem em páginas seguintes; gráficos e imagens só na primeira
+  // as outras faixas de colunas saem em páginas seguintes
   let resto = "";
   for (const b of blocos.slice(1)) {
     const m2 = montar(b);
-    resto += `<table style="break-before:page;page-break-before:always"><colgroup>${b.map((c) => `<col style="width:${largura(c)}px">`).join("")}</colgroup>${m2.thead ? `<thead>${m2.thead}</thead>` : ""}<tbody>${m2.corpo}</tbody></table>`;
+    const fl = flutuantesDe(b);
+    const quebra = "break-before:page;page-break-before:always";
+    const t2 = `<table${fl ? "" : ` style="${quebra}"`}><colgroup>${b.map((c) => `<col style="width:${largura(c)}px">`).join("")}</colgroup>${m2.thead ? `<thead>${m2.thead}</thead>` : ""}<tbody>${m2.corpo}</tbody></table>`;
+    resto += fl ? `<div style="position:relative;width:${largBloco(b)}px;overflow:hidden;${quebra}">${t2}${fl}</div>` : t2;
   }
   return `${cabeca}<div${zoom}>${envolta}${resto}</div></body></html>`;
 }

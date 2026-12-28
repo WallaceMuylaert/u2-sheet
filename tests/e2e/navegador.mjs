@@ -2609,6 +2609,252 @@ await secao("Assistente de IA (servidor de mentira)", async () => {
   await p.close();
 });
 
+/** Troca a planilha da página por uma feita de texto separado por ";". */
+const comDados = async (p, csv) => {
+  await p.evaluate(async (t) => window.__v.abrir(new TextEncoder().encode(t), "dados.csv"), csv);
+  await p.waitForTimeout(150);
+};
+const guia = (p, nome) => p.getByRole("button", { name: nome, exact: true }).first().click();
+const caixaDe = (p, nome) => p.getByRole("dialog", { name: nome, exact: true });
+
+await secao("Análise: atingir meta, consolidar, filtro avançado, inválidos", async () => {
+  const p = await abrir();
+  p.setDefaultTimeout(8000);
+  await comDados(p, "Preço;10\nQtd;5\nTotal;");
+  await clicar(p, 2, 1);
+  await p.keyboard.type("=B1*B2");
+  await p.keyboard.press("Enter");
+  await clicar(p, 2, 1);
+  await guia(p, "Dados");
+  await p.getByRole("button", { name: "Atingir meta" }).click();
+  let c = caixaDe(p, "Atingir meta");
+  ok((await c.getByLabel("Célula com a fórmula").inputValue()) === "B3", "Atingir meta já traz a célula da fórmula");
+  await c.getByLabel("Valor desejado").fill("abc");
+  await c.getByLabel("Mudando a célula").fill("B1");
+  await c.getByRole("button", { name: "OK" }).click();
+  ok((await c.getByRole("alert").innerText()).includes("escreva um número"), "valor que não é número: avisa e a caixa continua aberta");
+  await c.getByLabel("Valor desejado").fill("120");
+  await c.getByRole("button", { name: "OK" }).click();
+  await p.getByRole("button", { name: "Aplicar", exact: true }).click();
+  ok((await celula(p, 0, 1)).valor === 24 && (await celula(p, 2, 1)).valor === 120, "acha 24 e a fórmula dá 120");
+  await p.keyboard.press("Control+z");
+  ok((await celula(p, 0, 1)).valor === 10, "Ctrl+Z volta o valor de antes");
+
+  await comDados(p, "Item;Jan;;Item;Jan\nBola;1;;Rede;5\nRede;2;;Bola;7");
+  await clicar(p, 5, 0);
+  await p.getByRole("button", { name: "Consolidar" }).click();
+  c = caixaDe(p, "Consolidar");
+  await c.getByLabel("Intervalos").fill("A1:B3\nD1:E3");
+  await c.getByRole("button", { name: "OK" }).click();
+  ok((await celula(p, 6, 0))?.valor === "Bola" && (await celula(p, 6, 1))?.valor === 8 && (await celula(p, 7, 1))?.valor === 7, "Consolidar soma pelos rótulos, em qualquer ordem");
+
+  await comDados(p, "Nome;Idade;;Idade\nAna;30;;>25\nBia;20;;\nCaio;40;;");
+  await clicar(p, 0, 0);
+  await p.getByRole("button", { name: "Filtro avançado" }).click();
+  c = caixaDe(p, "Filtro avançado");
+  ok((await c.getByRole("textbox", { name: "Lista" }).inputValue()) === "A1:B4", "a lista em volta da célula já vem escrita");
+  await c.getByRole("textbox", { name: "Critérios" }).fill("D1:D2");
+  await c.getByRole("button", { name: "OK" }).click();
+  ok((await p.evaluate(() => [...window.__v.planilha.abas[0].ocultaLinhas].join())) === "2", "Filtro avançado esconde só a linha que não passa");
+  await p.keyboard.press("Control+z");
+  ok((await p.evaluate(() => window.__v.planilha.abas[0].ocultaLinhas.size)) === 0, "Ctrl+Z mostra de novo");
+
+  await p.evaluate(() => { window.__v.planilha.abas[0].validacoes = [{ intervalos: [{ l1: 1, c1: 1, l2: 3, c2: 1 }], tipo: "whole", operador: "lessThan", formula1: "35", permitirVazio: true, mostrarSeta: true, mostrarErro: false }]; });
+  await p.getByRole("button", { name: "Dados inválidos" }).click();
+  await p.getByText("Circular dados inválidos", { exact: true }).click();
+  await p.waitForTimeout(150);
+  const vermelhos = () => p.evaluate(() => {
+    const cv = document.querySelector("canvas"); const d = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data;
+    let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 210 && d[i + 1] < 60 && d[i + 2] < 70) n++;
+    return n;
+  });
+  ok((await vermelhos()) > 40, "o dado fora da regra fica circulado de vermelho");
+  await clicar(p, 3, 1);
+  await p.keyboard.type("33");
+  await p.keyboard.press("Enter");
+  await p.waitForTimeout(150);
+  ok((await vermelhos()) < 10, "corrigir o dado tira o círculo");
+  ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
+  await p.close();
+});
+
+await secao("Fórmulas: inserir função, mostrar fórmulas, erros, cálculo manual", async () => {
+  const p = await abrir();
+  p.setDefaultTimeout(8000);
+  await comDados(p, "1\n2\n3");
+  await clicar(p, 3, 0);
+  await p.keyboard.type("=A1/0");
+  await p.keyboard.press("Enter");
+  await clicar(p, 4, 0);
+  await p.keyboard.press("Shift+F3");
+  let c = caixaDe(p, "Inserir função");
+  await c.getByLabel("Procurar").fill("soma os numeros");
+  ok((await c.getByLabel("Funções").locator("option").first().innerText()) === "SOMA", "acha a função pelo que ela faz, sem acento");
+  await c.getByLabel("número").fill("A1:A3");
+  await p.keyboard.press("Enter");
+  ok((await celula(p, 4, 0)).formula === "SUM(A1:A3)" && (await celula(p, 4, 0)).valor === 6, "grava =SOMA(A1:A3)");
+  // no meio de uma fórmula, pelo fx da barra
+  await clicar(p, 0, 2);
+  await p.keyboard.type("=1+");
+  ok((await p.locator("[data-u2-barra] input").nth(1).inputValue()) === "=1+", "a barra de fórmulas acompanha o que se digita na célula");
+  await p.getByTitle("Inserir função").click();
+  c = caixaDe(p, "Inserir função");
+  await c.getByLabel("Procurar").fill("MÁXIMO");
+  await c.getByLabel("número").fill("A1:A3");
+  await c.getByRole("button", { name: "OK" }).click();
+  ok((await p.locator("[data-editor]").inputValue()) === "=1+MÁXIMO(A1:A3)", "a função entra onde estava o cursor, e a edição continua");
+  await p.keyboard.press("Enter");
+  ok((await celula(p, 0, 2)).valor === 4, "e a fórmula completa funciona");
+  // o campo da célula cresce com o texto
+  await clicar(p, 6, 0);
+  await p.keyboard.type("um texto bem mais comprido que a coluna estreita onde ele está");
+  const caixaTexto = await p.locator("[data-editor]").boundingBox();
+  ok(caixaTexto.width > 300, `o campo cresce com o texto (${Math.round(caixaTexto.width)} px)`);
+  await p.keyboard.press("Escape");
+
+  await guia(p, "Fórmulas");
+  await p.getByRole("button", { name: "Verificação de erros" }).click();
+  c = caixaDe(p, "Verificação de erros");
+  ok((await c.innerText()).includes("divide por zero") && (await endereco(p)) === "A4", "lista o erro, explica e vai até a célula");
+  await c.getByRole("button", { name: "OK" }).click();
+  await p.keyboard.press("Control+`");
+  ok(/showFormulas="1"/.test(await p.evaluate(() => window.__v.planilha.abas[0].preservado?.vista ?? "")), "Ctrl+` mostra as fórmulas");
+  await p.keyboard.press("Control+`");
+  ok(!/showFormulas/.test(await p.evaluate(() => window.__v.planilha.abas[0].preservado?.vista ?? "")), "de novo, volta aos resultados");
+
+  await p.getByRole("button", { name: "Opções de cálculo" }).click();
+  await p.getByText("Manual (F9)", { exact: true }).click();
+  await clicar(p, 0, 0);
+  await p.keyboard.type("10");
+  await p.keyboard.press("Enter");
+  ok((await celula(p, 4, 0)).valor === 6, "no manual, a soma espera");
+  await p.keyboard.press("F9");
+  ok((await celula(p, 4, 0)).valor === 15, "F9 refaz as contas");
+  ok(await p.evaluate(() => window.__lib.lerXlsx(window.__v.exportar("xlsx")).calculoManual === true), "o modo manual fica guardado no .xlsx");
+  ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
+  await p.close();
+});
+
+await secao("Início: inserir células, série, ir para especial, regras e mesclar através", async () => {
+  const p = await abrir();
+  p.setDefaultTimeout(8000);
+  await comDados(p, "1;a\n2;b\n;c");
+  await clicar(p, 0, 0);
+  await p.getByRole("button", { name: "Inserir", exact: true }).nth(1).click();
+  await p.getByText("Inserir células…", { exact: true }).click();
+  await caixaDe(p, "Inserir células").getByRole("button", { name: "OK" }).click();
+  ok(!(await celula(p, 0, 0)) && (await celula(p, 1, 0)).valor === 1 && (await celula(p, 0, 1)).valor === "a", "Inserir células empurra só a coluna");
+  await p.keyboard.press("Control+z");
+  await p.getByRole("button", { name: "Preencher", exact: true }).click();
+  await p.getByText("Série…", { exact: true }).click();
+  let c = caixaDe(p, "Série");
+  await c.getByLabel("Incremento").fill("5");
+  await c.getByLabel("Limite").fill("16");
+  await c.getByRole("button", { name: "OK" }).click();
+  ok((await celula(p, 3, 0)).valor === 16 && !(await celula(p, 4, 0)), "Série vai de 5 em 5 até o limite");
+  await p.keyboard.press("Control+z");
+  await p.getByRole("button", { name: "Classificar e filtrar" }).click();
+  await p.getByText("Ir para especial…", { exact: true }).click();
+  c = caixaDe(p, "Ir para especial");
+  await c.getByLabel("Selecionar").selectOption("textos");
+  await c.getByRole("button", { name: "OK" }).click();
+  ok(JSON.stringify(await p.evaluate(() => window.__v.selecao.intervalo)) === '{"l1":0,"c1":1,"l2":2,"c2":1}', "Ir para especial seleciona os textos");
+
+  await p.evaluate(() => window.__v.formatarCondicional("igual", ["b"]));
+  await p.evaluate(() => window.__v.formatarCondicional("maior", ["1"]));
+  await p.getByRole("button", { name: "Formatação condicional" }).click();
+  await p.getByText("Gerenciar regras…", { exact: true }).click();
+  c = caixaDe(p, "Gerenciar regras");
+  ok((await c.locator("[data-u2-regra]").count()) === 2, "o gerenciador lista as regras");
+  await c.getByRole("button", { name: "Descer a regra" }).first().click();
+  await c.getByLabel("Aplica-se a").first().fill("A1:B9");
+  await c.getByRole("button", { name: "Excluir a regra" }).nth(1).click();
+  await c.getByRole("button", { name: "OK" }).click();
+  ok(await p.evaluate(() => { const r = window.__v.planilha.abas[0].condicionais; return r.length === 1 && r[0].intervalos[0].l2 === 8 && r[0].operador === "equal"; }), "reordena, muda onde se aplica e exclui");
+  await p.keyboard.press("Control+z");
+  ok((await p.evaluate(() => window.__v.planilha.abas[0].condicionais.length)) === 2, "Ctrl+Z desfaz tudo de uma vez");
+
+  await clicar(p, 4, 0);
+  await p.keyboard.press("Shift+ArrowRight");
+  await p.keyboard.press("Shift+ArrowDown");
+  await p.getByRole("button", { name: "Formatar", exact: true }).click();
+  await p.getByText("Mesclar através (cada linha)", { exact: true }).click();
+  ok((await p.evaluate(() => window.__v.planilha.abas[0].mesclagens.length)) === 2, "Mesclar através une cada linha separada");
+  ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
+  await p.close();
+});
+
+await secao("Exibir: páginas, zoom na seleção e congelar a primeira linha", async () => {
+  const p = await abrir();
+  p.setDefaultTimeout(8000);
+  await comDados(p, Array.from({ length: 80 }, (_, i) => Array.from({ length: 14 }, (_, j) => i * j).join(";")).join("\n"));
+  await guia(p, "Exibir");
+  const azuis = () => p.evaluate(() => {
+    const cv = document.querySelector("canvas"); const d = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data;
+    let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] === 31 && d[i + 1] === 78 && d[i + 2] === 158) n++;
+    return n;
+  });
+  const antes = await azuis();
+  await p.getByRole("button", { name: "Quebras de página" }).click();
+  await p.waitForTimeout(150);
+  ok((await azuis()) > antes + 200, "mostra onde as páginas começam");
+  await p.getByRole("button", { name: "Quebras de página" }).click();
+  await clicar(p, 2, 1);
+  await p.keyboard.press("Shift+ArrowRight");
+  await p.keyboard.press("Shift+ArrowDown");
+  await p.getByRole("button", { name: "Zoom na seleção" }).click();
+  ok((await p.evaluate(() => window.__v.zoom)) > 2, `o zoom aumenta até a seleção encher a tela (${await p.evaluate(() => window.__v.zoom)})`);
+  await p.getByRole("button", { name: "100%", exact: true }).or(p.getByRole("button", { name: "Voltar para 100%" })).first().click();
+  await guia(p, "Layout");
+  await p.getByRole("button", { name: "Congelar linha de cima" }).click();
+  ok(await p.evaluate(() => window.__v.planilha.abas[0].congelarLinhas === 1 && window.__v.planilha.abas[0].congelarColunas === 0), "congela só a linha de cima");
+  await p.getByRole("button", { name: "Congelar primeira coluna" }).click();
+  ok(await p.evaluate(() => window.__v.planilha.abas[0].congelarLinhas === 0 && window.__v.planilha.abas[0].congelarColunas === 1), "troca para a primeira coluna");
+  ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
+  await p.close();
+});
+
+await secao("Gráficos recomendados, tipos novos e gráfico dinâmico", async () => {
+  const p = await abrir();
+  p.setDefaultTimeout(8000);
+  await comDados(p, "Região;Cidade;Vendas\nSul;Porto;50\nSul;Lages;20\nNorte;Belém;30\nNorte;Manaus;10\nLeste;Vitória;25\nLeste;Serra;5");
+  await clicar(p, 0, 0);
+  await guia(p, "Inserir");
+  await p.getByRole("button", { name: "Recomendados" }).click();
+  const c = caixaDe(p, "Gráficos recomendados");
+  const n = await c.getByRole("option").count();
+  ok(n >= 2, `sugere ${n} gráficos com miniatura`);
+  await c.getByRole("option").nth(1).click();
+  await c.getByRole("button", { name: "OK" }).click();
+  ok((await p.evaluate(() => window.__v.planilha.abas[0].graficos.length)) === 1, "o escolhido entra na planilha");
+  await p.keyboard.press("Control+z");
+  for (const [menu, item, tipo] of [["Estatísticos", "Histograma", "histograma"], ["Estatísticos", "Pareto", "pareto"], ["Estatísticos", "Caixa (quartis)", "caixa"], ["Hierarquia e funil", "Treemap", "treemap"], ["Hierarquia e funil", "Explosão solar", "explosao"], ["Hierarquia e funil", "Funil", "funil"]]) {
+    await clicar(p, 0, 0);
+    await p.getByRole("button", { name: menu }).click();
+    await p.locator("[data-u2-item]").getByText(item, { exact: true }).or(p.locator("[data-u2-item]", { hasText: item })).first().click();
+    await p.waitForTimeout(80);
+    const certo = await p.evaluate((t) => window.__v.graficoSelecionado?.tipo === t && window.__lib.lerXlsx(window.__v.exportar("xlsx")).abas[0].graficos[0].tipo === t, tipo);
+    if (process.env.FOTOS) await p.screenshot({ path: `${process.env.FOTOS}/${tipo}.png` });
+    ok(certo, `${item}: entra, grava e volta igual`);
+    await p.keyboard.press("Control+z");
+  }
+  // gráfico dinâmico acompanha a tabela dinâmica
+  await clicar(p, 0, 0);
+  await p.getByRole("button", { name: "Tabela dinâmica" }).click();
+  const d = p.getByRole("dialog").first();
+  await d.waitFor();
+  await d.getByRole("button", { name: "OK" }).click();
+  await p.waitForFunction(() => window.__v.planilha.abas.length === 2);
+  await clicar(p, 0, 0);
+  await guia(p, "Inserir");
+  await p.getByRole("button", { name: "Gráfico dinâmico" }).click();
+  const g = await p.evaluate(() => { const x = window.__v.graficoSelecionado; return x && { dinamico: x.dinamico, valores: x.series[0].valores }; });
+  ok(g?.dinamico === true, `Gráfico dinâmico usa os dados da tabela dinâmica (${g?.valores})`);
+  ok(await p.evaluate(() => window.__lib.lerXlsx(window.__v.exportar("xlsx")).abas[1].graficos[0].dinamico === true), "continua dinâmico depois de salvar e abrir");
+  ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
+  await p.close();
+});
+
 await b.close();
 console.log(`\n${total - falhas}/${total} verificações ok`);
 process.exit(falhas ? 1 : 0);

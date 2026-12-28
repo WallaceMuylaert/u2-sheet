@@ -14,6 +14,7 @@ const PADROES: Record<Exclude<Idioma, "pt-BR">, Array<[RegExp, string]>> = {
   en: [
     [/^Agrupar \((\d+) formas\)$/, "Group ($1 shapes)"],
     [/^Cores do tema: (.+)$/, "Theme colors: $1"],
+    [/^(\d+) erros nesta aba$/, "$1 errors in this sheet"],
     [/^Segmentação: (.+)$/, "Slicer: $1"],
     [/^Limpar o filtro de (.+)$/, "Clear the $1 filter"],
     [/^Tirar a segmentação de (.+)$/, "Remove the $1 slicer"],
@@ -24,6 +25,7 @@ const PADROES: Record<Exclude<Idioma, "pt-BR">, Array<[RegExp, string]>> = {
   es: [
     [/^Agrupar \((\d+) formas\)$/, "Agrupar ($1 formas)"],
     [/^Cores do tema: (.+)$/, "Colores del tema: $1"],
+    [/^(\d+) erros nesta aba$/, "$1 errores en esta hoja"],
     [/^Segmentação: (.+)$/, "Segmentación: $1"],
     [/^Limpar o filtro de (.+)$/, "Borrar el filtro de $1"],
     [/^Tirar a segmentação de (.+)$/, "Quitar la segmentación de $1"],
