@@ -28,6 +28,8 @@ export interface AcoesEdicao {
   protegerPasta(): void;
   /** Abre (ou fecha) uma segunda janela da mesma planilha, ao lado. */
   novaJanela(): void;
+  /** Põe a coluna A à direita (ou de volta à esquerda). */
+  direitaParaEsquerda(): void;
   desfazer(): void;
   refazer(): void;
   salvar(): void;
@@ -272,6 +274,7 @@ const ICONES: Record<string, string> = {
   wordart: "M4 5h16v4 M12 5v14 M8 19h8 M4 5v4 M17 15l1 2.500 2.500 1-2.500 1-1 2.500-1-2.500-2.500-1 2.500-1z",
   equacao: "M3 13h3l3 7 4-16h8 M14 11l6 8 M20 11l-6 8",
   desenhar: "M4 20c4 0 3-5 6-5s1 4 4 4 M12 12l7-8 2 2-8 7z M12 12l-1 3 2-1.500",
+  daDireita: "M3 4h18v16H3z M15 4v16 M3 9h18 M12 14.500H6 M8.500 12L6 14.500 8.500 17",
   caixaTexto: "M4 4h16v16H4z M8 8h8 M12 8v8",
   formatar: "M4 4h12v12H4z M20 9l-7 7-1 4 4-1 7-7z",
   mini: "M3 6h18v12H3z M6 15l3-5 3 3 3-5 3 4",
@@ -909,6 +912,7 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
     botao("Nova janela", "A mesma planilha em duas janelas lado a lado: cada uma na sua aba e no seu lugar (clique de novo para fechar)", () => ed.novaJanela(), { icone: "copiar", grande: true, rotulo: "Nova janela" }),
     botao("Modos de exibição", "Guarda e mostra jeitos de ver a planilha: zoom, filtro, painéis, linhas e colunas ocultas", () => ed.ferramenta("modosDeExibicao"), { icone: "reexibir", grande: true, rotulo: "Modos de exibição" }),
   ] : [];
+  if (ed) daEdicao.push(botao("Da direita para a esquerda", "Põe a coluna A do lado direito, para árabe, hebraico e outras escritas da direita para a esquerda (clique de novo para voltar)", () => ed.direitaParaEsquerda(), { icone: "daDireita", grande: true, rotulo: "Direita → esquerda" }));
   const exibir = [grupo(bMenos, bZoom, bMais, bZoomSel), grupo(bPaginas, bDividir, ...daEdicao), grupo(bGrade, bCab, bBarra), grupo(bTema, ...(bIdioma ? [bIdioma] : []))];
 
   const nomes = ["Início", ...(ed ? ["Inserir", "Dados", "Fórmulas", "Revisão"] : []), "Layout", "Exibir"];

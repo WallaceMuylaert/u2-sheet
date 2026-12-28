@@ -176,6 +176,8 @@ export interface Grafico {
 
 export interface Aba {
   nome: string;
+  /** A coluna A fica do lado direito (árabe, hebraico, persa…). */
+  direitaParaEsquerda?: boolean | undefined;
   /** Como a aba fica em cada modo de exibição personalizado (`Planilha.vistas`). Lista trocada por inteiro. */
   vistas?: VistaDaAba[] | undefined;
   /** Plano de fundo: a imagem se repete atrás das células; não é impressa (como no Excel). */

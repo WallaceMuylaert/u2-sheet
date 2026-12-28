@@ -185,7 +185,8 @@ function folhaDaAba(aba: Aba, estilo: (c: Celula | undefined) => number, isst: (
   const ultimaC = Math.max(0, Math.min(MAX_COLUNAS, aba.colunas) - 1);
   out.push(...rec(0x94, [...u32(0), ...u32(ultimaL), ...u32(0), ...u32(ultimaC)]));
   // vista: grade, cabeçalhos e o painel congelado
-  const flags = (aba.mostrarGrade ? 0x0004 : 0) | 0x0020 | 0x0010 | (primeira ? 0x0100 : 0);
+  // na ordem do sheetView: grade, cabeçalhos, zeros, da direita para a esquerda, aba escolhida, régua, tópicos, cor padrão da grade
+  const flags = (aba.mostrarGrade ? 0x0004 : 0) | 0x0008 | 0x0010 | (aba.direitaParaEsquerda ? 0x0020 : 0) | (primeira ? 0x0040 : 0) | 0x0080 | 0x0100 | 0x0200;
   out.push(...rec(0x85), ...rec(0x89, [...u16(flags), ...u32(0), ...u32(0), ...u32(0), 64, 0, ...u16(100), ...u16(0), ...u16(0), ...u16(0), ...u32(0)]));
   if (aba.congelarLinhas > 0 || aba.congelarColunas > 0) {
     out.push(...rec(0x97, [...f64(aba.congelarColunas), ...f64(aba.congelarLinhas), ...u32(aba.congelarLinhas), ...u32(aba.congelarColunas), ...u32(aba.congelarLinhas && aba.congelarColunas ? 0 : aba.congelarLinhas ? 2 : 1), 0x03]));

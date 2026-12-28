@@ -1,4 +1,5 @@
 /** Impressão: monta uma página HTML com a aba (ou a área de impressão) para o navegador imprimir ou salvar em PDF. */
+import { daDireita } from "./formas";
 import { PAPEIS, PAPEL_PADRAO } from "./papel";
 import { cssDeCabecalhoRodape } from "./cabecalho";
 import type { Aba, Borda, ConfigImpressao, Estilo, Intervalo } from "./model";
@@ -203,8 +204,8 @@ thead{display:table-header-group}
       const fundo = ef?.fundo ?? est?.fundo;
       if (fundo) css.push(`background:${fundo}`);
       let al = est?.alinhamentoH ?? "general";
-      if (al === "general") al = typeof cel?.valor === "number" ? "right" : typeof cel?.valor === "boolean" || cel?.erro ? "center" : "left";
-      if (al !== "left") css.push(`text-align:${al === "fill" ? "left" : al}`);
+      if (al === "general") al = typeof cel?.valor === "number" ? "right" : typeof cel?.valor === "boolean" || cel?.erro ? "center" : daDireita(cel?.texto ?? "") ? "right" : "left";
+      if (al !== "left" || aba.direitaParaEsquerda) css.push(`text-align:${al === "fill" ? "left" : al}`);
       const lados = { esq: "left", dir: "right", cima: "top", baixo: "bottom" } as const;
       for (const lado of ["esq", "dir", "cima", "baixo"] as const) {
         const b = cssBorda(ef?.bordas?.[lado] ?? est?.bordas[lado]);
@@ -244,6 +245,7 @@ thead{display:table-header-group}
     }
     return { thead, corpo };
   };
+  const dir = aba.direitaParaEsquerda ? ' dir="rtl"' : "";
   const { thead, corpo } = montar(blocos[0]!);
   const largBloco = (cols: number[]): number => cols.reduce((s, c) => s + largura(c), 0);
   const cols = blocos[0]!.map((c) => `<col style="width:${largura(c)}px">`).join("");
@@ -266,11 +268,11 @@ thead{display:table-header-group}
       const x = pos.x - canto.x;
       const y = pos.y - canto.y + altCab;
       if (x + o.largura <= 0 || y + o.altura <= 0 || x >= largBloco(bloco) || y >= altArea + altCab) continue;
-      flutuantes += `<img alt="" src="${esc(o.src)}" style="position:absolute;left:${Math.round(x)}px;top:${Math.round(y)}px;width:${Math.round(o.largura)}px;height:${Math.round(o.altura)}px">`;
+      flutuantes += `<img alt="" src="${esc(o.src)}" style="position:absolute;${aba.direitaParaEsquerda ? "right" : "left"}:${Math.round(x)}px;top:${Math.round(y)}px;width:${Math.round(o.largura)}px;height:${Math.round(o.altura)}px">`;
     }
     return flutuantes;
   };
-  const tabela = `<table><colgroup>${cols}</colgroup>${thead ? `<thead>${thead}</thead>` : ""}<tbody>${corpo}</tbody></table>`;
+  const tabela = `<table${dir}><colgroup>${cols}</colgroup>${thead ? `<thead>${thead}</thead>` : ""}<tbody>${corpo}</tbody></table>`;
   const flutuantes = flutuantesDe(blocos[0]!);
   const envolta = flutuantes ? `<div style="position:relative;width:${largBloco(blocos[0]!)}px;overflow:hidden">${tabela}${flutuantes}</div>` : tabela;
   // as outras faixas de colunas saem em páginas seguintes
@@ -279,7 +281,7 @@ thead{display:table-header-group}
     const m2 = montar(b);
     const fl = flutuantesDe(b);
     const quebra = "break-before:page;page-break-before:always";
-    const t2 = `<table${fl ? "" : ` style="${quebra}"`}><colgroup>${b.map((c) => `<col style="width:${largura(c)}px">`).join("")}</colgroup>${m2.thead ? `<thead>${m2.thead}</thead>` : ""}<tbody>${m2.corpo}</tbody></table>`;
+    const t2 = `<table${dir}${fl ? "" : ` style="${quebra}"`}><colgroup>${b.map((c) => `<col style="width:${largura(c)}px">`).join("")}</colgroup>${m2.thead ? `<thead>${m2.thead}</thead>` : ""}<tbody>${m2.corpo}</tbody></table>`;
     resto += fl ? `<div style="position:relative;width:${largBloco(b)}px;overflow:hidden;${quebra}">${t2}${fl}</div>` : t2;
   }
   return `${cabeca}<div${zoom}>${envolta}${resto}</div></body></html>`;

@@ -574,6 +574,9 @@ function escreverLetra(ctx: CanvasRenderingContext2D, p: Paragrafo, t: string, x
   ctx.restore();
 }
 
+/** O texto começa por uma letra de escrita da direita para a esquerda (árabe, hebraico…)? */
+export const daDireita = (t: string): boolean => /^[^\p{L}]*[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/u.test(t);
+
 /** Desenha a forma no retângulo dado (px de tela, já com a rolagem). */
 export function desenharForma(ctx: CanvasRenderingContext2D, f: Forma, r: { x: number; y: number; w: number; h: number }, fonte: string): void {
   if (f.grupo || (r.w <= 0 && r.h <= 0)) return; // a moldura do grupo não aparece: as partes já foram desenhadas

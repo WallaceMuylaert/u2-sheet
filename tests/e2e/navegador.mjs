@@ -505,6 +505,7 @@ await secao("Imagens e formatação condicional", async () => {
   const regras = () => p.evaluate(() => window.__v.planilha.abas[0].condicionais.length);
   ok((await regras()) === 7, "menu cria a regra 'maior que'");
   await clicar(p, 12, 1); // tira a seleção de cima das células medidas
+  await p.waitForTimeout(100); // a tela redesenha no quadro seguinte
   ok((await pixel(3, 2, 50, 3)) === "255,199,206", "a regra nova pinta quem passa de 250 (fora da barra de dados)");
   await p.keyboard.press("Control+z");
   ok((await regras()) === 6, "Ctrl+Z desfaz a regra");
@@ -3594,6 +3595,87 @@ await secao("Objetos: WordArt, equação e desenho à mão", async () => {
   ok((await endereco(p)) === "B2", "fechar o painel volta para as células");
   const volta = await p.evaluate(async () => { const v = window.__v; await v.abrir(v.exportar("xlsx"), "volta.xlsx"); return v.planilha.abas[0].preservado.formas.map((x) => (x.includes("oMath") ? "eq" : x.includes("textArchUp") ? "wa" : "?")).join(); });
   ok(volta === "wa,eq", `salva e abre de novo (${volta})`);
+  ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
+  await p.close();
+});
+
+await secao("Da direita para a esquerda", async () => {
+  const p = await abrir();
+  p.setDefaultTimeout(8000);
+  await comDados(p, "Nome;Valor;Texto bem comprido que passa para a vizinha\na;1;x\nb;2;y\nc;3;z");
+  await p.evaluate(() => { const v = window.__v; const a = v.planilha.abas[0]; for (let c = 0; c < 4; c++) a.largurasColunas.set(c, 100); });
+  await guia(p, "Exibir");
+  await p.getByRole("button", { name: "Da direita para a esquerda", exact: true }).click();
+  await p.waitForTimeout(100);
+  const o = await p.locator("canvas").first().boundingBox();
+  // x contado a partir da borda direita da grade (cabeçalho das linhas: 46 px)
+  const ponto = (l, c) => [o.x + o.width - 46 - c * 100 - 50, o.y + 24 + l * 20 + 10];
+  const clicarR = (l, c, op) => p.mouse.click(...ponto(l, c), op);
+  await clicarR(1, 1);
+  ok((await endereco(p)) === "B2", `a coluna A fica à direita (clique: ${await endereco(p)})`);
+  await p.keyboard.press("ArrowLeft");
+  ok((await endereco(p)) === "C2", "seta para a esquerda vai para a coluna seguinte");
+  await p.keyboard.press("ArrowRight");
+  await p.keyboard.press("ArrowRight");
+  ok((await endereco(p)) === "A2", "seta para a direita volta");
+  await p.keyboard.type("nova");
+  const ed = await p.locator("[data-editor]").boundingBox();
+  ok(Math.abs(ed.x + ed.width - (o.x + o.width - 46)) < 4, `o editor abre em cima da célula (${ed.x + ed.width} / ${o.x + o.width - 46})`);
+  await p.keyboard.press("Tab");
+  ok((await celula(p, 1, 0)).valor === "nova" && (await endereco(p)) === "B2", "escreve e o Tab segue para a próxima");
+  // o texto não sai espelhado: a mesma palavra ocupa os mesmos pontos que na planilha comum
+  const recorte = (x, w) => p.evaluate(([x, w]) => { const c = document.querySelector("canvas"); const d = c.getContext("2d").getImageData(x, 26, w, 17).data; let s = []; for (let y = 0; y < 17; y++) { let l = ""; for (let i = 0; i < w; i++) l += d[(y * w + i) * 4] < 110 ? "#" : "."; s.push(l); } return s; }, [x, w]);
+  const vira = (l) => l.map((t) => [...t].reverse().join(""));
+  const aparar = (l) => { const c = [...l[0]].map((_, i) => l.some((t) => t[i] === "#")); const a = c.indexOf(true); const b = c.lastIndexOf(true); return l.map((t) => t.slice(a, b + 1)).join("\n"); };
+  const rtl = aparar(vira(await recorte(50, 92)));
+  if (process.env.FOTOS) await p.screenshot({ path: `${process.env.FOTOS}/rtl.png` });
+  // selecionar arrastando
+  await p.mouse.move(...ponto(1, 0));
+  await p.mouse.down();
+  await p.mouse.move(...ponto(3, 2), { steps: 4 });
+  await p.mouse.up();
+  const sel = await p.evaluate(() => { const s = window.__v.selecao; return JSON.stringify(s.intervalo ?? s); });
+  ok(sel.includes('"c2":2') || sel.includes('"c":2'), `arrastar para a esquerda seleciona até a coluna C (${sel})`);
+  // largura da coluna A: arrastar a divisa para a esquerda alarga
+  await p.mouse.move(o.x + o.width - 146, o.y + 10);
+  await p.mouse.down();
+  await p.mouse.move(o.x + o.width - 186, o.y + 10, { steps: 4 });
+  await p.mouse.up();
+  const larg = await p.evaluate(() => window.__v.planilha.abas[0].largurasColunas.get(0));
+  ok(Math.abs(larg - 140) <= 2, `arrastar a divisa para a esquerda alarga a coluna (${larg})`);
+  await p.keyboard.press("Control+z");
+  // rolagem
+  const antes = await p.evaluate(() => document.querySelector("[data-u2-rolagem]").scrollLeft);
+  await p.mouse.move(o.x + 400, o.y + 300);
+  await p.mouse.wheel(-300, 0);
+  await p.waitForTimeout(200);
+  const depois = await p.evaluate(() => document.querySelector("[data-u2-rolagem]").scrollLeft);
+  ok(depois - antes > 250, `rolar para a esquerda avança nas colunas (${antes} → ${depois})`);
+  await p.mouse.wheel(600, 0);
+  await p.waitForTimeout(200);
+  // formas: arrastar segue o ponteiro
+  await clicarR(6, 2);
+  await p.evaluate(() => window.__v.inserirForma("rightArrow"));
+  await p.waitForTimeout(100);
+  const xml = () => p.evaluate(() => window.__v.planilha.abas[0].preservado.formas[0]);
+  const col = (x) => Number(/<xdr:col>(\d+)/.exec(x)[1]);
+  const c0 = col(await xml());
+  const [fx, fy] = [o.x + o.width - 46 - 200 - 75, o.y + 24 + 120 + 45];
+  const azul = ([x, y]) => p.evaluate(([x, y]) => { const c = document.querySelector("canvas"); const r = c.getBoundingClientRect(); const d = c.getContext("2d").getImageData(Math.round(r.right - x), Math.round(y - r.top), 1, 1).data; return d[2] > d[0] + 60; }, [x, y]);
+  ok((await azul([fx + 35, fy - 28])) && !(await azul([fx - 35, fy - 28])), "a seta para a direita continua apontando para a direita");
+  await p.mouse.move(fx, fy);
+  await p.mouse.down();
+  await p.mouse.move(fx - 100, fy, { steps: 4 });
+  await p.mouse.up();
+  ok(col(await xml()) === c0 + 1, `arrastar a forma para a esquerda leva para a coluna seguinte (${c0} → ${col(await xml())})`);
+  if (process.env.FOTOS) await p.screenshot({ path: `${process.env.FOTOS}/rtl2.png` });
+  // volta ao normal: tudo como antes
+  await p.getByRole("button", { name: "Da direita para a esquerda", exact: true }).click();
+  await p.waitForTimeout(100);
+  const ltr = aparar(await recorte(48, 92));
+  ok(ltr === rtl, "o texto é o mesmo nos dois sentidos, sem espelho");
+  await clicar(p, 1, 0);
+  ok((await endereco(p)) === "A2", "clique de novo no botão: a coluna A volta para a esquerda");
   ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
   await p.close();
 });

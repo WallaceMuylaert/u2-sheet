@@ -2,6 +2,18 @@
 
 Segue [Versionamento Semântico](https://semver.org/lang/pt-BR/). Enquanto a versão começa com `0.`, a API pode mudar entre versões.
 
+## [0.7.8] - 2026-12-28
+
+### Novo
+
+- **Da direita para a esquerda (Exibir):** a coluna A passa para o lado direito, para árabe, hebraico e persa. Cliques, setas, rolagem, seleção, painéis, formas e impressão acompanham. Lido e gravado em `.xlsx`, `.xlsb`, `.xls` e `.ods`.
+- Texto em árabe ou hebraico, sem alinhamento escolhido, encosta à direita e é escrito na ordem certa, em qualquer planilha.
+
+### Corrigido
+
+- Os `.xlsb` salvos saíam marcados como "da direita para a esquerda" e sem os cabeçalhos de linha e coluna.
+- Texto alinhado à direita que não cabe agora se espalha para as células vazias da esquerda, como no Excel.
+
 ## [0.7.7] - 2026-12-28
 
 ### Novo

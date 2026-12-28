@@ -58,7 +58,7 @@ function vazioComoVeio(nome: string, attrs: string | undefined): string | undefi
   return a ? `<${nome} ${a}/>` : undefined;
 }
 
-const VISTA = ["showFormulas", "showRowColHeaders", "showZeros", "rightToLeft", "zoomScale", "zoomScaleNormal"];
+const VISTA = ["showFormulas", "showRowColHeaders", "showZeros", "zoomScale", "zoomScaleNormal"];
 
 /** Lê o que vai em `Aba.preservado` a partir do XML da aba (sem as células). `avisar` recebe o que não será gravado. */
 export function lerPreservado(xml: string, avisar: (o: string) => void): Preservado {

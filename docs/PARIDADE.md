@@ -39,7 +39,7 @@ declaram 282 prontos. O programa não foi aberto. **O U2 não tem tudo o que ele
 | Revisão | ortografia, sinônimos, estatísticas da pasta, verificar acessibilidade | M | [x] |
 | Exibir | visualização de quebra de página, congelar só a linha de cima ou a primeira coluna, zoom na seleção | A | [x] |
 | Exibir | dividir a janela em painéis que rolam separados | A | [x] |
-| Exibir | modos de exibição personalizados, nova janela, da direita para a esquerda | B | [ ] |
+| Exibir | modos de exibição personalizados, nova janela, da direita para a esquerda | B | [x] |
 | Automação | gravar, editar e rodar macros próprias | B | [ ] |
 | Arquivo | exportar HTML, abrir SYLK, senha para modificar | B | [x] |
 | Idiomas | mais de 20 idiomas (a maioria só em parte; o U2 tem 3, completos) | B | [ ] |

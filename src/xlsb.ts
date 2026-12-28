@@ -393,6 +393,7 @@ export function lerXlsb(bytes: Uint8Array, opcoes: OpcoesXlsb = {}): Planilha {
           break;
         case 0x89: // BrtBeginWsView: grade ligada ou não
           if (n >= 2) aba.mostrarGrade = (d.getUint16(0, true) & 0x04) !== 0;
+          if (n >= 2 && d.getUint16(0, true) & 0x20) aba.direitaParaEsquerda = true;
           break;
         case 0x97: { // BrtPane: só painéis congelados
           if (n < 29) break;

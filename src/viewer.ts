@@ -32,7 +32,7 @@ import { criptografar, descriptografar, descriptografarSemPerguntar, estaCriptog
 import { celulaBloqueada, estruturaProtegida, intervalosDaCelula, intervalosEditaveis, protecaoDa, senhaConfere, senhaDaPastaConfere, senhaDoIntervaloConfere, xmlProtecao, xmlProtecaoDaPasta, restricaoDeModificar, senhaDeModificarConfere, xmlSenhaDeModificar, type IntervaloEditavel, type Permissao } from "./protecao";
 import { criarDialogoDinamica } from "./dialogoDinamica";
 import { calcularDinamica, compilarCalculado, DinamicaGrande, nomeDoCampo, origemAtual, preencherAba, rotulosDoCampo, type DefinicaoDinamica, type TipoDeLinha } from "./dinamica";
-import { alcanceDaSombra, desenharForma, ehLinha, lerFormas, pontosDoTracado, retanguloDaForma, type Forma, type Ponto2 } from "./formas";
+import { alcanceDaSombra, daDireita, desenharForma, ehLinha, lerFormas, pontosDoTracado, retanguloDaForma, type Forma, type Ponto2 } from "./formas";
 import { comParte, agruparFormas, comAparencia, comIdentidade, comPosicao, comTexto, copiaDaForma, desagruparForma, LINHAS, textoDaForma, xmlDaForma, xmlDoRisco } from "./formasEditar";
 import { criarDialogoForma, type MudancaDaForma } from "./dialogoForma";
 import { criarDialogoMinigrafico } from "./dialogoMinigrafico";
@@ -180,21 +180,24 @@ const alcas = (r: { x: number; y: number; w: number; h: number }): Array<[ModoGr
   ["sw", r.x, r.y + r.h], ["s", r.x + r.w / 2, r.y + r.h], ["se", r.x + r.w, r.y + r.h],
 ];
 /** As pontas de uma linha dentro do retângulo dela. */
-const pontasDaLinha = (f: Forma, r: Ret): [[number, number], [number, number]] => {
-  const xs = f.virarH ? [r.x + r.w, r.x] : [r.x, r.x + r.w];
+/** `rtl`: nas contas da aba espelhada, a direita da forma é a esquerda. */
+const pontasDaLinha = (f: Forma, r: Ret, rtl = false): [[number, number], [number, number]] => {
+  const xs = f.virarH !== rtl ? [r.x + r.w, r.x] : [r.x, r.x + r.w];
   const ys = f.virarV ? [r.y + r.h, r.y] : [r.y, r.y + r.h];
   return [[xs[0]!, ys[0]!], [xs[1]!, ys[1]!]];
 };
-const alcasDe = (g: Objeto, r: Ret): Array<[ModoGrafico, number, number]> => {
+const alcasDe = (g: Objeto, r: Ret, rtl = false): Array<[ModoGrafico, number, number]> => {
   if (g.tipo !== "forma") return alcas(r);
   if (g.forma.grupo) return alcas(r);
   if (g.forma.noGrupo) return []; // escolhida dentro do grupo: move-se e redimensiona-se o grupo
   if (!ehLinha(g.forma)) return [...alcas(r), ["girar", r.x + r.w / 2, r.y - ALCA_GIRAR]];
-  const [a, b] = pontasDaLinha(g.forma, r);
+  const [a, b] = pontasDaLinha(g.forma, r, rtl);
   return [["p1", ...a], ["p2", ...b]];
 };
 /** O ponto acerta o objeto? Linha: perto do traço. Forma vazada: só a borda, para dar para clicar nas células de dentro. */
-function acerta(g: Objeto, r: Ret, px: number, py: number, FOLGA = 6): boolean {
+function acerta(g: Objeto, r: Ret, x: number, py: number, FOLGA = 6, rtl = false): boolean {
+  const px = rtl ? 2 * r.x + r.w - x : x; // a forma aparece desvirada
+
   const dentro = (d: number): boolean => px >= r.x - d && px <= r.x + r.w + d && py >= r.y - d && py <= r.y + r.h + d;
   if (g.tipo !== "forma") return dentro(0);
   if (ehLinha(g.forma)) {
@@ -471,6 +474,7 @@ export class VisualizadorPlanilha {
     Object.assign(this.#rolagem.style, { position: "absolute", inset: "0", overflow: "auto" });
     this.#espaco = document.createElement("div");
     this.#rolagem.append(this.#espaco);
+    this.#rolagem.dataset.u2Rolagem = "";
     this.#area = area;
     this.#rolagem.tabIndex = 0;
     this.#rolagem.style.outline = "none";
@@ -498,6 +502,7 @@ export class VisualizadorPlanilha {
       this.#agendar();
     });
     this.#editor.enterKeyHint = "next";
+    this.#editor.dir = "auto";
     this.#editor.autocapitalize = "off";
     this.#editor.autocomplete = "off";
     area.dataset.u2Area = "";
@@ -509,7 +514,8 @@ export class VisualizadorPlanilha {
     this.#faixa = opcoes.faixa ? this.#criarFaixa() : null;
     this.#barraAbas.dataset.u2Abas = "";
     const estilos = document.createElement("style");
-    estilos.textContent = ESTILOS_COMPACTOS;
+    estilos.textContent = `${ESTILOS_COMPACTOS}
+[data-u2-area][data-u2-rtl],[data-u2-area][data-u2-rtl]>*:not(canvas):not([data-u2-rolagem]){transform:scaleX(-1)}`;
     container.append(estilos);
     if (this.#faixa) container.append(this.#faixa.el);
     if (opcoes.assistente) {
@@ -1903,9 +1909,92 @@ export class VisualizadorPlanilha {
     }
   }
 
+  /** A aba aberta vai da direita para a esquerda? */
+  get #rtl(): boolean {
+    return this.#aba?.direitaParaEsquerda === true;
+  }
+
+  /**
+   * Da direita para a esquerda, a área da grade é espelhada por CSS e todas as contas continuam as mesmas: a posição do
+   * ponteiro é espelhada aqui, e no canvas só textos, imagens e objetos são desvirados (ver `#prepararEspelho`).
+   */
+  #clienteX(e: { clientX: number }): number {
+    if (!this.#rtl) return e.clientX;
+    const r = this.#rolagem.getBoundingClientRect();
+    return r.left + r.right - e.clientX;
+  }
+
+  /** Falso enquanto se desenha um objeto já desvirado inteiro. */
+  #espelhando = false;
+
+  #prepararEspelho(ctx: CanvasRenderingContext2D): void {
+    const rtl = this.#rtl;
+    if (this.#area.hasAttribute("data-u2-rtl") !== rtl) this.#area.toggleAttribute("data-u2-rtl", rtl);
+    this.#espelhando = rtl;
+    const c = ctx as { fillText?: unknown; strokeText?: unknown; drawImage?: unknown };
+    if (rtl === Object.hasOwn(ctx, "fillText")) return;
+    if (!rtl) {
+      delete c.fillText;
+      delete c.strokeText;
+      delete c.drawImage;
+      return;
+    }
+    const P = CanvasRenderingContext2D.prototype;
+    const letra = (f: typeof P.fillText) => (t: string, x: number, y: number, max?: number): void => {
+      if (!this.#espelhando) return max === undefined ? f.call(ctx, t, x, y) : f.call(ctx, t, x, y, max);
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(-1, 1);
+      // o texto continua para o mesmo lado das contas: o que ia para a direita agora vai para a esquerda da tela
+      const a = ctx.textAlign;
+      ctx.textAlign = a === "right" || a === "end" ? "left" : a === "center" ? "center" : "right";
+      if (max === undefined) f.call(ctx, t, 0, 0);
+      else f.call(ctx, t, 0, 0, max);
+      ctx.restore();
+    };
+    Object.assign(ctx, {
+      fillText: letra(P.fillText), strokeText: letra(P.strokeText),
+      drawImage: (img: CanvasImageSource, ...n: number[]): void => {
+        const desenhar = P.drawImage as (...a: unknown[]) => void;
+        if (!this.#espelhando || n.length < 4) return desenhar.call(ctx, img, ...n);
+        const [x, w] = n.length >= 8 ? [n[4]!, n[6]!] : [n[0]!, n[2]!];
+        ctx.save();
+        ctx.translate(2 * x + w, 0);
+        ctx.scale(-1, 1);
+        desenhar.call(ctx, img, ...n);
+        ctx.restore();
+      },
+    });
+  }
+
+  /** Desenha `f` como ele é, sem espelho, no mesmo retângulo. */
+  #desvirado(ctx: CanvasRenderingContext2D, r: { x: number; w: number }, f: () => void): void {
+    if (!this.#espelhando) return f();
+    ctx.save();
+    ctx.translate(2 * r.x + r.w, 0);
+    ctx.scale(-1, 1);
+    this.#espelhando = false;
+    try {
+      f();
+    } finally {
+      this.#espelhando = true;
+      ctx.restore();
+    }
+  }
+
+  /** Exibir → Da direita para a esquerda. */
+  alternarDireitaParaEsquerda(): void {
+    const aba = this.#aba;
+    if (!aba || !this.#editavel) return;
+    this.#confirmarEdicao();
+    const antes = aba.direitaParaEsquerda;
+    const por = (x: boolean | undefined): void => void (x ? (aba.direitaParaEsquerda = true) : delete aba.direitaParaEsquerda);
+    this.#executar({ rotulo: "Da direita para a esquerda", afetadas: [], fazer: () => por(!antes), desfazer: () => por(antes) });
+  }
+
   #pontoDe(e: MouseEvent): { px: number; py: number } {
     const r = this.#rolagem.getBoundingClientRect();
-    return { px: (e.clientX - r.left) / this.#zoom, py: (e.clientY - r.top) / this.#zoom };
+    return { px: (this.#clienteX(e) - r.left) / this.#zoom, py: (e.clientY - r.top) / this.#zoom };
   }
 
   #botaoSob(e: MouseEvent, aba: Aba): number | null {
@@ -2460,7 +2549,7 @@ export class VisualizadorPlanilha {
     const { x } = this.#geo;
     const fc = Math.min(aba.congelarColunas, x.length - 1);
     const esquerda = this.#lc + x[m.c1]! - (m.c1 < fc ? 0 : this.#sx);
-    this.#posicionarFlutuante(caixa, r.left + esquerda * this.#zoom, r.top + ((b?.y ?? 0) + (b?.lado ?? 0)) * this.#zoom + 2);
+    this.#posicionarFlutuante(caixa, this.#rtl ? r.right - esquerda * this.#zoom - caixa.offsetWidth : r.left + esquerda * this.#zoom, r.top + ((b?.y ?? 0) + (b?.lado ?? 0)) * this.#zoom + 2);
     this.#fecharAoClicarFora(caixa);
     (itens.find((o) => o.getAttribute("aria-selected") === "true") ?? itens[0])?.focus();
   }
@@ -2567,7 +2656,7 @@ export class VisualizadorPlanilha {
     const py = this.#ac + y[m.l2 + 1]! - (m.l2 < fr ? 0 : this.#sy);
     this.#raiz.append(dica);
     this.#dica = dica;
-    dica.style.left = `${r.left + px * this.#zoom + 12}px`;
+    dica.style.left = `${this.#rtl ? r.right - px * this.#zoom - 12 - dica.offsetWidth : r.left + px * this.#zoom + 12}px`;
     dica.style.top = `${r.top + py * this.#zoom + 6}px`;
   }
 
@@ -2897,7 +2986,7 @@ export class VisualizadorPlanilha {
     const aba = this.#aba;
     if (!aba) return null;
     const r = this.#rolagem.getBoundingClientRect();
-    const px = (e.clientX - r.left) / this.#zoom;
+    const px = (this.#clienteX(e) - r.left) / this.#zoom;
     const py = (e.clientY - r.top) / this.#zoom;
     if (px < 0 || py < 0 || px > this.#cw || py > this.#ch) return null;
     const { x, y } = this.#geo;
@@ -2952,7 +3041,7 @@ export class VisualizadorPlanilha {
     }
     if (this.#arraste && aba) {
       const a = this.#arraste;
-      const atual = a.tipo === "col" ? e.clientX : e.clientY;
+      const atual = a.tipo === "col" ? this.#clienteX(e) : e.clientY;
       const novo = tamanhoArrastado(a.tamanho, (atual - a.inicio) / this.#zoom);
       (a.tipo === "col" ? aba.largurasColunas : aba.alturasLinhas).set(a.indice, novo);
       if (a.tipo === "col") {
@@ -2965,7 +3054,7 @@ export class VisualizadorPlanilha {
       return;
     }
     if (this.#selecionando) {
-      const alvo = this.#alvo({ clientX: e.clientX + this.#desvio.x, clientY: e.clientY + this.#desvio.y } as PointerEvent, true);
+      const alvo = this.#alvo({ clientX: e.clientX + this.#desvio.x * (this.#rtl ? -1 : 1), clientY: e.clientY + this.#desvio.y } as PointerEvent, true);
       if (alvo && this.#sel && this.#zonaInicial !== "canto") {
         const nf = this.#zonaInicial === "coluna" ? { l: LIM_LINHAS - 1, c: alvo.c } : this.#zonaInicial === "linha" ? { l: alvo.l, c: LIM_COLUNAS - 1 } : { l: alvo.l, c: alvo.c };
         if (!this.#foco || nf.l !== this.#foco.l || nf.c !== this.#foco.c) {
@@ -2978,7 +3067,7 @@ export class VisualizadorPlanilha {
     const d = this.#divisaSob(e);
     const sobGrafico = !d && aba && this.#editavel ? this.#sobGrafico(e, aba) : null;
     const sobLink = !d && !sobGrafico ? this.#mostrarNotaSob(e) : false;
-    this.#rolagem.style.cursor = sobLink && (!this.#editavel || e.ctrlKey || e.metaKey) ? "pointer" : d ? (d.tipo === "col" ? "col-resize" : "row-resize") : sobGrafico ? (sobGrafico.modo === "mover" ? "move" : CURSOR_ALCA[sobGrafico.modo]) : aba && this.#botaoSob(e, aba) !== null ? "pointer" : this.#sobAlca(e) ? "crosshair" : "default";
+    this.#rolagem.style.cursor = sobLink && (!this.#editavel || e.ctrlKey || e.metaKey) ? "pointer" : d ? (d.tipo === "col" ? "col-resize" : "row-resize") : sobGrafico ? (sobGrafico.modo === "mover" ? "move" : CURSOR_ALCA[this.#rtl ? (({ ne: "nw", nw: "ne", se: "sw", sw: "se" } as Partial<Record<ModoGrafico, ModoGrafico>>)[sobGrafico.modo] ?? sobGrafico.modo) : sobGrafico.modo]) : aba && this.#botaoSob(e, aba) !== null ? "pointer" : this.#sobAlca(e) ? "crosshair" : "default";
   }
 
   #soltar(e: PointerEvent): void {
@@ -3021,7 +3110,7 @@ export class VisualizadorPlanilha {
     const { tipo, antes, inicio, indice } = this.#arraste;
     this.#arraste = null;
     if (this.#rolagem.hasPointerCapture(e.pointerId)) this.#rolagem.releasePointerCapture(e.pointerId);
-    if (e.pointerType === "touch" && e.type === "pointerup" && Math.abs((tipo === "col" ? e.clientX : e.clientY) - inicio) < 4) {
+    if (e.pointerType === "touch" && e.type === "pointerup" && Math.abs((tipo === "col" ? this.#clienteX(e) : e.clientY) - inicio) < 4) {
       // a área da divisa é larga no toque: sem arrastar, era um toque no cabeçalho
       if (aba) {
         repor(tipo === "col" ? aba.largurasColunas : aba.alturasLinhas, indice, (tipo === "col" ? antes.larguras : antes.alturas).get(indice));
@@ -3046,7 +3135,7 @@ export class VisualizadorPlanilha {
       this.#arraste = {
         tipo: d.tipo,
         indice: d.indice,
-        inicio: d.tipo === "col" ? e.clientX : e.clientY,
+        inicio: d.tipo === "col" ? this.#clienteX(e) : e.clientY,
         tamanho: d.tipo === "col" ? x[d.indice + 1]! - x[d.indice]! : y[d.indice + 1]! - y[d.indice]!,
         antes: this.#fotoDaVista(aba),
       };
@@ -3181,7 +3270,7 @@ export class VisualizadorPlanilha {
     }
     const d = this.#dedoNoPainel;
     if (d && t?.rolou && !this.#selecionandoPorToque) {
-      this.#rolarX(this.#sx + (d.x - e.clientX) / this.#zoom);
+      this.#rolarX(this.#sx + ((d.x - e.clientX) * (this.#rtl ? -1 : 1)) / this.#zoom);
       this.#rolarY(this.#sy + (d.y - e.clientY) / this.#zoom);
       this.#dedoNoPainel = { x: e.clientX, y: e.clientY };
     }
@@ -3678,12 +3767,19 @@ export class VisualizadorPlanilha {
 
   /** Rodinha sobre um painel de cima ou da esquerda: rola só ele. */
   #rodinha(e: WheelEvent): void {
+    if (this.#rtl && e.deltaX && !e.ctrlKey && !e.metaKey && !e.shiftKey && !this.#divisao) {
+      // na área espelhada, o navegador rolaria de lado ao contrário
+      e.preventDefault();
+      const passo = e.deltaMode === 1 ? 20 : e.deltaMode === 2 ? 300 : 1;
+      this.#rolagem.scrollBy(-e.deltaX * passo, e.deltaY * passo);
+      return;
+    }
     if (!this.#divisao || e.ctrlKey || e.metaKey) return;
     const p = this.#painelSob(e);
     if (p.d && p.b) return; // o navegador cuida
     e.preventDefault();
     const passo = e.deltaMode === 1 ? 20 : e.deltaMode === 2 ? 300 : 1;
-    let [dx, dy] = [e.deltaX * passo, e.deltaY * passo];
+    let [dx, dy] = [e.deltaX * passo * (this.#rtl ? -1 : 1), e.deltaY * passo];
     if (e.shiftKey && !dx) [dx, dy] = [dy, 0];
     this.#noPainel(p, () => {
       if (dx) this.#rolarX(this.#sx + dx / this.#zoom);
@@ -4737,7 +4833,8 @@ export class VisualizadorPlanilha {
   /** Onde fica o quadradinho da caixa de seleção dentro da célula. */
   #quadradoDaCaixa(est: Estilo, r: { x: number; y: number; w: number; h: number }): { x: number; y: number; lado: number } {
     const lado = Math.max(6, Math.min(est.tamanho * PX * 0.95, r.h - 4, r.w - 4));
-    const x = est.alinhamentoH === "left" ? r.x + 3 : est.alinhamentoH === "right" ? r.x + r.w - lado - 3 : r.x + (r.w - lado) / 2;
+    const [esq, dir] = this.#rtl ? ["right", "left"] : ["left", "right"];
+    const x = est.alinhamentoH === esq ? r.x + 3 : est.alinhamentoH === dir ? r.x + r.w - lado - 3 : r.x + (r.w - lado) / 2;
     const y = est.alinhamentoV === "top" ? r.y + 2 : est.alinhamentoV === "center" ? r.y + (r.h - lado) / 2 : r.y + r.h - lado - 2;
     return { x, y, lado };
   }
@@ -5471,6 +5568,7 @@ export class VisualizadorPlanilha {
         const motivo = this.alinharObjetos(como);
         if (motivo) void this.#escolher("Alinhar", motivo, ["OK"]);
       },
+      direitaParaEsquerda: () => this.alternarDireitaParaEsquerda(),
       novaJanela: () => void (this.#segunda ? this.fecharNovaJanela() : this.novaJanela()),
       protegerPasta: () => void this.alternarProtecaoDaPasta(),
       bloquearCelulas: () => {
@@ -5597,7 +5695,7 @@ export class VisualizadorPlanilha {
     const aba = this.#aba;
     if (!aba) return;
     const ctrl = e.ctrlKey || e.metaKey;
-    const k = e.key;
+    const k = this.#rtl && e.key === "ArrowLeft" ? "ArrowRight" : this.#rtl && e.key === "ArrowRight" ? "ArrowLeft" : e.key;
     const ed = !!this.#editavel;
     if (!this.#sel && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "PageUp", "PageDown", "Tab", "Enter"].includes(k)) {
       this.#sel = { l: 0, c: 0 };
@@ -5841,7 +5939,7 @@ export class VisualizadorPlanilha {
   }
 
   #teclarEditor(e: KeyboardEvent): void {
-    const k = e.key;
+    const k = this.#rtl && e.key === "ArrowLeft" ? "ArrowRight" : this.#rtl && e.key === "ArrowRight" ? "ArrowLeft" : e.key;
     if (k === "Enter" && (e.ctrlKey || e.metaKey) && e.shiftKey) {
       e.preventDefault();
       e.stopPropagation();
@@ -6284,7 +6382,7 @@ export class VisualizadorPlanilha {
     const aba = this.#aba;
     if (!aba) return null;
     const r = this.#rolagem.getBoundingClientRect();
-    let px = (e.clientX - r.left) / this.#zoom;
+    let px = (this.#clienteX(e) - r.left) / this.#zoom;
     let py = (e.clientY - r.top) / this.#zoom;
     if (preso) {
       px = Math.min(Math.max(px, this.#lc + this.#bordaX(0)), this.#fimX - 1);
@@ -6729,6 +6827,7 @@ export class VisualizadorPlanilha {
     }
     const ctx = this.#canvas.getContext("2d");
     if (!ctx) return;
+    this.#prepararEspelho(ctx);
     ctx.setTransform(dpr * z, 0, 0, dpr * z, 0, 0);
     ctx.fillStyle = this.#t.fundo;
     ctx.fillRect(0, 0, w, h);
@@ -7461,7 +7560,8 @@ export class VisualizadorPlanilha {
       if (mini && this.#planilha && aparece(retangulo(l, c))) {
         let lim = limites.get(mini.g);
         if (!lim) limites.set(mini.g, (lim = limitesDoGrupo(this.#planilha, aba, mini.g)));
-        desenharSparkline(ctx, mini.g, valoresSparkline(this.#planilha, aba, mini.s), retangulo(l, c), lim);
+        const [p, q, limite] = [this.#planilha, retangulo(l, c), lim];
+        this.#desvirado(ctx, q, () => desenharSparkline(ctx, mini.g, valoresSparkline(p, aba, mini.s), q, limite));
       }
       const ef = efeito(l, c);
       if (ef?.barra && aparece(retangulo(l, c))) {
@@ -7487,7 +7587,7 @@ export class VisualizadorPlanilha {
       let mostrada = cel;
       if (ef) {
         if (ef.icone) {
-          if (aparece(r)) this.#icone(ctx, ef.icone, r.x + 9, r.y + r.h / 2);
+          if (aparece(r)) this.#desvirado(ctx, { x: r.x + 3, w: 12 }, () => this.#icone(ctx, ef.icone!, r.x + 9, r.y + r.h / 2));
           r = { ...r, x: r.x + 16, w: Math.max(0, r.w - 16) };
         }
         if (ef.esconderValor) continue;
@@ -7610,6 +7710,10 @@ export class VisualizadorPlanilha {
     if (est.caixa && typeof cel.valor === "boolean") {
       const q = this.#quadradoDaCaixa(est, r);
       ctx.save();
+      if (this.#espelhando) {
+        ctx.translate(2 * q.x + q.lado, 0);
+        ctx.scale(-1, 1); // o ✓ não vira
+      }
       const tinta = this.#corDoTexto(est);
       ctx.lineWidth = Math.max(1, q.lado / 12);
       ctx.strokeStyle = tinta;
@@ -7635,7 +7739,11 @@ export class VisualizadorPlanilha {
     ctx.fillStyle = cel.erro ? (this.#nomeTema === "escuro" ? "#ff6b6b" : "#c00") : this.#corDoTexto(est);
     ctx.textBaseline = "alphabetic";
     const ehNumero = typeof cel.valor === "number";
-    const h = est.alinhamentoH === "general" ? (ehNumero ? "right" : typeof cel.valor === "boolean" || cel.erro ? "center" : "left") : est.alinhamentoH;
+    const arabe = !ehNumero && daDireita(cel.texto);
+    ctx.direction = arabe ? "rtl" : "ltr";
+    const naTela = est.alinhamentoH === "general" ? (ehNumero ? "right" : typeof cel.valor === "boolean" || cel.erro ? "center" : arabe ? "right" : "left") : est.alinhamentoH;
+    // esquerda e direita são as da tela; nas contas da aba espelhada, trocam
+    const h = !this.#rtl ? naTela : naTela === "right" ? "left" : naTela === "left" || naTela === "fill" || naTela === "justify" ? "right" : naTela;
     const pad = 3;
     const medir = (t: string): number => ctx.measureText(t).width;
     const texto = ehNumero && !est.quebra ? textoDeNumero(medir, cel.texto, r.w - 2 * pad) : cel.texto;
@@ -7651,7 +7759,15 @@ export class VisualizadorPlanilha {
         extra += larg(cc);
         cc++;
       }
-      areaW = r.w + extra;
+      // encostado à direita: espalha para trás
+      let antes = 0;
+      cc = c - 1;
+      while (h === "right" && cc >= 0 && fx(cc) + larg(cc) > this.#lc && !aba.celulas.get(chave(l, cc))?.texto && antes + r.w < largTexto + 2 * pad) {
+        antes += larg(cc);
+        cc--;
+      }
+      areaX = r.x - antes;
+      areaW = r.w + extra + antes;
     }
 
     const rotacao = est.rotacao && est.rotacao !== 255 ? est.rotacao : 0;
@@ -7667,7 +7783,7 @@ export class VisualizadorPlanilha {
       const cx = h === "left" ? r.x + pad + ocupaW / 2 : h === "right" ? r.x + r.w - pad - ocupaW / 2 : r.x + r.w / 2;
       const cy = est.alinhamentoV === "top" ? r.y + ocupaH / 2 : est.alinhamentoV === "center" ? r.y + r.h / 2 : r.y + r.h - ocupaH / 2;
       ctx.translate(cx, cy);
-      ctx.rotate(-rad);
+      ctx.rotate(this.#espelhando ? rad : -rad);
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(texto.replace(/\n/g, " "), 0, desvio);
@@ -7801,7 +7917,7 @@ export class VisualizadorPlanilha {
     const alvo = this.#alvo(e);
     if (!alvo || (alvo.zona !== "linha" && alvo.zona !== "coluna")) return false;
     const r = this.#rolagem.getBoundingClientRect();
-    const px = (e.clientX - r.left) / this.#zoom;
+    const px = (this.#clienteX(e) - r.left) / this.#zoom;
     const py = (e.clientY - r.top) / this.#zoom;
     const { x, y } = this.#geo;
     const f = this.#dedo ? 8 : 0;
@@ -7896,11 +8012,13 @@ export class VisualizadorPlanilha {
       if (vivo?.tipo === "forma" && vivo.irmas === formas && vivo.forma.grupo && vivo.forma.indice === o.forma.indice) {
         // o grupo está sendo arrastado: a parte acompanha
         const g = o.forma.noGrupo;
-        Object.assign(o, { l: vivo.l, c: vivo.c, dx: vivo.dx + g.x * vivo.largura, dy: vivo.dy + g.y * vivo.altura, largura: g.w * vivo.largura, altura: g.h * vivo.altura });
+        Object.assign(o, { l: vivo.l, c: vivo.c, dx: vivo.dx + (aba.direitaParaEsquerda ? 1 - g.x - g.w : g.x) * vivo.largura, dy: vivo.dy + g.y * vivo.altura, largura: g.w * vivo.largura, altura: g.h * vivo.altura });
         continue;
       }
       const canto = posicaoAbsoluta(aba, o.forma.de);
-      o.dx += r.x - canto.x;
+      // o grupo aparece desvirado: por dentro, a parte da esquerda continua à esquerda
+      const inteiro = aba.direitaParaEsquerda ? retanguloDaForma(aba, { ...o.forma, noGrupo: undefined }).w : 0;
+      o.dx += aba.direitaParaEsquerda ? inteiro - (r.x - canto.x) - r.w : r.x - canto.x;
       o.dy += r.y - canto.y;
     }
     return formas;
@@ -7995,9 +8113,11 @@ export class VisualizadorPlanilha {
       ctx.beginPath();
       ctx.rect(r.clip[0], r.clip[1], Math.max(0, r.clip[2] - r.clip[0]), Math.max(0, r.clip[3] - r.clip[1]));
       ctx.clip();
-      if (g.tipo === "forma") desenharForma(ctx, g.forma, r, pilhaDeFonte("Calibri"));
-      else if (g.tipo === "imagem") this.#desenharImagem(ctx, g, r);
-      else desenharGrafico(ctx, g, dadosDoGrafico(planilha, this.#abaAtual, g), r, cores, fmt);
+      this.#desvirado(ctx, r, () => {
+        if (g.tipo === "forma") desenharForma(ctx, g.forma, r, pilhaDeFonte("Calibri"));
+        else if (g.tipo === "imagem") this.#desenharImagem(ctx, g, r);
+        else desenharGrafico(ctx, g, dadosDoGrafico(planilha, this.#abaAtual, g), r, cores, fmt);
+      });
       if (this.#marcadas.includes(g) && g !== this.#graficoSel && this.#editavel) {
         ctx.strokeStyle = this.#t.selecao;
         ctx.lineWidth = 1.5;
@@ -8009,7 +8129,7 @@ export class VisualizadorPlanilha {
         ctx.strokeStyle = this.#t.selecao;
         ctx.lineWidth = 2;
         if (g.tipo !== "forma" || !ehLinha(g.forma)) ctx.strokeRect(r.x, r.y, r.w, r.h);
-        for (const [modo, hx, hy] of alcasDe(g, r)) {
+        for (const [modo, hx, hy] of alcasDe(g, r, this.#rtl)) {
           ctx.fillStyle = this.#t.fundo;
           if (modo === "girar") {
             ctx.lineWidth = 1.5;
@@ -8089,20 +8209,20 @@ export class VisualizadorPlanilha {
     const lista = this.#objetosDe(aba);
     if (!lista.length) return null;
     const rb = this.#rolagem.getBoundingClientRect();
-    const px = (e.clientX - rb.left) / this.#zoom;
+    const px = (this.#clienteX(e) - rb.left) / this.#zoom;
     const py = (e.clientY - rb.top) / this.#zoom;
     const sel = this.#graficoSel;
     const folga = this.#dedo ? 16 : 6;
     if (sel && lista.includes(sel)) {
       const r = this.#retGrafico(aba, sel);
-      for (const [modo, hx, hy] of alcasDe(sel, r)) if (Math.abs(px - hx) <= folga && Math.abs(py - hy) <= folga) return { g: sel, modo };
+      for (const [modo, hx, hy] of alcasDe(sel, r, this.#rtl)) if (Math.abs(px - hx) <= folga && Math.abs(py - hy) <= folga) return { g: sel, modo };
     }
     for (let i = lista.length - 1; i >= 0; i--) {
       const g = lista[i]!;
       if (g.tipo === "forma" && g.forma.noGrupo) continue; // quem recebe o clique é o grupo; a parte, por #parteSob
       const r = this.#retGrafico(aba, g);
       const dentroDoPainel = px >= r.clip[0] && px <= r.clip[2] && py >= r.clip[1] && py <= r.clip[3];
-      if (dentroDoPainel && acerta(g, r, px, py, this.#dedo ? 14 : 6)) return { g, modo: "mover" };
+      if (dentroDoPainel && acerta(g, r, px, py, this.#dedo ? 14 : 6, this.#rtl)) return { g, modo: "mover" };
     }
     return null;
   }
@@ -8111,9 +8231,9 @@ export class VisualizadorPlanilha {
   #parteSob(e: MouseEvent, aba: Aba, o: Objeto): FormaNaTela | null {
     if (o.tipo !== "forma" || !(o.forma.grupo || o.forma.noGrupo)) return null;
     const rb = this.#rolagem.getBoundingClientRect();
-    const px = (e.clientX - rb.left) / this.#zoom;
+    const px = (this.#clienteX(e) - rb.left) / this.#zoom;
     const py = (e.clientY - rb.top) / this.#zoom;
-    return this.#formasDa(aba).filter((x) => x.forma.noGrupo && x.forma.indice === o.forma.indice && acerta(x, this.#retGrafico(aba, x), px, py, this.#dedo ? 14 : 6)).at(-1) ?? null;
+    return this.#formasDa(aba).filter((x) => x.forma.noGrupo && x.forma.indice === o.forma.indice && acerta(x, this.#retGrafico(aba, x), px, py, this.#dedo ? 14 : 6, this.#rtl)).at(-1) ?? null;
   }
 
   /** O grupo `o`, ou uma forma dele, é o que está selecionado? */
@@ -8155,7 +8275,7 @@ export class VisualizadorPlanilha {
     this.#arrasteGrafico = {
       g: alvo.g,
       modo: alvo.modo,
-      cx: e.clientX,
+      cx: this.#clienteX(e),
       cy: e.clientY,
       orig: { x: p.x, y: p.y, w: alvo.g.largura, h: alvo.g.altura },
       antes: { l: alvo.g.l, c: alvo.g.c, dx: alvo.g.dx, dy: alvo.g.dy, largura: alvo.g.largura, altura: alvo.g.altura },
@@ -8169,7 +8289,7 @@ export class VisualizadorPlanilha {
 
   #moverGrafico(e: PointerEvent, aba: Aba): void {
     const a = this.#arrasteGrafico!;
-    const dx = (e.clientX - a.cx) / this.#zoom;
+    const dx = (this.#clienteX(e) - a.cx) / this.#zoom;
     const dy = (e.clientY - a.cy) / this.#zoom;
     let { x, y, w, h } = a.orig;
     const m = a.modo;
@@ -8180,7 +8300,7 @@ export class VisualizadorPlanilha {
       // ângulo do ponteiro em volta do centro (a alça começa em cima, a 0°); Shift: de 15 em 15
       const ccx = a.cx;
       const ccy = a.cy + (a.orig.h / 2 + ALCA_GIRAR) * this.#zoom;
-      let graus = (Math.atan2(e.clientX - ccx, ccy - e.clientY) * 180) / Math.PI;
+      let graus = (Math.atan2((this.#clienteX(e) - ccx) * (this.#rtl ? -1 : 1), ccy - e.clientY) * 180) / Math.PI;
       if (e.shiftKey) graus = Math.round(graus / 15) * 15;
       const rot = Math.round((((a.forma!.rotacao ?? 0) + graus) % 360) + 360) % 360;
       a.g.forma = { ...a.forma!, rotacao: rot };
@@ -8191,7 +8311,7 @@ export class VisualizadorPlanilha {
       x += dx;
       y += dy;
     } else if ((m === "p1" || m === "p2") && a.g.tipo === "forma") {
-      const pontas = pontasDaLinha(a.forma!, a.orig);
+      const pontas = pontasDaLinha(a.forma!, a.orig, this.#rtl);
       const [fx, fy] = pontas[m === "p1" ? 1 : 0];
       const [ox, oy] = pontas[m === "p1" ? 0 : 1];
       let nx = Math.max(0, ox + dx);
@@ -8205,7 +8325,7 @@ export class VisualizadorPlanilha {
       }
       [x, y, w, h] = [Math.min(fx, nx), Math.min(fy, ny), Math.abs(nx - fx), Math.abs(ny - fy)];
       const [ini, fim] = m === "p1" ? [[nx, ny], [fx, fy]] : [[fx, fy], [nx, ny]];
-      a.g.forma = { ...a.forma!, virarH: fim[0]! < ini[0]!, virarV: fim[1]! < ini[1]! };
+      a.g.forma = { ...a.forma!, virarH: fim[0]! < ini[0]! !== this.#rtl, virarV: fim[1]! < ini[1]! };
     } else {
       if (m.includes("w")) {
         const nx = Math.min(x + dx, x + w - minW);
@@ -8671,7 +8791,10 @@ export class VisualizadorPlanilha {
       d.pontos = null;
       if (this.#rolagem.hasPointerCapture(e.pointerId)) this.#rolagem.releasePointerCapture(e.pointerId);
       if (p && e.type === "pointerup" && d.modo.tipo !== "borracha") {
-        this.#acrescentarForma(aba, xmlDoRisco(aba, p, d.modo.cor, d.modo.espessura, d.modo.tipo === "marcador" ? 0.5 : 1));
+        // o risco foi feito na tela espelhada, e a forma aparece desvirada no mesmo retângulo
+        const xs = p.map((q) => q[0]);
+        const eixo = Math.min(...xs) + Math.max(...xs);
+        this.#acrescentarForma(aba, xmlDoRisco(aba, this.#rtl ? p.map(([a, b]): Ponto2 => [eixo - a, b]) : p, d.modo.cor, d.modo.espessura, d.modo.tipo === "marcador" ? 0.5 : 1));
         this.#graficoSel = null;
       }
       this.#agendar();
@@ -8680,7 +8803,7 @@ export class VisualizadorPlanilha {
   }
 
   #apagarRisco(aba: Aba, px: number, py: number): void {
-    const o = this.#formasDa(aba).filter((x) => x.forma.tracado && !x.forma.fundo && !x.forma.noGrupo && !x.forma.oculto && acerta(x, this.#retGrafico(aba, x), px, py, this.#dedo ? 12 : 6)).at(-1);
+    const o = this.#formasDa(aba).filter((x) => x.forma.tracado && !x.forma.fundo && !x.forma.noGrupo && !x.forma.oculto && acerta(x, this.#retGrafico(aba, x), px, py, this.#dedo ? 12 : 6, this.#rtl)).at(-1);
     if (o) this.#trocarPreservado("Excluir forma", aba, { formas: aba.preservado?.formas?.filter((_, k) => k !== o.forma.indice) });
   }
 
@@ -8810,7 +8933,7 @@ export class VisualizadorPlanilha {
     const ctrl = e.ctrlKey || e.metaKey;
     const reta = ehLinha(o.forma);
     const passo = ctrl ? 1 : 10;
-    const anda = { ArrowLeft: [-passo, 0], ArrowRight: [passo, 0], ArrowUp: [0, -passo], ArrowDown: [0, passo] }[e.key];
+    const anda = { ArrowLeft: [-passo, 0], ArrowRight: [passo, 0], ArrowUp: [0, -passo], ArrowDown: [0, passo] }[this.#rtl && /^Arrow[LR]/.test(e.key) ? (e.key === "ArrowLeft" ? "ArrowRight" : "ArrowLeft") : e.key];
     if (o.forma.noGrupo && (anda || (ctrl && e.key.toLowerCase() === "d"))) {
       e.preventDefault(); // mover e duplicar valem para o grupo inteiro
       return true;

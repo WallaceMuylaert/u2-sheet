@@ -497,11 +497,12 @@ export function escreverOds(p: Planilha): Uint8Array {
       rows += `${r}</table:table-row>`;
     }
     despejarVazias();
-    return `<table:table table:name="${X(aba.nome)}" table:style-name="ta1">${formas}${cols}${rows}${condicionais}</table:table>`;
+    return `<table:table table:name="${X(aba.nome)}" table:style-name="${aba.direitaParaEsquerda ? "ta2" : "ta1"}">${formas}${cols}${rows}${condicionais}</table:table>`;
   });
 
   const automaticos = [
     '<style:style style:name="ta1" style:family="table" style:master-page-name="Default"><style:table-properties table:display="true" style:writing-mode="lr-tb"/></style:style>',
+    '<style:style style:name="ta2" style:family="table" style:master-page-name="Default"><style:table-properties table:display="true" style:writing-mode="rl-tb"/></style:style>',
     ...[...colunas].map(([w, n]) => `<style:style style:name="${n}" style:family="table-column"><style:table-column-properties fo:break-before="auto" style:column-width="${CM(w)}"/></style:style>`),
     ...[...linhas].map(([h, n]) => `<style:style style:name="${n}" style:family="table-row"><style:table-row-properties style:row-height="${CM(h)}" fo:break-before="auto" style:use-optimal-row-height="false"/></style:style>`),
     ...dados,

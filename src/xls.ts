@@ -687,6 +687,7 @@ export function lerXls(bytes: Uint8Array, opcoes: OpcoesXls = {}): Planilha {
           const g = d.getUint16(0, true);
           congelado = (g & 0x08) !== 0;
           aba.mostrarGrade = (g & 0x02) !== 0;
+          if (g & 0x40) aba.direitaParaEsquerda = true;
           break;
         }
         case 0x01b8: { // HLINK

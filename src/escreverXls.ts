@@ -308,7 +308,7 @@ function corpoDaAba(aba: Aba, p: Planilha, ixfe: (c: Celula | undefined) => numb
     s.registro(0x00e5, [...u16(parte.length), ...parte.flatMap((m) => [...u16(m.l1), ...u16(Math.min(m.l2, MAX_LINHAS - 1)), ...u16(m.c1), ...u16(Math.min(m.c2, MAX_COLUNAS - 1))])]);
   }
   const congela = aba.congelarLinhas > 0 || aba.congelarColunas > 0;
-  const grbit = 0x0002 * (aba.mostrarGrade ? 1 : 0) | 0x0004 | 0x0010 | 0x0020 | 0x0080 | (congela ? 0x0008 | 0x0100 : 0) | (p.abas[0] === aba ? 0x0600 : 0);
+  const grbit = 0x0002 * (aba.mostrarGrade ? 1 : 0) | 0x0004 | 0x0010 | 0x0020 | (aba.direitaParaEsquerda ? 0x0040 : 0) | 0x0080 | (congela ? 0x0008 | 0x0100 : 0) | (p.abas[0] === aba ? 0x0600 : 0);
   s.registro(0x023e, [...u16(grbit), ...u16(0), ...u16(0), ...u16(64), ...u16(0), ...u16(0), ...u16(0), ...u32(0)]);
   if (congela) s.registro(0x0041, [...u16(aba.congelarColunas), ...u16(aba.congelarLinhas), ...u16(aba.congelarLinhas), ...u16(aba.congelarColunas), aba.congelarLinhas && aba.congelarColunas ? 3 : aba.congelarLinhas ? 2 : 1, 0]);
   s.registro(0x000a, []);

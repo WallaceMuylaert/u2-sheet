@@ -280,6 +280,7 @@ function lerAba(nome: string, xmlCompleto: string, { compartilhadas, estilos, re
 
   const view = primeiro(xml, "sheetView");
   if (attr(view, "showGridLines") === "0" || attr(view, "showGridLines") === "false") aba.mostrarGrade = false;
+  if (["1", "true"].includes(attr(view, "rightToLeft") ?? "")) aba.direitaParaEsquerda = true;
   const pane = primeiro(view?.miolo ?? "", "pane");
   if (pane && /^frozen/.test(attr(pane, "state") ?? "")) {
     aba.congelarColunas = Number(attr(pane, "xSplit") ?? 0);

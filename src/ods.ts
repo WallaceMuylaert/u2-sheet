@@ -259,6 +259,7 @@ export function lerOds(bytes: Uint8Array, opcoes: OpcoesOds = {}): Planilha {
       tamanhos.set(nome, { altura: comprimento(attr(p, "row-height") ?? attr(p, "min-row-height")) ?? undefined });
     }
   }
+  const daDireita = new Set(els(conteudo, "style").filter((s) => attr(s, "family") === "table" && attr(primeiro(s.miolo, "table-properties"), "writing-mode") === "rl-tb").map((s) => attr(s, "name")));
   const ocultaDaTabela = new Set<string>();
   for (const s of els(conteudo, "style")) if (attr(s, "family") === "table" && attr(primeiro(s.miolo, "table-properties"), "display") === "false") ocultaDaTabela.add(attr(s, "name") ?? "");
 
@@ -269,6 +270,7 @@ export function lerOds(bytes: Uint8Array, opcoes: OpcoesOds = {}): Planilha {
     const ta = { attrs: t[1] ?? "", miolo: "" };
     const nome = attr(ta, "name") ?? "Planilha";
     const aba = b.aba(nome.slice(0, 31));
+    if (daDireita.has(attr(ta, "style-name") ?? "\0")) aba.direitaParaEsquerda = true;
     if (ocultaDaTabela.has(attr(ta, "style-name") ?? "\0")) aba.oculta = "hidden";
     const fz = congelar.get(nome);
     if (fz) {
