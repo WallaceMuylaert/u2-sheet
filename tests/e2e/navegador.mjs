@@ -2267,7 +2267,7 @@ await secao("Salvar como .xls e .xlsb", async () => {
 await secao("Idiomas: inglês, espanhol e região espanhola", async () => {
   const p = await abrir("&idioma=en");
   const guias = await p.locator("[data-u2-guias] button").allTextContents();
-  ok(JSON.stringify(guias) === JSON.stringify(["Home", "Insert", "Data", "Formulas", "Review", "Page Layout", "View"]), `com idioma inglês, as guias aparecem em inglês (${guias})`);
+  ok(JSON.stringify(guias) === JSON.stringify(["Home", "Insert", "Data", "Formulas", "Review", "Page Layout", "View", "Developer"]), `com idioma inglês, as guias aparecem em inglês (${guias})`);
   await p.getByRole("button", { name: "View", exact: true }).click();
   const bIdioma = p.getByRole("button", { name: "Language", exact: true });
   ok((await bIdioma.locator("svg path").first().getAttribute("d"))?.length > 10, "o botão Idioma tem ícone");
