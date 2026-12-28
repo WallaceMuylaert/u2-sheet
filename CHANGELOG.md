@@ -2,7 +2,7 @@
 
 Segue [Versionamento Semântico](https://semver.org/lang/pt-BR/). Enquanto a versão começa com `0.`, a API pode mudar entre versões.
 
-## [Não lançado]
+## [0.7.13] - 2026-12-28
 
 ### Novo
 
