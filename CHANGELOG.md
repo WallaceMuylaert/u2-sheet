@@ -2,6 +2,12 @@
 
 Segue [Versionamento Semântico](https://semver.org/lang/pt-BR/). Enquanto a versão começa com `0.`, a API pode mudar entre versões.
 
+## [Não lançado]
+
+### Novo
+
+- **Gráfico de mapa do Excel** agora aparece: em blocos, um quadrado por região, mais escuro onde o valor é maior, com a escala embaixo. Antes não aparecia. Sem mudança, volta ao arquivo como veio (com o desenho das regiões), e o Excel continua mostrando o mapa.
+
 ## [0.7.12] - 2026-12-28
 
 ### Novo

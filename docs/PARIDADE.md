@@ -44,7 +44,7 @@ declaram 282 prontos. O programa não foi aberto. **O U2 não tem tudo o que ele
 | Arquivo | exportar HTML, abrir SYLK, senha para modificar | B | [x] |
 | Idiomas | mais de 20 idiomas (a maioria só em parte; o U2 tem 3 completos e 24 em parte) | B | [x] |
 
-Ressalva: histograma, Pareto, caixa, treemap, explosão solar e funil são gravados no `.xlsx` como o gráfico comum mais parecido (o U2 reabre o original). Os que o Excel cria nesses tipos abrem e, sem mudança, voltam ao arquivo como vieram (falta o de mapa).
+Ressalva: histograma, Pareto, caixa, treemap, explosão solar e funil são gravados no `.xlsx` como o gráfico comum mais parecido (o U2 reabre o original). Os que o Excel cria nesses tipos abrem e, sem mudança, voltam ao arquivo como vieram, inclusive o de mapa.
 
 O que o **U2 tem e eles declaram não ter ou ter só em parte**:
 
@@ -228,7 +228,7 @@ Coisas que funcionam pela metade ou de um jeito diferente do Excel. Cada uma vir
 | Segmentação, linha do tempo, vínculos com outros arquivos, objetos incorporados, conexões de dados e gráficos desconhecidos | voltam ao salvar (`.xlsx`), mas não funcionam no U2: a segmentação do arquivo aparece só como um quadro com o nome; objetos incorporados e folhas só de gráfico não aparecem | [ ] |
 | Análise | o problema do Solver não vai para o arquivo; previsão, resumo de cenários e análise de dados são valores, que não se atualizam sozinhos | [ ] |
 | Gráficos modernos | histograma, Pareto, caixa, treemap, explosão solar e funil são salvos como o gráfico comum mais parecido (no U2 voltam iguais); os que vêm do Excel, sem mudança, voltam como vieram | [ ] |
-| Gráfico de mapa | não aparece (volta ao arquivo ao salvar) | [ ] |
+| Gráfico de mapa | aparece como mapa em blocos (um quadrado por região, a cor pelo valor), não com o contorno das regiões, que vem do Bing e fica no arquivo num formato próprio; sem mudança, volta ao arquivo como veio e o Excel mostra o mapa. Mudado, vai como barras para o Excel (no U2 continua mapa). Não dá para criar um mapa novo no U2 | [ ] |
 | Gráfico dinâmico | no Excel, é um gráfico comum | [ ] |
 | Ortografia e sinônimos | são listas pequenas; a opção `dicionario` liga um dicionário completo | [ ] |
 | Formatos antigos | não abre Excel 4 e anteriores; não grava `.xls` com senha; matrizes literais dos `.xls` e `.xlsb` não são lidas | [ ] |

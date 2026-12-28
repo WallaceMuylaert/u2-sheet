@@ -462,6 +462,29 @@ await secao("Gráficos (continuação)", async () => {
   await p.close();
 });
 
+await secao("Gráfico de mapa do Excel", async () => {
+  const { readFileSync } = await import("node:fs");
+  const bytes = [...readFileSync(new URL("../fixtures/mapa.xlsx", import.meta.url))];
+  const p = await abrir();
+  await p.evaluate(async (arr) => { await window.__v.abrir(new Uint8Array(arr)); }, bytes);
+  await p.waitForTimeout(400);
+  const g = await p.evaluate(() => window.__v.planilha.abas[0].graficos?.map((x) => [x.tipo, x.titulo]));
+  ok(JSON.stringify(g) === JSON.stringify([["mapa", "Processos por estado"]]), "o mapa abre como mapa");
+  ok((await p.evaluate(() => window.__v.planilha.naoGravados ?? null)) === null, "sem aviso de que algo se perde");
+  // o bloco de São Paulo (maior valor) sai mais escuro que o do Amazonas (menor)
+  const tons = await p.evaluate(() => {
+    const c = document.querySelector("canvas");
+    const ctx = c.getContext("2d");
+    const r = c.getBoundingClientRect();
+    const px = (x, y) => [...ctx.getImageData(Math.round((x - r.left) * (c.width / r.width)), Math.round((y - r.top) * (c.height / r.height)), 1, 1).data].slice(0, 3).reduce((a, b) => a + b, 0);
+    return [px(345, 245), px(445, 435)];
+  });
+  ok(tons[0] < tons[1], `o maior valor é o bloco mais escuro (${tons})`);
+  if (process.env.FOTOS) await p.screenshot({ path: `${process.env.FOTOS}/mapa.png` });
+  ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
+  await p.close();
+});
+
 await secao("Imagens e formatação condicional", async () => {
   const { readFileSync } = await import("node:fs");
   const bytes = [...readFileSync(new URL("../fixtures/condicional.xlsx", import.meta.url))];

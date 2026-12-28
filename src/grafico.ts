@@ -241,7 +241,7 @@ export function graficoDaSelecao(aba: Aba, i: Intervalo, tipo: TipoGrafico): Gra
 }
 
 /** Tipos que mostram uma série só. */
-const UMA_SERIE: ReadonlySet<TipoGrafico> = new Set<TipoGrafico>(["pizza", "cascata", "rosca", "histograma", "pareto", "treemap", "explosao", "funil"]);
+const UMA_SERIE: ReadonlySet<TipoGrafico> = new Set<TipoGrafico>(["pizza", "cascata", "rosca", "histograma", "pareto", "treemap", "explosao", "funil", "mapa"]);
 
 function novo(aba: Aba, i: Intervalo, tipo: TipoGrafico, series: SerieGrafico[], titulo: string | null): Grafico {
   const g: Grafico = {

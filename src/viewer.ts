@@ -8574,7 +8574,7 @@ export class VisualizadorPlanilha {
       const tTipo = document.createElement("select");
       tTipo.setAttribute("aria-label", "Tipo do gráfico");
       Object.assign(tTipo.style, campo);
-      opcoes(tTipo, [["coluna", "Colunas"], ["barra", "Barras"], ["linha", "Linhas"], ["area", "Áreas"], ["pizza", "Pizza"], ["dispersao", "Dispersão"], ["combinacao", "Combinação"], ["radar", "Radar"], ["bolhas", "Bolhas"], ["rosca", "Rosca"], ["acoes", "Ações"], ["histograma", "Histograma"], ["pareto", "Pareto"], ["caixa", "Caixa"], ["treemap", "Treemap"], ["explosao", "Explosão solar"], ["funil", "Funil"], ["cascata", "Cascata"]], g.tipo);
+      opcoes(tTipo, [["coluna", "Colunas"], ["barra", "Barras"], ["linha", "Linhas"], ["area", "Áreas"], ["pizza", "Pizza"], ["dispersao", "Dispersão"], ["combinacao", "Combinação"], ["radar", "Radar"], ["bolhas", "Bolhas"], ["rosca", "Rosca"], ["acoes", "Ações"], ["histograma", "Histograma"], ["pareto", "Pareto"], ["caixa", "Caixa"], ["treemap", "Treemap"], ["explosao", "Explosão solar"], ["funil", "Funil"], ["cascata", "Cascata"], ...(g.tipo === "mapa" ? [["mapa", "Mapa"] as [string, string]] : [])], g.tipo);
       const tLeg = document.createElement("select");
       tLeg.setAttribute("aria-label", "Legenda");
       Object.assign(tLeg.style, campo);

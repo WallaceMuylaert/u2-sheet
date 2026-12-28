@@ -72,10 +72,37 @@ describe("gráficos do formato novo do Excel", () => {
     expect(lerXlsx(z).abas[0]!.graficos![0]).toMatchObject({ tipo: "funil", series: [{ valores: "Dados!$C$3:$C$6" }] });
   });
 
-  it("mapa e lixo não quebram a leitura", () => {
-    expect(lerModerno(chartEx(serie("regionMap")))).toBeNull();
+  // o mapa como o Excel grava: valores em "colorVal" e o desenho das regiões (do Bing) guardado no próprio arquivo
+  const geografia = '<cx:layoutPr><cx:geography cultureLanguage="pt-BR" cultureRegion="BR" attribution="Powered by Bing"><cx:geoCache provider="{E9337A44-BEBE-4D9F-B70C-5C5E7DAFC167}"><cx:binaryData>QUJD+/9=</cx:binaryData></cx:geoCache></cx:geography></cx:layoutPr>';
+
+  it("mapa: lido com as regiões e os valores, para aparecer na tela", () => {
+    const p = abrir(serie("regionMap", 0, geografia), "colorVal");
+    const g = p.abas[0]!.graficos![0]!;
+    expect([g.tipo, g.titulo]).toEqual(["mapa", "Meu & gráfico"]);
+    expect(g.series[0]).toMatchObject({ valores: "Dados!$C$2:$C$5", categorias: "Dados!$A$2:$B$5" });
+    expect(dadosDoGrafico(p, 0, g).series[0]!.valores).toEqual([10, 4, 7, 5]);
+  });
+
+  it("mapa: sem mudança, volta ao arquivo como veio, com o desenho das regiões", () => {
+    const p = abrir(serie("regionMap", 0, geografia), "colorVal");
+    const volta = strFromU8(unzipSync(escreverXlsx(p))["xl/charts/chartEx1.xml"]!);
+    expect(volta).toContain('layoutId="regionMap"');
+    expect(volta).toContain('<cx:geoCache provider="{E9337A44-BEBE-4D9F-B70C-5C5E7DAFC167}"><cx:binaryData>QUJD+/9=</cx:binaryData></cx:geoCache>');
+    expect(lerXlsx(escreverXlsx(p)).abas[0]!.graficos![0]!.tipo).toBe("mapa");
+  });
+
+  it("mapa mudado: vai como barras para o Excel e volta como mapa no U2", () => {
+    const p = abrir(serie("regionMap", 0, geografia), "colorVal");
+    inserirLinhas(p.abas[0]!, 0, 1, p).fazer();
+    const z = escreverXlsx(p);
+    expect(unzipSync(z)["xl/charts/chartEx1.xml"]).toBeUndefined();
+    expect(strFromU8(unzipSync(z)["xl/charts/chart1.xml"]!)).toContain('<c:barDir val="bar"/>');
+    expect(lerXlsx(z).abas[0]!.graficos![0]).toMatchObject({ tipo: "mapa", series: [{ valores: "Dados!$C$3:$C$6" }] });
+  });
+
+  it("lixo não quebra a leitura", () => {
     expect(lerModerno("<cx:chartSpace/>")).toBeNull();
-    const p = abrir(serie("regionMap"));
-    expect(p.abas[0]!.graficos ?? []).toEqual([]);
+    expect(lerModerno(chartEx(serie("tipoQueNaoExiste")))).toBeNull();
+    expect(abrir(serie("tipoQueNaoExiste")).abas[0]!.graficos ?? []).toEqual([]);
   });
 });

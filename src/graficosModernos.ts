@@ -3,7 +3,7 @@ import { attr, decodificar, els, primeiro } from "./xml";
 
 /**
  * Gráficos que o Excel 2016 em diante guarda num formato à parte ("chartEx"): histograma, Pareto, caixa, treemap,
- * explosão solar, funil e cascata. Lidos para os tipos do U2; sem mudança, voltam ao arquivo como vieram.
+ * explosão solar, funil, cascata e mapa. Lidos para os tipos do U2; sem mudança, voltam ao arquivo como vieram.
  */
 
 export const NS_CHARTEX = "http://schemas.microsoft.com/office/drawing/2014/chartex";
@@ -30,9 +30,9 @@ export function exigencia(ancora: string, desenho: string): { prefixo: string; u
   return prefixo && uri ? { prefixo, uri } : { prefixo: "cx1", uri: "http://schemas.microsoft.com/office/drawing/2015/9/8/chartex" };
 }
 
-const LAYOUTS: Record<string, TipoGrafico> = { clusteredColumn: "histograma", boxWhisker: "caixa", treemap: "treemap", sunburst: "explosao", funnel: "funil", waterfall: "cascata" };
+const LAYOUTS: Record<string, TipoGrafico> = { clusteredColumn: "histograma", boxWhisker: "caixa", treemap: "treemap", sunburst: "explosao", funnel: "funil", waterfall: "cascata", regionMap: "mapa" };
 
-/** Lê o gráfico; null se for de um tipo que não temos (mapa) ou se os dados não derem para entender. */
+/** Lê o gráfico; null se for de um tipo que não temos ou se os dados não derem para entender. */
 export function lerModerno(xml: string, avisos: string[] = []): Pick<Grafico, "tipo" | "titulo" | "series" | "legenda" | "empilhado"> | null {
   const area = primeiro(xml, "plotArea");
   if (!area) return null;

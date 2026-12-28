@@ -58,7 +58,7 @@ function corDaSerie(miolo: string): string | undefined {
   return cor ? `#${cor[1]}` : undefined;
 }
 
-const TIPOS: ReadonlySet<string> = new Set<TipoGrafico>(["coluna", "barra", "linha", "area", "pizza", "dispersao", "radar", "bolhas", "combinacao", "cascata", "rosca", "acoes", "histograma", "pareto", "caixa", "treemap", "explosao", "funil"]);
+const TIPOS: ReadonlySet<string> = new Set<TipoGrafico>(["coluna", "barra", "linha", "area", "pizza", "dispersao", "radar", "bolhas", "combinacao", "cascata", "rosca", "acoes", "histograma", "pareto", "caixa", "treemap", "explosao", "funil", "mapa"]);
 
 export function lerGrafico(xml: string): Pick<Grafico, "tipo" | "titulo" | "series" | "legenda" | "empilhado" | "eixoMin" | "eixoMax" | "dinamico"> | null {
   const area = primeiro(xml, "plotArea");

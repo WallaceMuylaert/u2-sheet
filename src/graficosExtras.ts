@@ -6,8 +6,8 @@ import type { Grafico, SerieGrafico, TipoGrafico } from "./model";
  * rosca e ações: as contas, o desenho e a versão clássica equivalente que vai para o arquivo.
  */
 
-export type TipoExtra = "rosca" | "acoes" | "histograma" | "pareto" | "caixa" | "treemap" | "explosao" | "funil";
-const EXTRAS: ReadonlySet<string> = new Set<TipoExtra>(["rosca", "acoes", "histograma", "pareto", "caixa", "treemap", "explosao", "funil"]);
+export type TipoExtra = "rosca" | "acoes" | "histograma" | "pareto" | "caixa" | "treemap" | "explosao" | "funil" | "mapa";
+const EXTRAS: ReadonlySet<string> = new Set<TipoExtra>(["rosca", "acoes", "histograma", "pareto", "caixa", "treemap", "explosao", "funil", "mapa"]);
 export const ehExtra = (t: TipoGrafico): t is TipoExtra => EXTRAS.has(t);
 /** Os que não têm forma clássica própria: vão ao arquivo como o parente mais próximo, com a nossa marca. */
 export const semFormaClassica = (t: TipoGrafico): boolean => ehExtra(t) && t !== "rosca" && t !== "acoes";
@@ -195,7 +195,7 @@ export function comoClassico(g: Grafico, d: DadosGrafico, fmt: Formatador = curt
     andar(arvore(d), []);
     return { ...g, tipo: g.tipo === "treemap" ? "pizza" : "rosca", legenda: "r", series: [literal(d.series[0]?.nome ?? "", folhas.map((x) => x.nome), folhas.map((x) => x.valor), cor)] };
   }
-  if (g.tipo === "funil") return { ...g, tipo: "barra", empilhado: false, legenda: null };
+  if (g.tipo === "funil" || g.tipo === "mapa") return { ...g, tipo: "barra", empilhado: false, legenda: null };
   return g;
 }
 
@@ -246,6 +246,7 @@ export function desenharExtra(ctx: CanvasRenderingContext2D, g: Grafico, d: Dado
     case "explosao": return explosao(ctx, d, a, cores, f);
     case "treemap": return treemap(ctx, d, a, cores, fmt, f);
     case "funil": return funil(ctx, d, a, cores, fmt, f);
+    case "mapa": return mapa(ctx, d, a, cores, fmt, f);
     case "histograma": return histograma(ctx, d, a, cores, fmt, f);
     case "pareto": return desenharPareto(ctx, d, a, cores, fmt, f);
     case "caixa": return caixas(ctx, d, a, cores, fmt, f);
@@ -383,6 +384,59 @@ function funil(ctx: CanvasRenderingContext2D, d: DadosGrafico, a: Retangulo, cor
     ctx.textAlign = dentro ? "center" : "left";
     ctx.fillText(t, dentro ? meio : meio + w / 2 + 4, y + banda / 2);
   });
+}
+
+/**
+ * Mapa do Excel em blocos: um quadrado por região, mais escuro onde o valor é maior, e a escala embaixo. O contorno
+ * das regiões vem do Bing e fica guardado no arquivo num formato próprio; sem mudança, o mapa volta ao arquivo como veio.
+ */
+function mapa(ctx: CanvasRenderingContext2D, d: DadosGrafico, a: Retangulo, cores: CoresGrafico, fmt: Formatador, f: Ferramentas): void {
+  const s = d.series[0];
+  if (!s) return;
+  const regioes = d.categorias.map((nome, i) => ({ nome, v: s.valores[i] ?? null })).filter((x) => x.nome);
+  if (!regioes.length) return;
+  const vals = regioes.flatMap((x) => (x.v === null ? [] : [x.v]));
+  const min = vals.length ? Math.min(...vals) : 0;
+  const max = vals.length ? Math.max(...vals) : 0;
+  const hex = /^#([0-9a-f]{6})$/i.exec(s.cor)?.[1] ?? "2f6fb5";
+  const [r, g, b] = [0, 2, 4].map((k) => parseInt(hex.slice(k, k + 2), 16)) as [number, number, number];
+  // do quase branco (menor valor) à cor da série (maior)
+  const tom = (t: number): string => `rgb(${[r, g, b].map((c) => Math.round(255 - (255 - c) * (0.15 + 0.85 * t))).join(",")})`;
+  const escala = 22;
+  const area = { x: a.x, y: a.y, w: a.w, h: Math.max(1, a.h - escala) };
+  const n = regioes.length;
+  const cols = Math.max(1, Math.min(n, Math.round(Math.sqrt((n * area.w) / Math.max(1, area.h)))));
+  const linhas = Math.ceil(n / cols);
+  const lw = area.w / cols;
+  const lh = Math.min(area.h / linhas, lw * 1.2);
+  ctx.font = "11px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  regioes.forEach((x, i) => {
+    const cx = area.x + (i % cols) * lw;
+    const cy = area.y + Math.floor(i / cols) * lh;
+    const t = x.v === null || max === min ? (x.v === null ? -1 : 1) : (x.v - min) / (max - min);
+    ctx.fillStyle = t < 0 ? cores.grade : tom(t);
+    ctx.fillRect(cx + 1, cy + 1, lw - 2, lh - 2);
+    if (lh < 18 || lw < 24) return;
+    ctx.fillStyle = t > 0.55 ? "#ffffff" : cores.texto;
+    ctx.fillText(f.textoCurto(ctx, x.nome, lw - 6), cx + lw / 2, cy + lh / 2 - (lh >= 32 ? 7 : 0));
+    if (lh >= 32 && x.v !== null) ctx.fillText(f.textoCurto(ctx, fmt(x.v), lw - 6), cx + lw / 2, cy + lh / 2 + 8);
+  });
+  if (!vals.length) return;
+  // a escala: do menor ao maior valor
+  const ey = a.y + a.h - 14;
+  const ew = Math.min(160, a.w * 0.5);
+  const ex = a.x + (a.w - ew) / 2;
+  const gr = ctx.createLinearGradient(ex, 0, ex + ew, 0);
+  gr.addColorStop(0, tom(0));
+  gr.addColorStop(1, tom(1));
+  ctx.fillStyle = gr;
+  ctx.fillRect(ex, ey, ew, 8);
+  ctx.fillStyle = cores.texto;
+  ctx.textAlign = "right";
+  ctx.fillText(fmt(min), ex - 4, ey + 4);
+  ctx.textAlign = "left";
+  ctx.fillText(fmt(max), ex + ew + 4, ey + 4);
 }
 
 /** Eixo de valores à esquerda, com a grade, e as categorias embaixo. Devolve a área e as posições. */

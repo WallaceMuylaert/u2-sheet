@@ -119,7 +119,7 @@ export interface Mesclagem {
 export const URI_CASCATA = "{9B3D7C51-2E4A-4C2B-8F0D-55A2C0CA5CDE}";
 
 /** `combinacao`: colunas e linhas juntas (cada série diz o seu em `tipoSerie`); `cascata`: entradas e saídas acumuladas. */
-export type TipoGrafico = "coluna" | "barra" | "linha" | "area" | "pizza" | "dispersao" | "radar" | "bolhas" | "combinacao" | "cascata" | "rosca" | "acoes" | "histograma" | "pareto" | "caixa" | "treemap" | "explosao" | "funil";
+export type TipoGrafico = "coluna" | "barra" | "linha" | "area" | "pizza" | "dispersao" | "radar" | "bolhas" | "combinacao" | "cascata" | "rosca" | "acoes" | "histograma" | "pareto" | "caixa" | "treemap" | "explosao" | "funil" | "mapa";
 
 export interface SerieGrafico {
   /** Nome fixo (quando não vem de uma célula). */
