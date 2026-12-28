@@ -2211,7 +2211,7 @@ await secao("Montar fórmula clicando nas células e preenchimento relâmpago", 
   await p.getByRole("button", { name: "Fórmulas", exact: true }).click();
   ok((await p.getByRole("button", { name: "Precedentes" }).count()) === 1 && (await p.getByRole("button", { name: "Nomes" }).count()) === 1, "guia Fórmulas mostra auditoria e nomes");
   await p.getByRole("button", { name: "Revisão", exact: true }).click();
-  ok((await p.getByRole("button", { name: "Proteger planilha" }).count()) === 1 && (await p.getByRole("button", { name: "Comentário" }).count()) === 1, "guia Revisão mostra proteção e comentários");
+  ok((await p.getByRole("button", { name: "Proteger planilha" }).count()) === 1 && (await p.getByRole("button", { name: "Comentário", exact: true }).count()) === 1, "guia Revisão mostra proteção e comentários");
   await p.getByRole("button", { name: "Dados", exact: true }).click();
   ok((await p.getByRole("button", { name: "Subtotal" }).count()) === 1 && (await p.getByRole("button", { name: "Relâmpago" }).count()) === 1, "Dados tem Subtotal e Relâmpago");
   // teclas de acesso: Alt mostra as letras das guias; S abre Dados; a letra do botão aciona
@@ -3034,6 +3034,211 @@ await secao("Letra, cor da aba, avaliar fórmula e inspeção", async () => {
   await j.getByRole("button", { name: "Fechar" }).click();
   ok((await j.count()) === 0, "Fechar");
   ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
+  await p.close();
+});
+
+await secao("Layout: fontes do tema, plano de fundo, painel de seleção e alinhar", async () => {
+  const p = await abrir();
+  p.setDefaultTimeout(8000);
+  await comDados(p, "1;2\n3;4");
+  await guia(p, "Layout");
+  await p.getByRole("button", { name: "Fontes", exact: true }).click();
+  await p.getByText("Georgia", { exact: true }).click();
+  ok((await celula(p, 0, 0)).estilo.fonte === "Georgia", "a fonte do tema muda nas células");
+  await p.keyboard.press("Control+z");
+  ok((await celula(p, 0, 0)).estilo.fonte === "Calibri", "Ctrl+Z volta");
+
+  // plano de fundo: quadrado vermelho repetido
+  const cor = (l, c) => p.evaluate(async ([l, c]) => {
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const a = window.__v.planilha.abas[0];
+    let x = 46; let y = 24;
+    for (let i = 0; i < c; i++) x += a.largurasColunas.get(i) ?? a.larguraPadrao;
+    for (let i = 0; i < l; i++) y += a.alturasLinhas.get(i) ?? a.alturaPadrao;
+    return [...document.querySelector("canvas").getContext("2d").getImageData(x + 5, y + 5, 1, 1).data].slice(0, 3).join();
+  }, [l, c]);
+  const antes = await cor(10, 3);
+  await p.evaluate(async () => {
+    const cv = Object.assign(document.createElement("canvas"), { width: 16, height: 16 });
+    const x = cv.getContext("2d");
+    x.fillStyle = "#ff0000";
+    x.fillRect(0, 0, 16, 16);
+    const b = new Uint8Array(await (await new Promise((r) => cv.toBlob(r))).arrayBuffer());
+    window.__png = b;
+    await window.__v.definirPlanoDeFundo({ mime: "image/png", dados: b });
+  });
+  ok((await cor(10, 3)) === "255,0,0" && antes !== "255,0,0", `a imagem aparece atrás das células (${antes})`);
+  await p.keyboard.press("Control+z");
+  ok((await cor(10, 3)) === antes, "Ctrl+Z tira o plano de fundo");
+
+  // três imagens
+  await p.evaluate(async () => {
+    const v = window.__v;
+    for (const [n, x, y] of [["um", 200, 60], ["dois", 330, 140], ["tres", 520, 230]]) {
+      await v.inserirImagem(window.__png, "image/png", n, 60);
+      const o = v.planilha.abas[0].imagens.at(-1);
+      Object.assign(o, { l: 0, c: 0, dx: x, dy: y, largura: 60, altura: 40 });
+    }
+  });
+  const imagens = () => p.evaluate(() => { const a = window.__v.planilha.abas[0]; const px = (o) => { let x = o.dx; let y = o.dy; for (let c = 0; c < o.c; c++) x += a.largurasColunas.get(c) ?? a.larguraPadrao; for (let l = 0; l < o.l; l++) y += a.alturasLinhas.get(l) ?? a.alturaPadrao; return { x: Math.round(x), y: Math.round(y) }; }; return a.imagens.map((o) => ({ nome: o.nome, alt: o.alt, oculto: !!o.oculto, ...px(o) })); });
+  await p.getByRole("button", { name: "Painel de seleção" }).click();
+  const painel = p.getByRole("region", { name: "Painel de seleção" });
+  ok((await painel.getByRole("checkbox").count()) === 3, "o painel lista os três objetos");
+  for (const n of ["um", "dois", "tres"]) { const c = painel.getByRole("checkbox", { name: `Marcar ${n}` }); if (!(await c.isChecked())) await c.click(); }
+  if (process.env.FOTOS) await p.screenshot({ path: `${process.env.FOTOS}/selecao.png` });
+  await painel.getByLabel("Alinhar", { exact: true }).selectOption("topo");
+  let im = await imagens();
+  ok(im.every((o) => o.y === 60) && im.map((o) => o.x).join() === "200,330,520", `alinhar em cima (${JSON.stringify(im)})`);
+  await painel.getByLabel("Alinhar", { exact: true }).selectOption("distribuirH");
+  im = await imagens();
+  ok(im.map((o) => o.x).join() === "200,360,520", `distribuir (${im.map((o) => o.x)})`);
+  await painel.getByRole("button", { name: "Ocultar dois" }).click();
+  ok((await imagens())[1].oculto, "ocultar um objeto");
+  await painel.getByRole("button", { name: "Mostrar dois" }).click();
+  ok(!(await imagens())[1].oculto, "mostrar de novo");
+  await painel.getByRole("button", { name: "Texto alternativo…" }).last().click();
+  const c = caixaDe(p, "Texto alternativo");
+  await c.getByLabel("Texto alternativo", { exact: true }).fill("Um quadrado vermelho");
+  await c.getByLabel("Nome do objeto").fill("Quadrado");
+  await c.getByRole("button", { name: "OK" }).click();
+  im = await imagens();
+  ok(im[0].alt === "Um quadrado vermelho" && im[0].nome === "Quadrado", "texto alternativo e nome");
+  await painel.getByRole("button", { name: "Fechar" }).click();
+  ok((await painel.count()) === 0, "fecha o painel");
+  await clicar(p, 20, 0);
+  await p.getByRole("button", { name: "Alinhar", exact: true }).click();
+  await p.getByText("Alinhar à esquerda", { exact: true }).click();
+  ok(await p.getByText("Marque dois objetos ou mais").isVisible(), "sem objetos marcados: avisa");
+  await p.getByRole("button", { name: "OK" }).click();
+  ok(p.erros.length === 0, `sem erros no console (${p.erros.join(" | ")})`);
+  await p.close();
+});
+
+await secao("Revisão: pasta protegida, intervalos, comentários, ortografia e acessibilidade", async () => {
+  const p = await abrir();
+  p.setDefaultTimeout(8000);
+  await comDados(p, "Relatorio;nao\nvalor valor;10\n5;6");
+  const nAbas = () => p.evaluate(() => window.__v.planilha.abas.length);
+  await guia(p, "Revisão");
+  const botao = (n) => p.getByRole("button", { name: n, exact: true });
+  const senha = async (t) => { await p.keyboard.type(t); await p.keyboard.press("Enter"); };
+
+  // estrutura da pasta
+  await botao("Proteger pasta").click();
+  await senha("abc");
+  await p.waitForTimeout(100);
+  await senha("abc");
+  await p.waitForFunction(() => window.__v.planilha.protecao, null, { timeout: 8000 });
+  const n = await nAbas();
+  await p.evaluate(() => window.__v.novaAba());
+  ok((await nAbas()) === n && (await p.getByText("A estrutura da pasta de trabalho está protegida").isVisible()), "não deixa criar aba");
+  await botao("OK").click();
+  await clicar(p, 5, 0);
+  await p.keyboard.type("7");
+  await p.keyboard.press("Enter");
+  ok((await celula(p, 5, 0)).valor === 7, "as células continuam editáveis");
+  await botao("Proteger pasta").click();
+  await senha("errada");
+  await p.getByText("A senha fornecida não está correta").waitFor();
+  ok(await p.evaluate(() => !!window.__v.planilha.protecao), "senha errada não abre");
+  await botao("OK").click();
+  await botao("Proteger pasta").click();
+  await senha("abc");
+  await p.waitForFunction(() => !window.__v.planilha.protecao, null, { timeout: 8000 });
+  await botao("OK").click();
+  await p.evaluate(() => window.__v.novaAba());
+  ok((await nAbas()) === n + 1, "com a senha certa, libera");
+  await p.keyboard.press("Control+z");
+
+  // intervalos editáveis
+  await clicar(p, 2, 0);
+  await botao("Intervalos editáveis").click();
+  let c = caixaDe(p, "Intervalos editáveis");
+  await c.getByRole("button", { name: "Adicionar" }).click();
+  await c.getByText("Intervalo1").waitFor();
+  await c.getByLabel("Células", { exact: true }).fill("B3");
+  await c.getByLabel("Senha", { exact: true }).fill("xyz");
+  await c.getByRole("button", { name: "Adicionar" }).click();
+  await c.getByText("Intervalo2").waitFor();
+  if (process.env.FOTOS) await p.screenshot({ path: `${process.env.FOTOS}/intervalos.png` });
+  await c.getByRole("button", { name: "OK" }).click();
+  await botao("Proteger planilha").click();
+  await senha("");
+  await p.waitForFunction(() => window.__v.protegida, null, { timeout: 8000 });
+  const escrever = async (l, col, t) => { await clicar(p, l, col); await p.keyboard.type(t); await p.keyboard.press("Enter"); };
+  await escrever(2, 0, "55");
+  ok((await celula(p, 2, 0)).valor === 55, "intervalo sem senha continua editável");
+  await clicar(p, 2, 1);
+  await p.keyboard.type("6");
+  await p.getByText("Senha para editar o intervalo Intervalo2").waitFor();
+  await senha("xyz");
+  await p.waitForFunction(() => document.querySelector("input[data-editor]")?.style.display === "block", null, { timeout: 8000 });
+  await p.keyboard.type("6");
+  await p.keyboard.press("Enter");
+  ok((await celula(p, 2, 1)).valor === 66, `com a senha, edita e não perde a tecla (${(await celula(p, 2, 1)).valor})`);
+  await escrever(2, 1, "8");
+  ok((await celula(p, 2, 1)).valor === 8, "a senha é pedida uma vez só");
+  await clicar(p, 1, 1);
+  await p.keyboard.press("Delete");
+  ok((await celula(p, 1, 1)).valor === 10 && (await p.getByText("está em uma planilha protegida").isVisible()), "fora dos intervalos: bloqueada");
+  await botao("OK").click();
+  await botao("Proteger planilha").click();
+  await p.waitForFunction(() => !window.__v.protegida, null, { timeout: 8000 });
+
+  // ortografia
+  await botao("Ortografia").click();
+  c = caixaDe(p, "Ortografia");
+  if (process.env.FOTOS) await p.screenshot({ path: `${process.env.FOTOS}/ortografia.png` });
+  await c.getByRole("button", { name: "Relatório", exact: true }).click();
+  await c.getByRole("button", { name: "Tirar a repetida" }).click();
+  await c.getByRole("button", { name: "Trocar em todas" }).click();
+  await c.getByText("Nada para corrigir").waitFor();
+  await c.getByRole("button", { name: "OK" }).click();
+  ok((await celula(p, 0, 0)).valor === "Relatório" && (await celula(p, 0, 1)).valor === "não" && (await celula(p, 1, 0)).valor === "valor", "corrige as células");
+  await p.keyboard.press("Control+z");
+  ok((await celula(p, 0, 0)).valor === "Relatorio" && (await celula(p, 1, 0)).valor === "valor valor", "um Ctrl+Z desfaz tudo");
+
+  // sinônimos
+  await escrever(6, 0, "Preço do cliente");
+  await clicar(p, 6, 0);
+  await botao("Sinônimos").click();
+  c = caixaDe(p, "Sinônimos");
+  await c.getByRole("button", { name: "Custo", exact: true }).first().click();
+  ok((await celula(p, 6, 0)).valor === "Custo do cliente", "troca a palavra na célula");
+
+  // comentários
+  await p.evaluate(() => {
+    const a = window.__v.planilha.abas[0];
+    a.comentarios = new Map([["0,0", { autor: "Ana", texto: "olhar" }], ["4,2", { autor: "Bia", texto: "certo?", conversa: true, data: "2026-01-01T00:00:00Z", respostas: [] }]]);
+  });
+  await botao("Painel de comentários").click();
+  const painel = p.getByRole("region", { name: "Comentários" });
+  await painel.getByRole("button", { name: "Próximo" }).click();
+  ok((await endereco(p)) === "A1", "depois do último, volta ao primeiro");
+  await painel.getByRole("button", { name: "Próximo" }).click();
+  ok((await endereco(p)) === "C5", "próximo comentário");
+  await painel.getByRole("button", { name: "Anterior" }).click();
+  ok((await endereco(p)) === "A1", "anterior");
+  if (process.env.FOTOS) await p.screenshot({ path: `${process.env.FOTOS}/comentarios.png` });
+  await painel.getByRole("button", { name: "Resolver" }).click();
+  ok(await p.evaluate(() => window.__v.planilha.abas[0].comentarios.get("4,2").resolvido === true), "resolver");
+  await painel.getByRole("button", { name: "Excluir" }).first().click();
+  ok((await p.evaluate(() => window.__v.planilha.abas[0].comentarios.size)) === 1, "excluir a nota");
+
+  // acessibilidade (só um painel aberto por vez) e estatísticas
+  await p.evaluate(() => window.__v.planilha.abas[0].mesclagens.push({ l1: 8, c1: 0, l2: 8, c2: 1 }));
+  await botao("Acessibilidade").click();
+  ok((await painel.count()) === 0, "abrir outro painel fecha o anterior");
+  const ac = p.getByRole("region", { name: "Acessibilidade" });
+  await ac.getByRole("button", { name: /A9:B9/ }).click();
+  ok((await ativa(p)).l === 8, "clicar no problema leva até ele");
+  await ac.getByRole("button", { name: "Fechar" }).click();
+  await botao("Estatísticas").click();
+  c = caixaDe(p, "Estatísticas da pasta de trabalho");
+  ok((await c.innerText()).includes("Células com dados"), "estatísticas");
+  if (process.env.FOTOS) await p.screenshot({ path: `${process.env.FOTOS}/estatisticas.png` });
+  await c.getByRole("button", { name: "OK" }).click();
+  ok(p.erros.length === 0, `sem erros no console (${p.erros.join(" | ")})`);
   await p.close();
 });
 

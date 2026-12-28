@@ -57,6 +57,18 @@ function comAtributo(abertura: string, nome: string, valor: string | null): stri
   return abertura.replace(/\s*\/?>$/, (fim) => ` ${nome}="${valor}"${fim.trim()}`);
 }
 
+/** Nome, texto alternativo e visibilidade: ficam no primeiro `cNvPr` da âncora (num grupo, o do próprio grupo). */
+export function comIdentidade(xml: string, m: { nome?: string; alt?: string; oculto?: boolean }): string {
+  const X = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  return xml.replace(/<(?:\w+:)?cNvPr\s[^>]*>/, (tag) => {
+    let t = tag;
+    if (m.nome !== undefined) t = comAtributo(t, "name", X(m.nome));
+    if (m.alt !== undefined) t = comAtributo(t, "descr", m.alt ? X(m.alt).replace(/\r?\n/g, "&#10;") : null);
+    if (m.oculto !== undefined) t = comAtributo(t, "hidden", m.oculto ? "1" : null);
+    return t;
+  });
+}
+
 /** Troca o primeiro elemento `nome`: `f` recebe a abertura (sempre terminada em `>`), o miolo e o prefixo ("a:"). */
 function trocar(xml: string, nome: string, f: (abertura: string, miolo: string, prefixo: string) => string, todos = false): string {
   const re = new RegExp(`<(\\w+:)?${nome}(\\s[^>]*?)?(?:/>|>([\\s\\S]*?)</(?:\\w+:)?${nome}>)`, todos ? "g" : "");

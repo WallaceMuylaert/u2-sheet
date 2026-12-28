@@ -10,7 +10,7 @@ import { escreverXlsb, perdasNoXlsb } from "./escreverXlsb";
 import { definirIdioma, NOMES_IDIOMAS, t as tr, type Idioma } from "./idioma";
 import { corDaPessoa, estiloLocal, novoIdDeSessao, paraRede, type CanalColaboracao, type MensagemColaboracao } from "./colaboracao";
 import { ArmazemIndexedDB, podar, quandoEmTexto, type ArmazemVersoes } from "./versoes";
-import { TEMAS_DOCUMENTO, trocaDeTema } from "./temasDocumento";
+import { FONTES_DOCUMENTO, TEMAS_DOCUMENTO, trocaDeFontes, trocaDeTema } from "./temasDocumento";
 import type { ImagemNaCelula } from "./imagemNaCelula";
 import { criarPainelAssistente, type ConfigAssistente } from "./painelAssistente";
 import { analisar, formulaDeTela, formulaParaTela, recalcular } from "./formulas";
@@ -27,11 +27,11 @@ import { acharNome, comandoDefinirNome, comandoExcluirNome, comandoRenomearNome,
 import { abasVisiveis, comandoOcultarAba, abaVazia, comandoDuplicarAba, comandoExcluirAba, comandoMoverAba, comandoNovaAba, comandoRenomearAba, corDaAba, erroDoNome, nomeLivre, nomeLivreComo } from "./abas";
 import { areaDaAlca, mudancasAutoPreencher, type Sentido } from "./autopreencher";
 import { criptografar, descriptografar, descriptografarSemPerguntar, estaCriptografado, SenhaNecessaria } from "./senha";
-import { celulaBloqueada, protecaoDa, senhaConfere, xmlProtecao, type Permissao } from "./protecao";
+import { celulaBloqueada, estruturaProtegida, intervalosDaCelula, intervalosEditaveis, protecaoDa, senhaConfere, senhaDaPastaConfere, senhaDoIntervaloConfere, xmlProtecao, xmlProtecaoDaPasta, type IntervaloEditavel, type Permissao } from "./protecao";
 import { criarDialogoDinamica } from "./dialogoDinamica";
 import { calcularDinamica, compilarCalculado, DinamicaGrande, nomeDoCampo, origemAtual, preencherAba, rotulosDoCampo, type DefinicaoDinamica, type TipoDeLinha } from "./dinamica";
 import { alcanceDaSombra, desenharForma, ehLinha, lerFormas, retanguloDaForma, type Forma } from "./formas";
-import { comParte, agruparFormas, comAparencia, comPosicao, comTexto, copiaDaForma, desagruparForma, LINHAS, textoDaForma, xmlDaForma } from "./formasEditar";
+import { comParte, agruparFormas, comAparencia, comIdentidade, comPosicao, comTexto, copiaDaForma, desagruparForma, LINHAS, textoDaForma, xmlDaForma } from "./formasEditar";
 import { criarDialogoForma, type MudancaDaForma } from "./dialogoForma";
 import { criarDialogoMinigrafico } from "./dialogoMinigrafico";
 import { comCopias, comDados, comOpcoes, copiarMinigraficos, type DestinoDeMinigrafico, type MinigraficoCopiado, distribuir, faixaDigitada, grupoDaCelula, grupoNovo, opcoesDe, opcoesNovas, palpite, semMinigraficos, textoDaFaixa, type OpcoesMinigrafico } from "./minigraficosEditar";
@@ -53,7 +53,8 @@ import { PT_BR, ajustarCasasDecimais, formatarValor, formatoEhData } from "./num
 import { criarCarregando, type Carregando, type OpcoesCarregando } from "./carregando";
 import { copiarTexto } from "./clipboard";
 import { atualizarGraficosDinamicos, seriesDaDinamica } from "./graficoDinamico";
-import { criarFerramentas, type Ferramenta } from "./ferramentas";
+import { criarFerramentas, type DicionarioExterno, type Ferramenta, type ItemDeObjeto } from "./ferramentas";
+import { alinhar, type Alinhamento } from "./objetos";
 import { celulasInvalidas } from "./analise";
 import { criarFaixa, TAMANHOS_DA_FAIXA, type AcaoTabela, type EstadoTabela, type AcoesEdicao, type EstadoEdicao, type Faixa } from "./faixa";
 import { aplicarVariaveis, corContraste, legivelNoFundo, resolverTema, TEMAS, v, type NomeTema, type OpcaoTema, type Tema } from "./tema";
@@ -108,6 +109,11 @@ export interface OpcoesVisualizador extends OpcoesLeitura {
    * `CanalNavegador` liga guias do mesmo navegador; um canal próprio (WebSocket) liga computadores.
    */
   colaboracao?: { canal: CanalColaboracao; nome: string; cor?: string };
+  /**
+   * Dicionário do sistema para Revisão → Ortografia e Sinônimos. `verificar` recebe as palavras do texto e devolve só as
+   * erradas, com sugestões. Sem isto, valem a lista de erros comuns e a lista pequena de sinônimos que vêm junto.
+   */
+  dicionario?: DicionarioExterno;
   /** Idioma da interface: "pt-BR" (padrão), "en" ou "es". Troca depois com `definirIdioma` ou Exibir → Idioma. */
   idioma?: Idioma;
 }
@@ -352,7 +358,7 @@ export class VisualizadorPlanilha {
   #arraste: { tipo: "col" | "lin"; indice: number; inicio: number; tamanho: number; antes: FotoVista } | null = null;
   #graficoSel: Objeto | null = null;
   /** Formas marcadas com Ctrl+clique, para agrupar. */
-  #marcadas: FormaNaTela[] = [];
+  #marcadas: Objeto[] = [];
   #avaliador: Avaliador | null = null;
   #nomeAberto: string | null = null;
   #dica: HTMLElement | null = null;
@@ -1096,6 +1102,34 @@ export class VisualizadorPlanilha {
     this.#executar({ rotulo: `Cores do tema: ${t.nome}`, fazer: () => por(depois), desfazer: () => por(antes) });
   }
 
+  /** Layout → Fontes: troca as fontes do tema. Quem usava a fonte de título ou de corpo acompanha; as outras ficam. */
+  trocarFontesDoTema(nome: string): void {
+    const p = this.#planilha;
+    const f = FONTES_DOCUMENTO.find((x) => x.nome === nome);
+    if (!p || !f || !this.#editavel) return;
+    const depois = trocaDeFontes(p, f);
+    const antes = { estilos: p.estilos, temaXml: p.temaXml };
+    this.#executar({ rotulo: `Fontes do tema: ${f.nome}`, fazer: () => void Object.assign(p, depois), desfazer: () => void Object.assign(p, antes) });
+  }
+
+  /** Layout → Plano de fundo: imagem repetida atrás das células (null tira). Não é impressa. */
+  async definirPlanoDeFundo(imagem: { mime: string; dados: Uint8Array } | null): Promise<boolean> {
+    const aba = this.#aba;
+    if (!aba || !this.#editavel) return false;
+    if (imagem) {
+      try {
+        this.#imagens.set(imagem.dados, await createImageBitmap(new Blob([imagem.dados as Uint8Array<ArrayBuffer>], { type: imagem.mime })));
+      } catch {
+        void this.#escolher("Plano de fundo", "Não consegui ler esta imagem. Use PNG, JPEG, GIF ou BMP.", ["OK"]);
+        return false;
+      }
+    }
+    const antes = aba.fundoImagem;
+    if (!imagem && !antes) return false;
+    this.#executar({ rotulo: "Plano de fundo", fazer: () => void (aba.fundoImagem = imagem ?? undefined), desfazer: () => void (aba.fundoImagem = antes) });
+    return true;
+  }
+
   /** Recolhe ou expande o grupo cujo rótulo está na célula (tabela dinâmica da aba ativa). */
   alternarGrupoDinamico(l: number, c: number): void {
     const aba = this.#aba;
@@ -1390,7 +1424,7 @@ export class VisualizadorPlanilha {
 
   novaAba(): void {
     const p = this.#planilha;
-    if (!p || !this.#editavel) return;
+    if (!p || !this.#editavel || !this.#estruturaLivre()) return;
     const aba = abaVazia(nomeLivre(p), this.#aba ?? undefined);
     this.#cancelarEdicao();
     this.#executar(comandoNovaAba(p, this.#abaAtual + 1, aba));
@@ -1402,7 +1436,7 @@ export class VisualizadorPlanilha {
   duplicarAba(i: number): void {
     const p = this.#planilha;
     const aba = p?.abas[i];
-    if (!p || !aba || !this.#editavel) return;
+    if (!p || !aba || !this.#editavel || !this.#estruturaLivre()) return;
     this.#cancelarEdicao();
     const c = comandoDuplicarAba(p, aba);
     this.#executar(c);
@@ -1415,7 +1449,7 @@ export class VisualizadorPlanilha {
   async renomearAba(i: number, nome?: string): Promise<boolean> {
     const p = this.#planilha;
     const aba = p?.abas[i];
-    if (!p || !aba || !this.#editavel) return false;
+    if (!p || !aba || !this.#editavel || !this.#estruturaLivre()) return false;
     let novo = nome ?? (await this.#perguntar("Novo nome da aba:", aba.nome));
     while (novo !== null) {
       const erro = erroDoNome(p, novo, aba);
@@ -1433,7 +1467,7 @@ export class VisualizadorPlanilha {
   ocultarAba(i: number, ocultar: boolean): void {
     const p = this.#planilha;
     const aba = p?.abas[i];
-    if (!p || !aba || !this.#editavel) return;
+    if (!p || !aba || !this.#editavel || !this.#estruturaLivre()) return;
     const c = comandoOcultarAba(p, aba, ocultar);
     if (!c) return;
     this.#cancelarEdicao();
@@ -1453,7 +1487,7 @@ export class VisualizadorPlanilha {
   moverAba(de: number, para: number): void {
     const p = this.#planilha;
     const aba = p?.abas[de];
-    if (!p || !aba || !this.#editavel) return;
+    if (!p || !aba || !this.#editavel || !this.#estruturaLivre()) return;
     const c = comandoMoverAba(p, aba, para);
     if (!c) return;
     this.#cancelarEdicao();
@@ -1464,7 +1498,7 @@ export class VisualizadorPlanilha {
   excluirAba(i: number): void {
     const p = this.#planilha;
     const aba = p?.abas[i];
-    if (!p || !aba || aba.oculta || abasVisiveis(p).length < 2 || !this.#editavel) return;
+    if (!p || !aba || aba.oculta || abasVisiveis(p).length < 2 || !this.#editavel || !this.#estruturaLivre()) return;
     this.#cancelarEdicao();
     this.#executar(comandoExcluirAba(p, aba));
     this.#rolagem.focus({ preventScroll: true });
@@ -2700,6 +2734,7 @@ export class VisualizadorPlanilha {
   }
 
   #trocarAba(i: number): void {
+    if (!this.#planilha?.abas[i]) return; // aba que não chegou a ser criada (a estrutura da pasta está protegida)
     // seleção múltipla, setas e círculos são da aba que estava aberta
     this.#outras = [];
     this.#circulos = null;
@@ -2719,6 +2754,7 @@ export class VisualizadorPlanilha {
     this.#rolagem.scrollTo((aba?.dividir?.dx ?? 0) * this.#zoom, (aba?.dividir?.dy ?? 0) * this.#zoom);
     this.#atualizarSegmentacoes();
     this.#agendar();
+    this.#aoRecalcular?.();
   }
 
   get #cw(): number {
@@ -3724,6 +3760,20 @@ export class VisualizadorPlanilha {
       },
       inserirImagem: (png, nome, lado) => void this.inserirImagem(png, "image/png", nome, lado),
       inserirGrafico: (g) => this.#aba && this.#porGrafico(this.#aba, g),
+      objetos: {
+        lista: () => this.#listaDeObjetos(),
+        marcar: (refs) => this.#marcarObjetos(refs),
+        identificar: (refs, m) => this.#identificarObjetos(refs, m),
+        alinhar: (como) => this.alinharObjetos(como),
+      },
+      comentar: () => this.comentar(),
+      trocarComentario: (aba, k, novo, rotulo) => {
+        const i = this.#planilha?.abas.indexOf(aba) ?? -1;
+        if (i < 0) return;
+        if (i !== this.#abaAtual) this.#trocarAba(i);
+        this.#trocarPorCelula("comentarios", k, novo, rotulo);
+      },
+      get dicionario() { return eu.#opcoes.dicionario; },
     });
     this.#abrirFerramenta(qual);
   }
@@ -3852,12 +3902,91 @@ export class VisualizadorPlanilha {
 
   /** Aplica um comando, registra no histórico e redesenha. */
   #executar(c: Comando): void {
-    if (!this.#protecaoPermite(c) || !this.#matrizPermite(c)) return;
+    if (!this.#protecaoPermite(c) || !this.#matrizPermite(c) || !this.#estruturaPermite(c)) return;
     this.#setas = [];
     this.#comAbas(() => {
       this.#historico.executar(c);
       return c;
     });
+  }
+
+  /** A estrutura da pasta deixa criar, renomear, mover, ocultar e excluir abas? Se não, avisa. */
+  #estruturaLivre(): boolean {
+    if (!estruturaProtegida(this.#planilha)) return true;
+    void this.#escolher("Pasta protegida", "A estrutura da pasta de trabalho está protegida: não dá para criar, renomear, mover, ocultar nem excluir abas. Para isso, use Revisão → Proteger pasta e desproteja.", ["OK"]);
+    return false;
+  }
+
+  /** Comandos que criam abas por outros caminhos (tabela dinâmica, resumo de cenários…): experimenta e volta atrás. */
+  #estruturaPermite(c: Comando): boolean {
+    const p = this.#planilha;
+    if (!p || c.afetadas || !estruturaProtegida(p)) return true;
+    const abas = (): string => p.abas.map((a) => `${a.nome}\u0001${a.oculta ?? ""}`).join("\0");
+    const antes = abas();
+    c.fazer();
+    const mudou = abas() !== antes;
+    c.desfazer();
+    return !mudou || this.#estruturaLivre();
+  }
+
+  /** Revisão → Proteger pasta: trava (ou libera) a estrutura das abas, com senha opcional. */
+  async alternarProtecaoDaPasta(): Promise<void> {
+    const p = this.#planilha;
+    if (!p || !this.#editavel) return;
+    const trocar = (xml: string | undefined): void => {
+      const antes = p.protecao;
+      this.#executar({ rotulo: xml ? "Proteger pasta" : "Desproteger pasta", afetadas: [], fazer: () => void (p.protecao = xml), desfazer: () => void (p.protecao = antes) });
+    };
+    const prot = estruturaProtegida(p);
+    if (prot) {
+      if (prot.temSenha) {
+        const senha = await this.#perguntar("Senha para desproteger a pasta de trabalho:", "", false, true);
+        if (senha === null) return;
+        if (!(await senhaDaPastaConfere(p, senha))) {
+          void this.#escolher("Desproteger pasta", "A senha fornecida não está correta. Verifique se a tecla CAPS LOCK está desativada e use as letras maiúsculas e minúsculas corretas.", ["OK"]);
+          return;
+        }
+      }
+      trocar(undefined);
+      void this.#escolher("Proteger pasta", "A estrutura da pasta está liberada: dá para criar, renomear, mover, ocultar e excluir abas.", ["OK"]);
+      return;
+    }
+    const senha = await this.#perguntar("Senha para desproteger a pasta (opcional). Ninguém poderá criar, renomear, mover, ocultar ou excluir abas:", "", false, true);
+    if (senha === null) return;
+    if (senha) {
+      const conf = await this.#perguntar("Digite a senha de novo:", "", false, true);
+      if (conf === null) return;
+      if (conf !== senha) {
+        void this.#escolher("Proteger pasta", "A senha de confirmação não é idêntica.", ["OK"]);
+        return;
+      }
+    }
+    trocar(await xmlProtecaoDaPasta(senha));
+    this.#historico.limpar(); // sem isto, Ctrl+Z tiraria a proteção sem a senha
+  }
+
+  // ---- intervalos editáveis na aba protegida
+
+  /** Os intervalos que a pessoa já abriu com a senha (o XML de cada um). */
+  readonly #abertos = new Set<string>();
+
+  /** null: pode mudar. Senão, os intervalos com senha que liberariam a célula (nenhum = bloqueada de vez). */
+  #travaDaCelula(aba: Aba, l: number, c: number, lista = intervalosEditaveis(aba)): IntervaloEditavel[] | null {
+    if (!celulaBloqueada(this.#planilha!, aba, l, c)) return null;
+    const dela = lista.length ? intervalosDaCelula(lista, l, c) : [];
+    return dela.some((i) => !i.temSenha || this.#abertos.has(i.xml)) ? null : dela;
+  }
+
+  /** Pede a senha do intervalo; depois de acertar, continua o que a pessoa ia fazer. */
+  async #abrirIntervalo(i: IntervaloEditavel, continuar: () => void): Promise<void> {
+    const senha = await this.#perguntar(`${tr("Senha para editar o intervalo")} ${i.nome}:`, "", false, true);
+    if (senha === null) return;
+    if (!(await senhaDoIntervaloConfere(i, senha))) {
+      void this.#escolher("Intervalo protegido", "A senha fornecida não está correta. Verifique se a tecla CAPS LOCK está desativada e use as letras maiúsculas e minúsculas corretas.", ["OK"]);
+      return;
+    }
+    this.#abertos.add(i.xml);
+    continuar();
   }
 
   /** Executa algo que pode mexer nas abas e mantém a tela na aba certa. */
@@ -3887,11 +4016,14 @@ export class VisualizadorPlanilha {
     else if (this.#planilha) recalcular(this.#planilha, { regiao: this.#regiao, ...(mudadas ? { mudadas } : {}) });
     // dado corrigido perde o círculo; errado ganha
     if (this.#circulos && this.#planilha && aba) this.#circulos = celulasInvalidas(this.#planilha, this.#abaAtual, this.#regiao);
-    const sel = this.#graficoSel;
-    if (aba && sel?.tipo === "forma") {
+    if (aba && (this.#graficoSel?.tipo === "forma" || this.#marcadas.length)) {
       // o XML das formas é outro: a seleção passa para a leitura nova, se for a mesma forma
       const lista = this.#formasDa(aba);
-      if (lista !== sel.irmas) this.#graficoSel = lista.length === sel.irmas.length ? (lista[sel.irmas.indexOf(sel)] ?? null) : null;
+      const nova = (o: Objeto): Objeto | null => (o.tipo !== "forma" || lista === o.irmas ? o : lista.length === o.irmas.length ? (lista[o.irmas.indexOf(o)] ?? null) : null);
+      if (this.#graficoSel) this.#graficoSel = nova(this.#graficoSel);
+      const visiveis = this.#objetosDe(aba);
+      this.#marcadas = this.#marcadas.flatMap((o) => nova(o) ?? []).filter((o) => visiveis.includes(o));
+      if (this.#graficoSel && !visiveis.includes(this.#graficoSel)) this.#graficoSel = null;
     }
     if (aba) this.#montarGeometria(aba);
     this.#pintarAbas();
@@ -3904,7 +4036,7 @@ export class VisualizadorPlanilha {
   // ---- proteção da aba
 
   /** Comandos que não mexem no conteúdo da aba: valem mesmo com ela protegida. */
-  static readonly #LIVRES = new Set(["Renomear aba", "Nova aba", "Mover aba", "Excluir aba", "Duplicar aba", "Congelar painéis", "Linhas de grade", "Cabeçalhos", "Barra de fórmulas", "Tema escuro", "Imprimir", "Configurar página", "Cabeçalho e rodapé", "Definir nome", "Renomear nome", "Excluir nome", "Proteger planilha", "Desproteger planilha", "Nível", "Quebra de página", "Mostrar fórmulas", "Criar nomes da seleção", "Ocultar aba", "Reexibir aba"]);
+  static readonly #LIVRES = new Set(["Renomear aba", "Nova aba", "Mover aba", "Excluir aba", "Duplicar aba", "Congelar painéis", "Linhas de grade", "Cabeçalhos", "Barra de fórmulas", "Tema escuro", "Imprimir", "Configurar página", "Cabeçalho e rodapé", "Definir nome", "Renomear nome", "Excluir nome", "Proteger planilha", "Desproteger planilha", "Nível", "Quebra de página", "Mostrar fórmulas", "Criar nomes da seleção", "Ocultar aba", "Reexibir aba", "Proteger pasta", "Desproteger pasta"]);
   /** Comandos que chegam depois de a mudança já estar na tela (arrastar). */
   static readonly #AO_VIVO = new Set(["Largura da coluna", "Altura da linha", "Mover gráfico", "Redimensionar gráfico", "Mover forma", "Redimensionar forma"]);
   static readonly #PRECISA: Record<string, Permissao> = {
@@ -3913,7 +4045,7 @@ export class VisualizadorPlanilha {
     "Altura da linha": "formatRows", "Ajustar linhas": "formatRows", "Ajustar linha": "formatRows",
     Ocultar: "formatRows", Reexibir: "formatRows", Filtrar: "autoFilter", Filtro: "autoFilter", Classificar: "sort",
     "Mover gráfico": "objects", "Redimensionar gráfico": "objects", "Editar gráfico": "objects", "Excluir gráfico": "objects", "Excluir imagem": "objects", "Inserir imagem": "objects", "Inserir gráfico": "objects",
-    "Inserir forma": "objects", "Mover forma": "objects", "Redimensionar forma": "objects", "Editar forma": "objects", "Excluir forma": "objects", "Ordem da forma": "objects",
+    "Inserir forma": "objects", "Mover forma": "objects", "Redimensionar forma": "objects", "Editar forma": "objects", "Excluir forma": "objects", "Ordem da forma": "objects", "Alinhar objetos": "objects", "Texto alternativo": "objects", "Ocultar objeto": "objects", "Mostrar objeto": "objects",
   };
 
   /** Barra o comando se a aba está protegida e ele mexe no que a proteção trava. Avisa como o Excel. */
@@ -3923,13 +4055,25 @@ export class VisualizadorPlanilha {
     const prot = protecaoDa(aba);
     if (!prot || !aba || !p || VisualizadorPlanilha.#LIVRES.has(c.rotulo)) return true;
     let ok: boolean;
+    let comSenha: IntervaloEditavel | undefined;
     const precisa = VisualizadorPlanilha.#PRECISA[c.rotulo];
     if (c.afetadas?.some((a) => a.chaves.length) && c.rotulo !== "Classificar") {
       // células: só as liberadas (Formatar células → Proteção), ou só formato quando formatar é permitido
-      ok = (c.soEstilo && prot.permite.has("formatCells")) || c.afetadas.every((a) => a.aba !== aba || a.chaves.every((k) => {
-        const v = k.indexOf(",");
-        return !celulaBloqueada(p, aba, +k.slice(0, v), +k.slice(v + 1));
-      }));
+      const lista = intervalosEditaveis(aba);
+      const soFormato = !!c.soEstilo && prot.permite.has("formatCells");
+      let bloqueada = false;
+      for (const a of soFormato ? [] : c.afetadas) {
+        if (a.aba !== aba) continue;
+        for (const k of a.chaves) {
+          const v = k.indexOf(",");
+          const trava = this.#travaDaCelula(aba, +k.slice(0, v), +k.slice(v + 1), lista);
+          if (!trava) continue;
+          if (trava[0]) comSenha ??= trava[0];
+          else bloqueada = true;
+        }
+      }
+      ok = !bloqueada && !comSenha;
+      if (bloqueada) comSenha = undefined;
     } else ok = precisa ? prot.permite.has(precisa) : false;
     if (!ok) {
       // arrastar (largura, altura, gráfico) já mudou a tela antes do comando chegar aqui: volta como estava
@@ -3938,7 +4082,8 @@ export class VisualizadorPlanilha {
         this.#montarGeometria(aba);
         this.#agendar();
       }
-      this.#avisarProtegida();
+      if (comSenha) void this.#abrirIntervalo(comSenha, () => this.#executar(c));
+      else this.#avisarProtegida();
     }
     return ok;
   }
@@ -5045,6 +5190,13 @@ export class VisualizadorPlanilha {
       protecao: () => void this.alternarProtecao(),
       salvarComSenha: () => void this.salvarComSenha(),
       coresDoTema: (nome) => this.trocarCoresDoTema(nome),
+      fontesDoTema: (nome) => this.trocarFontesDoTema(nome),
+      planoDeFundo: (por) => (por ? this.#escolherImagem("fundo") : void this.definirPlanoDeFundo(null)),
+      alinhar: (como) => {
+        const motivo = this.alinharObjetos(como);
+        if (motivo) void this.#escolher("Alinhar", motivo, ["OK"]);
+      },
+      protegerPasta: () => void this.alternarProtecaoDaPasta(),
       bloquearCelulas: () => {
         // com a aba protegida, liberar células seria um jeito de driblar a proteção
         if (protecaoDa(this.#aba)) {
@@ -5356,8 +5508,10 @@ export class VisualizadorPlanilha {
     const aba = this.#aba;
     if (!this.#editavel || !aba || !this.#sel) return;
     const { l, c } = this.#sel;
-    if (protecaoDa(aba) && this.#planilha && celulaBloqueada(this.#planilha, aba, l, c)) {
-      this.#avisarProtegida();
+    const trava = protecaoDa(aba) && this.#planilha ? this.#travaDaCelula(aba, l, c) : null;
+    if (trava) {
+      if (trava[0]) void this.#abrirIntervalo(trava[0], () => this.#iniciarEdicao(inicial));
+      else this.#avisarProtegida();
       return;
     }
     const base = this.#textoParaEditar(l, c);
@@ -6467,6 +6621,7 @@ export class VisualizadorPlanilha {
     const cores = { fundo: "#ffffff", texto: "#222222", grade: "#dddddd", borda: "#cccccc" };
     const fmt = (n: number): string => String(Math.round(n * 100) / 100).replace(".", this.#regiao.decimal);
     for (const g of flutuantesDe(aba)) {
+      if (g.oculto) continue;
       try {
         if (g.tipo === "imagem") {
           if (!/^image\/(png|jpe?g|gif|webp|bmp|svg\+xml)$/.test(g.mime)) continue;
@@ -6936,6 +7091,21 @@ export class VisualizadorPlanilha {
 
     const efeito = this.#criarEfeito(aba, estilos);
 
+    // 0) imagem de fundo, repetida a partir do canto da planilha (rola junto)
+    const papel = aba.fundoImagem ? this.#bitmap(aba.fundoImagem) : null;
+    const comPapel = (r: { x: number; y: number; w: number; h: number }): boolean => {
+      const desenho = papel && ctx.createPattern(papel, "repeat");
+      if (!desenho) return false;
+      const [ox, oy] = [fx(c1) - x[c1]!, fy(l1) - y[l1]!];
+      ctx.save();
+      ctx.translate(ox, oy);
+      ctx.fillStyle = desenho;
+      ctx.fillRect(r.x - ox, r.y - oy, r.w, r.h);
+      ctx.restore();
+      return true;
+    };
+    if (papel) comPapel({ x: fx(c1), y: fy(l1), w: x[c2 + 1]! - x[c1]!, h: y[l2 + 1]! - y[l1]! });
+
     // 1) fundos
     const cobertas = new Set<string>();
     const ancoras = new Map<string, (typeof aba.mesclagens)[number]>();
@@ -6992,8 +7162,11 @@ export class VisualizadorPlanilha {
         if (m.l2 < l1 || m.l1 > l2 || m.c2 < c1 || m.c1 > c2) continue;
         const r = retangulo(m.l1, m.c1);
         const cel = aba.celulas.get(chave(m.l1, m.c1));
-        ctx.fillStyle = efeito(m.l1, m.c1)?.fundo ?? ((cel && estilos[cel.estilo]?.fundo) || this.#t.fundo);
-        ctx.fillRect(r.x + 1, r.y + 1, r.w - 1, r.h - 1);
+        const proprio = efeito(m.l1, m.c1)?.fundo ?? ((cel && estilos[cel.estilo]?.fundo) || null);
+        const dentro = { x: r.x + 1, y: r.y + 1, w: r.w - 1, h: r.h - 1 };
+        if (!proprio && comPapel(dentro)) continue;
+        ctx.fillStyle = proprio ?? this.#t.fundo;
+        ctx.fillRect(dentro.x, dentro.y, dentro.w, dentro.h);
       }
     }
 
@@ -7455,9 +7628,80 @@ export class VisualizadorPlanilha {
     return formas;
   }
 
-  /** Tudo que fica solto sobre as células, de baixo para cima. */
+  /** Gráficos, imagens e formas (também os ocultos), do que está por cima para o que está por baixo: o painel de seleção. */
+  #listaDeObjetos(): ItemDeObjeto[] {
+    const aba = this.#aba;
+    if (!aba) return [];
+    const marcado = (o: Objeto): boolean => o === this.#graficoSel || this.#marcadas.includes(o);
+    const itens: ItemDeObjeto[] = this.#formasDa(aba).filter((o) => !o.forma.noGrupo).map((o) => ({ ref: o, tipo: "forma", indice: o.forma.indice, nome: o.forma.nome ?? `${tr("Forma")} ${o.forma.indice + 1}`, alt: o.forma.alt ?? "", oculto: !!o.forma.oculto, marcado: marcado(o) }));
+    (aba.imagens ?? []).forEach((o, indice) => itens.push({ ref: o, tipo: "imagem", indice, nome: o.nome ?? `${tr("Imagem")} ${indice + 1}`, alt: o.alt ?? "", oculto: !!o.oculto, marcado: marcado(o) }));
+    (aba.graficos ?? []).forEach((o, indice) => itens.push({ ref: o, tipo: "grafico", indice, nome: o.nome ?? `${tr("Gráfico")} ${indice + 1}${o.titulo ? ` (${o.titulo})` : ""}`, alt: o.alt ?? "", oculto: !!o.oculto, marcado: marcado(o) }));
+    return itens.reverse();
+  }
+
+  #marcarObjetos(refs: object[]): void {
+    const aba = this.#aba;
+    if (!aba) return;
+    const lista = this.#objetosDe(aba).filter((o) => refs.includes(o));
+    this.#graficoSel = lista[0] ?? null;
+    this.#marcadas = lista.length > 1 ? lista : [];
+    this.#agendar();
+    this.#aoRecalcular?.();
+  }
+
+  /** Muda vários objetos num passo só de desfazer: `forma` devolve o XML novo; `solto`, o que muda na imagem ou no gráfico. */
+  #mudarObjetos(rotulo: string, objetos: Objeto[], forma: (xml: string, o: FormaNaTela) => string, solto: (o: Flutuante) => Partial<Imagem>): void {
+    const aba = this.#aba;
+    if (!aba || !objetos.length) return;
+    const antes = aba.preservado;
+    let formas = antes?.formas;
+    const trocas: Array<[Flutuante, Partial<Imagem>, Partial<Imagem>]> = [];
+    for (const o of objetos) {
+      if (o.tipo === "forma") formas = formas?.map((x, i) => (i === o.forma.indice ? forma(x, o) : x));
+      else {
+        const novo = solto(o);
+        trocas.push([o, novo, Object.fromEntries(Object.keys(novo).map((k) => [k, (o as unknown as Record<string, unknown>)[k]]))]);
+      }
+    }
+    const mudou = formas !== antes?.formas;
+    this.#executar({
+      rotulo,
+      fazer: () => {
+        if (mudou) aba.preservado = { ...antes, formas };
+        for (const [o, novo] of trocas) Object.assign(o, novo);
+      },
+      desfazer: () => {
+        if (mudou) aba.preservado = antes;
+        for (const [o, , velho] of trocas) Object.assign(o, velho);
+      },
+    });
+  }
+
+  #identificarObjetos(refs: object[], m: { nome?: string; alt?: string; oculto?: boolean }): void {
+    const aba = this.#aba;
+    if (!aba || !refs.length || !this.#podeMexerNasFormas(aba)) return;
+    const { alt, oculto, ...resto } = m;
+    const solto: Partial<Imagem> = { ...resto, ...(alt === undefined ? {} : { alt: alt || undefined }), ...(oculto === undefined ? {} : { oculto: oculto || undefined }) };
+    this.#mudarObjetos(oculto === undefined ? "Texto alternativo" : oculto ? "Ocultar objeto" : "Mostrar objeto", [...this.#formasDa(aba), ...flutuantesDe(aba)].filter((o) => refs.includes(o)), (xml) => comIdentidade(xml, m), () => solto);
+  }
+
+  /** Layout → Alinhar: move os objetos marcados. Devolve o motivo se não der. */
+  alinharObjetos(como: Alinhamento): string | null {
+    const aba = this.#aba;
+    if (!aba || !this.#editavel || !this.#podeMexerNasFormas(aba)) return null;
+    const lista = this.#objetosDe(aba).filter((o) => (o === this.#graficoSel || this.#marcadas.includes(o)) && !(o.tipo === "forma" && o.forma.noGrupo));
+    const minimo = como.startsWith("distribuir") ? 3 : 2;
+    if (lista.length < minimo) return minimo === 3 ? "Marque três objetos ou mais (Ctrl + clique, ou pelo painel de seleção)." : "Marque dois objetos ou mais (Ctrl + clique, ou pelo painel de seleção).";
+    const rs = lista.map((o) => ({ ...posicaoAbsoluta(aba, o), w: o.largura, h: o.altura }));
+    const novos = alinhar(rs, como);
+    const de = (o: Objeto): { x: number; y: number } => novos[lista.indexOf(o)]!;
+    this.#mudarObjetos("Alinhar objetos", lista, (xml, o) => comPosicao(xml, aba, { ...de(o), w: o.largura, h: o.altura }), (o) => ancoraDePosicao(aba, de(o).x, de(o).y));
+    return null;
+  }
+
+  /** Tudo que fica solto sobre as células, de baixo para cima (sem os ocultos). */
   #objetosDe(aba: Aba): Objeto[] {
-    return [...this.#formasDa(aba), ...flutuantesDe(aba)];
+    return [...this.#formasDa(aba), ...flutuantesDe(aba)].filter((o) => !(o.tipo === "forma" ? o.forma.oculto : o.oculto));
   }
 
   #desenharGraficos(ctx: CanvasRenderingContext2D, aba: Aba, planilha: Planilha): void {
@@ -7476,7 +7720,7 @@ export class VisualizadorPlanilha {
       if (g.tipo === "forma") desenharForma(ctx, g.forma, r, pilhaDeFonte("Calibri"));
       else if (g.tipo === "imagem") this.#desenharImagem(ctx, g, r);
       else desenharGrafico(ctx, g, dadosDoGrafico(planilha, this.#abaAtual, g), r, cores, fmt);
-      if (g.tipo === "forma" && this.#marcadas.includes(g) && g !== this.#graficoSel && this.#editavel) {
+      if (this.#marcadas.includes(g) && g !== this.#graficoSel && this.#editavel) {
         ctx.strokeStyle = this.#t.selecao;
         ctx.lineWidth = 1.5;
         ctx.setLineDash([4, 3]);
@@ -7510,7 +7754,8 @@ export class VisualizadorPlanilha {
     }
   }
 
-  #desenharImagemNaCelula(ctx: CanvasRenderingContext2D, img: ImagemNaCelula, r: { x: number; y: number; w: number; h: number }): void {
+  /** A imagem pronta para desenhar; na primeira vez, manda decodificar e redesenha quando ficar pronta. */
+  #bitmap(img: { mime: string; dados: Uint8Array }): ImageBitmap | null {
     const pronta = this.#imagens.get(img.dados);
     if (pronta === undefined) {
       this.#imagens.set(img.dados, null);
@@ -7519,9 +7764,14 @@ export class VisualizadorPlanilha {
           this.#imagens.set(img.dados, b);
           this.#agendar();
         },
-        () => {},
+        () => {}, // formato que o navegador não desenha
       );
     }
+    return pronta ?? null;
+  }
+
+  #desenharImagemNaCelula(ctx: CanvasRenderingContext2D, img: ImagemNaCelula, r: { x: number; y: number; w: number; h: number }): void {
+    const pronta = this.#bitmap(img);
     if (!pronta) return;
     const folga = 2;
     const escala = Math.min((r.w - 2 * folga) / pronta.width, (r.h - 2 * folga) / pronta.height);
@@ -7604,12 +7854,12 @@ export class VisualizadorPlanilha {
       }
       return false;
     }
-    // Ctrl (ou Shift) + clique numa forma: marca várias, para agrupar (como no Excel)
-    if ((e.ctrlKey || e.metaKey || e.shiftKey) && alvo.g.tipo === "forma" && alvo.modo === "mover") {
+    // Ctrl (ou Shift) + clique: marca vários, para agrupar formas ou alinhar (como no Excel)
+    if ((e.ctrlKey || e.metaKey || e.shiftKey) && alvo.modo === "mover") {
       e.preventDefault();
       this.#confirmarEdicao();
       const atual = this.#graficoSel;
-      if (atual?.tipo === "forma" && atual !== alvo.g && !this.#marcadas.includes(atual)) this.#marcadas.push(atual);
+      if (atual && atual !== alvo.g && !this.#marcadas.includes(atual)) this.#marcadas.push(atual);
       const k = this.#marcadas.indexOf(alvo.g);
       if (k >= 0) this.#marcadas.splice(k, 1);
       else this.#marcadas.push(alvo.g);
@@ -7618,7 +7868,7 @@ export class VisualizadorPlanilha {
       this.#agendar();
       return true;
     }
-    if (alvo.g.tipo !== "forma" || !this.#marcadas.includes(alvo.g)) this.#marcadas = [];
+    if (!this.#marcadas.includes(alvo.g)) this.#marcadas = [];
     this.#confirmarEdicao();
     this.#rolagem.focus({ preventScroll: true });
     const escolherParte = this.#dentroDoGrupo(alvo.g);
@@ -7994,14 +8244,14 @@ export class VisualizadorPlanilha {
     return img;
   }
 
-  #escolherImagem(naCelula = false): void {
+  #escolherImagem(naCelula: boolean | "fundo" = false): void {
     const entrada = document.createElement("input");
     entrada.type = "file";
     entrada.accept = "image/png,image/jpeg,image/gif,image/bmp";
     entrada.addEventListener("change", () => {
       const f = entrada.files?.[0];
       if (!f) return;
-      void f.arrayBuffer().then((b): unknown => (naCelula ? this.inserirImagemNaCelula(new Uint8Array(b), f.type || "image/png", f.name.replace(/\.[^.]+$/, "")) : this.inserirImagem(new Uint8Array(b), f.type || "image/png", f.name)));
+      void f.arrayBuffer().then((b): unknown => (naCelula === "fundo" ? this.definirPlanoDeFundo({ mime: f.type || "image/png", dados: new Uint8Array(b) }) : naCelula ? this.inserirImagemNaCelula(new Uint8Array(b), f.type || "image/png", f.name.replace(/\.[^.]+$/, "")) : this.inserirImagem(new Uint8Array(b), f.type || "image/png", f.name)));
     });
     entrada.click();
   }
@@ -8213,7 +8463,7 @@ export class VisualizadorPlanilha {
     const aba = this.#aba;
     if (!aba || o.tipo !== "forma") return [];
     const atuais = this.#formasDa(aba);
-    const lista = [...this.#marcadas, ...(this.#marcadas.includes(o) ? [] : [o])].filter((x) => atuais.includes(x) && !x.forma.noGrupo);
+    const lista = [...this.#marcadas, ...(this.#marcadas.includes(o) ? [] : [o])].filter((x): x is FormaNaTela => x.tipo === "forma" && atuais.includes(x) && !x.forma.noGrupo);
     return lista.length >= 2 ? lista : [];
   }
 
@@ -8284,6 +8534,7 @@ export class VisualizadorPlanilha {
   #itensDoObjeto(o: Objeto): Array<[string, () => void]> {
     const itens: Array<[string, () => void]> = [];
     const marcadas = this.#marcadasCom(o);
+    if (this.#marcadas.length >= 2) itens.push(["Alinhar…", () => this.ferramenta("painelDeSelecao")]);
     if (marcadas.length >= 2) itens.push([`Agrupar (${marcadas.length} formas)`, () => this.#agrupar(marcadas)]);
     if (o.tipo === "forma" && o.forma.grupo) {
       itens.push(["Desagrupar", () => this.#desagrupar(o)], ["Duplicar", () => this.#duplicarForma(o)], ["Trazer para a frente", () => this.#ordenarForma(o, true)], ["Enviar para trás", () => this.#ordenarForma(o, false)]);
@@ -8295,6 +8546,7 @@ export class VisualizadorPlanilha {
       itens.push([ehLinha(o.forma) ? "Formatar linha…" : "Formatar forma…", () => void this.formatarForma()], ["Duplicar", () => this.#duplicarForma(o)], ["Trazer para a frente", () => this.#ordenarForma(o, true)], ["Enviar para trás", () => this.#ordenarForma(o, false)],
         ["Girar 90° para a direita", () => this.#girarForma(o, 90)], ["Girar 90° para a esquerda", () => this.#girarForma(o, -90)]);
     } else if (o.tipo !== "imagem") itens.push(["Editar gráfico…", () => void this.editarGrafico()]);
+    if (!(o.tipo === "forma" && o.forma.noGrupo)) itens.push(["Ocultar", () => this.#identificarObjetos([o], { oculto: true })]);
     itens.push(["Excluir", () => this.#apagarGrafico()]);
     return itens;
   }

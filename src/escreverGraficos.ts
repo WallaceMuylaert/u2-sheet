@@ -127,12 +127,13 @@ export function xmlDoDesenho(aba: Aba, objetos: Flutuante[], formas: string[] = 
     const p = posicaoAbsoluta(aba, g);
     const a = ancoraDePosicao(aba, p.x, p.y);
     const e = (n: number): number => Math.max(0, Math.round(n * EMU));
+    const props = `<xdr:cNvPr id="${i + 2}" name="${X(g.nome ?? `${g.tipo === "imagem" ? "Imagem" : "Gráfico"} ${i + 1}`)}"${g.alt ? ` descr="${X(g.alt).replace(/\r?\n/g, "&#10;")}"` : ""}${g.oculto ? ' hidden="1"' : ""}/>`;
     const corpo =
       g.tipo === "imagem"
-        ? `<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${i + 2}" name="${X(g.nome ?? `Imagem ${i + 1}`)}"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="rId${i + 1}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${e(g.largura)}" cy="${e(g.altura)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic>`
+        ? `<xdr:pic><xdr:nvPicPr>${props}<xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="rId${i + 1}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${e(g.largura)}" cy="${e(g.altura)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic>`
         : voltaComoVeio(g)
-          ? quadroModerno(g, i + 2, `Gráfico ${i + 1}`, e(g.largura), e(g.altura))
-        : `<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${i + 2}" name="Gráfico ${i + 1}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rId${i + 1}"/></a:graphicData></a:graphic></xdr:graphicFrame>`;
+          ? quadroModerno(g, i + 2, props, e(g.largura), e(g.altura))
+        : `<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr>${props}<xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rId${i + 1}"/></a:graphicData></a:graphic></xdr:graphicFrame>`;
     return `<xdr:oneCellAnchor><xdr:from><xdr:col>${a.c}</xdr:col><xdr:colOff>${e(a.dx)}</xdr:colOff><xdr:row>${a.l}</xdr:row><xdr:rowOff>${e(a.dy)}</xdr:rowOff></xdr:from><xdr:ext cx="${e(g.largura)}" cy="${e(g.altura)}"/>${corpo}<xdr:clientData/></xdr:oneCellAnchor>`;
   });
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">${ancoras.join("")}${xmlFormas(formas, objetos.length + 2)}</xdr:wsDr>`;

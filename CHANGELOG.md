@@ -2,6 +2,23 @@
 
 Segue [Versionamento Semântico](https://semver.org/lang/pt-BR/). Enquanto a versão começa com `0.`, a API pode mudar entre versões.
 
+## [0.7.5] - 2026-12-28
+
+### Novo
+
+- **Layout → Fontes:** 13 pares de fontes do tema; os textos que usam a fonte do tema mudam juntos.
+- **Plano de fundo da aba:** uma imagem repetida atrás das células, lida e gravada no `.xlsx` (não sai na impressão, como no Excel).
+- **Painel de seleção e alinhar:** lista os gráficos, imagens e formas para marcar, renomear, ocultar e escrever o texto alternativo; alinha e distribui os marcados. Ctrl + clique marca também gráficos e imagens. Nome, texto alternativo e oculto vão e voltam no arquivo.
+- **Proteger pasta:** a proteção da estrutura (criar, renomear, mover, ocultar e excluir abas) agora vale na tela, com senha.
+- **Intervalos editáveis:** células que continuam livres na planilha protegida, com ou sem senha. Os do arquivo agora são mantidos.
+- **Painel de comentários:** todas as notas e conversas da pasta, com anterior, próximo, responder, resolver e excluir.
+- **Ortografia e sinônimos:** acha erros comuns e palavras repetidas em português, inglês e espanhol, e troca numa célula ou em todas. São listas pequenas; a opção `dicionario` liga um dicionário completo do seu sistema.
+- **Acessibilidade e estatísticas:** aponta imagem sem texto alternativo, pouco contraste, mesclagens e outros problemas, e leva até cada um; conta células, fórmulas, tabelas e gráficos da aba e da pasta.
+
+### Mudou
+
+- Os botões de Layout foram reagrupados para caber em 1200 px.
+
 ## [0.7.4] - 2026-12-28
 
 ### Novo

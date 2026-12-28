@@ -166,10 +166,18 @@ export interface Grafico {
   xmlOriginal?: string | undefined;
   /** Veio no formato novo do Excel ("chartEx"): o que o desenho exige para ele aparecer. Só vale junto com `xmlOriginal`. */
   moderno?: { prefixo: string; uri: string } | undefined;
+  /** Nome no painel de seleção. */
+  nome?: string | undefined;
+  /** Texto alternativo (lido por leitores de tela). */
+  alt?: string | undefined;
+  /** Escondido pelo painel de seleção: continua no arquivo. */
+  oculto?: boolean | undefined;
 }
 
 export interface Aba {
   nome: string;
+  /** Plano de fundo: a imagem se repete atrás das células; não é impressa (como no Excel). */
+  fundoImagem?: { mime: string; dados: Uint8Array } | undefined;
   /** Aba oculta: não aparece na barra de abas, mas os dados continuam (e são gravados). */
   oculta?: "hidden" | "veryHidden" | undefined;
   /** O arquivo tinha mais células que o limite da leitura: só uma parte foi carregada. */
@@ -256,6 +264,8 @@ export interface Divisao {
 
 export interface Preservado {
   protecao?: string | undefined;
+  /** `<protectedRange …/>`: intervalos que continuam editáveis (com ou sem senha) na aba protegida. */
+  intervalosEditaveis?: string[] | undefined;
   corAba?: string | undefined;
   opcoesImpressao?: string | undefined;
   /** Atributos da vista (zoom, zeros, da direita para a esquerda). */
@@ -345,6 +355,8 @@ export interface Imagem {
   mime: string;
   dados: Uint8Array;
   nome?: string | undefined;
+  alt?: string | undefined;
+  oculto?: boolean | undefined;
   l: number;
   c: number;
   dx: number;

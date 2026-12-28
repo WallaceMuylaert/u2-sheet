@@ -39,6 +39,12 @@ Com o assistente: `http://localhost:5199/?ia=http://servidor:8000`.
 - [ ] **.xlsb do Excel com escalas de cor, barras e ícones:** abrir e ver as cores, barras e ícones iguais aos do Excel.
 - [ ] **Tabela dinâmica:** campo calculado com nome que tem espaço e acento; recolher/expandir com três campos nas linhas; segmentação com muitos valores (rolagem do painel) e em tema escuro; salvar, fechar e reabrir: tudo volta.
 
+### Novidades da 0.7.5 no Excel de verdade
+
+- [ ] Plano de fundo, texto alternativo e objeto oculto: salvar em `.xlsx` e conferir no Excel.
+- [ ] Proteger pasta com senha no U2 e desproteger no Excel, e o contrário.
+- [ ] Intervalos editáveis com e sem senha: conferir em Revisão → Permitir a edição de intervalos.
+
 ### Novidades da 0.7.4 no Excel de verdade
 
 - [ ] Caixas de seleção: salvar em `.xlsx` e abrir no Excel 365, sem pedir reparo e com as caixas clicáveis. Depois o contrário.

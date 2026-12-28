@@ -1,5 +1,6 @@
 import { idiomaAtual, NOMES_IDIOMAS, t, type Idioma } from "./idioma";
-import { TEMAS_DOCUMENTO } from "./temasDocumento";
+import { ALINHAMENTOS, type Alinhamento } from "./objetos";
+import { FONTES_DOCUMENTO, TEMAS_DOCUMENTO } from "./temasDocumento";
 import { FORMAS, LINHAS } from "./formasEditar";
 import { atribuirLetras, LETRAS_DAS_GUIAS } from "./teclasAcesso";
 import { ESTILOS_PRONTOS } from "./estilosPadrao";
@@ -19,6 +20,12 @@ export interface AcoesEdicao {
   pagina(acao: AcaoPagina): void;
   /** Layout → Cores: troca as cores do tema do documento (as das células que usam o tema acompanham). */
   coresDoTema(nome: string): void;
+  /** Layout → Fontes: troca as fontes do tema do documento. */
+  fontesDoTema(nome: string): void;
+  /** Escolhe a imagem do plano de fundo da aba (true) ou tira (false). */
+  planoDeFundo(por: boolean): void;
+  alinhar(como: Alinhamento): void;
+  protegerPasta(): void;
   desfazer(): void;
   refazer(): void;
   salvar(): void;
@@ -816,7 +823,12 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
       configPagina,
       grupo(grandes("Ocultar linhas", "Esconde as linhas da seleção", "ocultar", () => ed.ocultar("linhas", true)), grandes("Reexibir linhas", "Mostra as linhas ocultas ao redor da seleção", "reexibir", () => ed.ocultar("linhas", false)), grandes("Ocultar colunas", "Esconde as colunas da seleção", "ocultar", () => ed.ocultar("colunas", true)), grandes("Reexibir colunas", "Mostra as colunas ocultas ao redor da seleção", "reexibir", () => ed.ocultar("colunas", false))),
       // não depende da seleção: vale para o documento inteiro
-      grupo(botao("Cores", "Cores do tema do documento: as células, gráficos e formas que usam as cores do tema mudam juntas", (e) => menu(e.currentTarget as HTMLElement, TEMAS_DOCUMENTO.map((t): ItemMenu => [t.nome, () => ed.coresDoTema(t.nome)])), { icone: "tema", grande: true, rotulo: "Cores" })),
+      grupo(botao("Cores", "Cores do tema do documento: as células, gráficos e formas que usam as cores do tema mudam juntas", (e) => menu(e.currentTarget as HTMLElement, TEMAS_DOCUMENTO.map((t): ItemMenu => [t.nome, () => ed.coresDoTema(t.nome)])), { icone: "tema", grande: true, rotulo: "Cores" }),
+        botao("Fontes", "Fontes do tema do documento: os textos que usam a fonte do tema mudam juntos", (e) => menu(e.currentTarget as HTMLElement, FONTES_DOCUMENTO.map((f): ItemMenu => [f.nome, () => ed.fontesDoTema(f.nome)])), { icone: "omega", grande: true, rotulo: "Fontes" }),
+        botao("Plano de fundo", "Imagem repetida atrás das células desta aba (não sai na impressão)", (e) => menu(e.currentTarget as HTMLElement, [["Escolher imagem…", () => ed.planoDeFundo(true)], ["Tirar o plano de fundo", () => ed.planoDeFundo(false)]]), { icone: "imagem", grande: true, rotulo: "Plano de fundo" }),
+        botao("Painel de seleção", "Lista os gráficos, imagens e formas da aba: marcar, ocultar, renomear e texto alternativo", () => ed.ferramenta("painelDeSelecao"), { icone: "formas", grande: true, rotulo: "Painel de seleção" }),
+        botao("Alinhar", "Alinha ou distribui os objetos marcados (Ctrl + clique marca vários)", (e) => menu(e.currentTarget as HTMLElement, ALINHAMENTOS.map(([como, nome]): ItemMenu => [nome, () => ed.alinhar(como)])), { icone: "esq", grande: true, rotulo: "Alinhar", seta: true }),
+      ),
     ];
     // Guias Fórmulas e Revisão (como no Excel): os mesmos comandos, reunidos onde se espera achá-los.
     ctl.verFormulas = g(botao("Mostrar fórmulas", "Mostra as fórmulas no lugar dos resultados (Ctrl+`)", depois(ed.mostrarFormulas), { texto: "=fx", grande: true, rotulo: "Mostrar fórmulas" }));
@@ -843,13 +855,23 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
       grupo(
         grandes("Nota", "Escreve uma nota na célula; o triângulo vermelho mostra que ela tem nota (Shift+F2)", "nota", () => ed.comentario()),
         grandes("Comentário", "Começa uma conversa na célula, ou responde à que já existe (como os comentários do Excel 365)", "nota", () => ed.comentar()),
+        botao("Painel de comentários", "Lista as notas e conversas da pasta, com anterior e próximo", () => ed.ferramenta("comentarios"), { icone: "nota", grande: true, rotulo: "Painel de comentários" }),
       ),
       grupo(
         grandes("Proteger planilha", "Impede alterar as células bloqueadas; clique de novo para desproteger", "cadeado", () => ed.protecao()),
         grandes("Criptografar com senha", "Salva uma cópia .xlsx que só abre com senha (AES-256, como o Excel). Sem a senha, não há como recuperar", "cadeado", () => ed.salvarComSenha()),
+        botao("Proteger pasta", "Impede criar, renomear, mover, ocultar e excluir abas; clique de novo para desproteger", () => ed.protegerPasta(), { icone: "cadeado", grande: true, rotulo: "Proteger pasta" }),
+        grandes("Intervalos editáveis", "Células que continuam editáveis (com ou sem senha) na planilha protegida", "area", () => ed.ferramenta("intervalosEditaveis")),
         grandes("Bloquear célula", "Libera (ou trava de novo) as células selecionadas para edição quando a planilha estiver protegida", "cadeado", () => ed.bloquearCelulas()),
       ),
-      grupo(grandes("Localizar", "Localizar e substituir (Ctrl+F / Ctrl+H)", "lupa", () => ed.localizar(true))),
+      grupo(
+        botao("Ortografia", "Acha erros comuns e palavras repetidas nos textos da aba", () => ed.ferramenta("ortografia"), { icone: "validar", grande: true, rotulo: "Ortografia" }),
+        grandes("Sinônimos", "Palavras parecidas com a da célula ativa", "nomes", () => ed.ferramenta("sinonimos")),
+        grandes("Localizar", "Localizar e substituir (Ctrl+F / Ctrl+H)", "lupa", () => ed.localizar(true)),
+        // não dependem da seleção: valem para a pasta
+        botao("Acessibilidade", "Verifica o que atrapalha quem usa leitor de tela ou enxerga pouco", () => ed.ferramenta("acessibilidade"), { icone: "reexibir", grande: true, rotulo: "Acessibilidade" }),
+        botao("Estatísticas", "Quantas células, fórmulas, tabelas e gráficos há na aba e na pasta", () => ed.ferramenta("estatisticas"), { icone: "gColuna", grande: true, rotulo: "Estatísticas" }),
+      ),
     ];
     // "Salvar" fica no começo do Início, antes do restante
     const salvarComo = ed.salvarComo
@@ -869,7 +891,10 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
 
   if (a.assistente) inicio.push(grupo(botao("Assistente", "Assistente de IA: pergunte sobre a planilha ou peça mudanças (cada mudança pede confirmação)", a.assistente, { icone: "assistente", grande: true, rotulo: "Assistente" })));
 
-  layout = [grupo(bImprimir), ...layout.slice(0, ed ? 1 : 0), grupo(bCongelar, bCongLinha, bCongColuna), grupo(bColunas, bLinhas), ...layout.slice(ed ? 1 : 0)];
+  const [daPagina, deOcultar, ...doTema] = layout;
+  daPagina?.prepend(bImprimir);
+  deOcultar?.prepend(bColunas, bLinhas);
+  layout = [daPagina ?? grupo(bImprimir), grupo(bCongelar, bCongLinha, bCongColuna), deOcultar ?? grupo(bColunas, bLinhas), ...doTema];
   const bIdioma = a.idioma ? botao("Idioma", "Idioma da interface", (e) => menu(e.currentTarget as HTMLElement, NOMES_IDIOMAS.map(([i, nome]): ItemMenu => [nome, () => a.idioma!(i), i === idiomaAtual()])), { icone: "globo", grande: true, rotulo: "Idioma" }) : null;
   const exibir = [grupo(bMenos, bZoom, bMais, bZoomSel), grupo(bPaginas, bDividir), grupo(bGrade, bCab, bBarra), grupo(bTema, ...(bIdioma ? [bIdioma] : []))];
 

@@ -255,6 +255,17 @@ npx u2-sheet converter vendas.xls vendas.xlsx
 
 No código: `SessaoPlanilha` (ler, escrever, limpar, linhas, colunas, abas, desfazer, salvar sem tela) e `viewer.sessao()` (os mesmos comandos na planilha aberta, com Ctrl+Z).
 
+**Dicionário do seu sistema:** Revisão → Ortografia e Sinônimos funcionam com listas pequenas que já vêm junto. Para um dicionário completo, passe `dicionario`:
+
+```ts
+new VisualizadorPlanilha(el, {
+  dicionario: {
+    verificar: async (palavras, idioma) => ({ exenplo: ["exemplo"] }), // só as erradas, com sugestões
+    sinonimos: async (palavra, idioma) => ["parecida"],
+  },
+});
+```
+
 ## Versões, tempo real e macros
 
 - **Histórico de versões:** `versoes: true` guarda cópias no navegador (a cada 5 minutos e ao salvar); `versoes: { armazem }` guarda onde você quiser (um servidor), com a interface `ArmazemVersoes`. Revisão → Histórico de versões volta a uma delas, e a de agora também fica guardada.
@@ -293,7 +304,8 @@ O `e2e` precisa do `npm run dev -- --port 5199` ligado e de `PLAYWRIGHT_CHROMIUM
 - **Análise:** o problema do Solver não vai para o arquivo; previsão, resumo de cenários e análise de dados são valores, que não se atualizam sozinhos.
 - **Gráficos:** histograma, Pareto, caixa, treemap, explosão solar e funil são salvos no `.xlsx` como o gráfico comum mais parecido (no U2 voltam iguais). Os que o Excel cria nesses tipos abrem e, sem mudança, voltam como vieram. Falta o gráfico de mapa. O gráfico dinâmico, no Excel, é um gráfico comum.
 - **Objetos:** equação, WordArt e desenho à mão.
-- **Revisão e exibição:** ortografia, verificar acessibilidade e gravar macros.
+- **Revisão:** ortografia e sinônimos são listas pequenas; para um dicionário completo, use a opção `dicionario`.
+- **Automação:** gravar macros.
 - **Conferência no Excel 365:** os arquivos salvos foram conferidos com LibreOffice e leitores independentes; a conferência no Excel de verdade está [em andamento](docs/TESTES-MANUAIS.md).
 - Excel 4 e anteriores; gravar `.xls` com senha (abrir funciona). Nos `.xls` e `.xlsb`, as matrizes literais (o `.xlsx` lê).
 - Tabela dinâmica do Excel: a do U2 vai para o `.xlsx` como tabela dinâmica de verdade, e as do Excel abrem como dinâmicas do U2. Vão só como células as que usam valores distintos, ano e mês juntos, filtro de um campo que não está nas linhas nem nas colunas, ou campo calculado com função; uma dinâmica do Excel com algo que o U2 não reproduz (outros resumos, grupos de números, várias na mesma aba ou a aba com outras coisas) abre só com os valores. A segmentação é um painel do U2 (no Excel não aparece).

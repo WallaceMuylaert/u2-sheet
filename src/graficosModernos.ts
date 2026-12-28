@@ -102,9 +102,8 @@ export function lerModerno(xml: string, avisos: string[] = []): Pick<Grafico, "t
 export const voltaComoVeio = (g: Grafico): boolean => !!g.moderno && !!g.xmlOriginal && !/\sr:(?:id|embed|link)="/.test(g.xmlOriginal);
 
 /** O quadro do gráfico dentro da âncora. Num Excel antigo aparece o aviso, como o próprio Excel grava. */
-export function quadroModerno(g: Grafico, id: number, nome: string, larg: number, alt: number): string {
+export function quadroModerno(g: Grafico, id: number, props: string, larg: number, alt: number): string {
   const { prefixo, uri } = g.moderno!;
   const X = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
-  const props = `<xdr:cNvPr id="${id}" name="${X(nome)}"/>`;
   return `<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice xmlns:${prefixo}="${X(uri)}" Requires="${prefixo}"><xdr:graphicFrame macro=""><xdr:nvGraphicFramePr>${props}<xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="${NS_CHARTEX}"><cx:chart xmlns:cx="${NS_CHARTEX}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rId${id - 1}"/></a:graphicData></a:graphic></xdr:graphicFrame></mc:Choice><mc:Fallback><xdr:sp macro="" textlink=""><xdr:nvSpPr>${props}<xdr:cNvSpPr><a:spLocks noTextEdit="1"/></xdr:cNvSpPr></xdr:nvSpPr><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${larg}" cy="${alt}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:prstClr val="white"/></a:solidFill></xdr:spPr><xdr:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="pt-BR" sz="1100"/><a:t>Este gráfico só aparece no Excel 2016 ou mais novo.</a:t></a:r></a:p></xdr:txBody></xdr:sp></mc:Fallback></mc:AlternateContent>`;
 }

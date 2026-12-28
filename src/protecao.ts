@@ -1,6 +1,7 @@
 import { girarSha512 } from "./sha512";
 import type { Aba, Planilha } from "./model";
-import { attr, primeiro } from "./xml";
+import { attr, primeiro, type El } from "./xml";
+import { lerReferencia } from "./xlsx";
 
 /**
  * Proteção da aba (Revisão → Proteger planilha no Excel). O XML `<sheetProtection>` fica em `Aba.preservado.protecao`;
@@ -93,33 +94,86 @@ async function hashModerno(algoritmo: string, sal: Uint8Array, senha: string, gi
   return h;
 }
 
-/** A senha abre a proteção? Sem senha no arquivo, qualquer uma (inclusive vazia) abre. */
-export async function senhaConfere(aba: Aba, senha: string): Promise<boolean> {
-  const e = primeiro(aba.preservado?.protecao ?? "", "sheetProtection");
+/** Confere a senha contra os atributos de um elemento de proteção. `pre`: prefixo dos nomes ("workbook" na pasta). */
+async function confere(e: El | undefined, senha: string, pre = ""): Promise<boolean> {
   if (!e) return true;
-  const antiga = attr(e, "password");
+  const at = (n: string): string | null => attr(e, pre ? pre + n[0]!.toUpperCase() + n.slice(1) : n);
+  const antiga = at("password");
   if (antiga) return antiga.toUpperCase() === hashAntigo(senha);
-  const valor = attr(e, "hashValue");
+  const valor = at("hashValue");
   if (!valor) return true;
   try {
-    const h = await hashModerno(attr(e, "algorithmName") ?? "SHA-512", deBase64(attr(e, "saltValue") ?? ""), senha, Number(attr(e, "spinCount") ?? 100000));
+    const h = await hashModerno(at("algorithmName") ?? "SHA-512", deBase64(at("saltValue") ?? ""), senha, Number(at("spinCount") ?? 100000));
     return base64(h) === valor;
   } catch {
     return false;
   }
 }
 
+/** Os atributos de uma senha nova, no formato que o Excel de hoje grava. */
+async function atributosDaSenha(senha: string, pre = ""): Promise<string> {
+  const sal = crypto.getRandomValues(new Uint8Array(16));
+  const giros = 100000;
+  const h = await hashModerno("SHA-512", sal, senha, giros);
+  const n = (x: string): string => (pre ? pre + x[0]!.toUpperCase() + x.slice(1) : x);
+  return `${n("algorithmName")}="SHA-512" ${n("hashValue")}="${base64(h)}" ${n("saltValue")}="${base64(sal)}" ${n("spinCount")}="${giros}"`;
+}
+
+/** A senha abre a proteção? Sem senha no arquivo, qualquer uma (inclusive vazia) abre. */
+export const senhaConfere = (aba: Aba, senha: string): Promise<boolean> => confere(primeiro(aba.preservado?.protecao ?? "", "sheetProtection"), senha);
+
 /** `<sheetProtection>` para proteger a aba agora (com senha, no formato que o Excel de hoje grava). */
 export async function xmlProtecao(senha: string, permite: Iterable<Permissao> = []): Promise<string> {
   const livres = new Set(permite);
   const at: string[] = [];
-  if (senha) {
-    const sal = crypto.getRandomValues(new Uint8Array(16));
-    const giros = 100000;
-    const h = await hashModerno("SHA-512", sal, senha, giros);
-    at.push(`algorithmName="SHA-512" hashValue="${base64(h)}" saltValue="${base64(sal)}" spinCount="${giros}"`);
-  }
+  if (senha) at.push(await atributosDaSenha(senha));
   at.push('sheet="1" objects="1" scenarios="1"');
   for (const p of livres) if (p !== "objects") at.push(`${p}="0"`);
   return `<sheetProtection ${at.join(" ")}/>`;
 }
+
+// ------------------------------------------------------------------ estrutura da pasta (Revisão → Proteger pasta de trabalho)
+
+const daPasta = (p: Planilha | null | undefined): El | undefined => primeiro(p?.protecao ?? "", "workbookProtection");
+
+/** null se a estrutura (criar, renomear, mover, ocultar e excluir abas) está livre. */
+export function estruturaProtegida(p: Planilha | null | undefined): { temSenha: boolean } | null {
+  const e = daPasta(p);
+  if (!["1", "true"].includes(attr(e, "lockStructure") ?? "")) return null;
+  return { temSenha: !!(attr(e, "workbookPassword") || attr(e, "workbookHashValue")) };
+}
+
+export const senhaDaPastaConfere = (p: Planilha, senha: string): Promise<boolean> => confere(daPasta(p), senha, "workbook");
+
+export const xmlProtecaoDaPasta = async (senha: string): Promise<string> => `<workbookProtection ${senha ? `${await atributosDaSenha(senha, "workbook")} ` : ""}lockStructure="1"/>`;
+
+// ------------------------------------------------------------------ intervalos editáveis (Revisão → Permitir edição de intervalos)
+
+export interface IntervaloEditavel {
+  nome: string;
+  sqref: string;
+  temSenha: boolean;
+  xml: string;
+}
+
+export const intervalosEditaveis = (aba: Aba): IntervaloEditavel[] =>
+  (aba.preservado?.intervalosEditaveis ?? []).map((xml) => {
+    const e = primeiro(xml, "protectedRange");
+    return { nome: attr(e, "name") ?? "", sqref: attr(e, "sqref") ?? "", temSenha: !!(attr(e, "password") || attr(e, "hashValue")), xml };
+  });
+
+export const senhaDoIntervaloConfere = (i: IntervaloEditavel, senha: string): Promise<boolean> => confere(primeiro(i.xml, "protectedRange"), senha);
+
+export async function xmlIntervaloEditavel(nome: string, sqref: string, senha: string): Promise<string> {
+  const X = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  return `<protectedRange ${senha ? `${await atributosDaSenha(senha)} ` : ""}sqref="${X(sqref)}" name="${X(nome)}"/>`;
+}
+
+/** Os intervalos editáveis que contêm a célula. */
+export const intervalosDaCelula = (lista: IntervaloEditavel[], l: number, c: number): IntervaloEditavel[] =>
+  lista.filter((i) => i.sqref.split(/\s+/).some((ref) => {
+    const [a, b = a] = ref.split(":") as [string, string?];
+    const x = lerReferencia(a);
+    const y = lerReferencia(b);
+    return l >= x.l && l <= y.l && c >= x.c && c <= y.c;
+  }));

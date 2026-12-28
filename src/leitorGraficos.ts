@@ -181,7 +181,7 @@ export function lerDesenhosDaAba(caminhoDaAba: string, ler: (p: string) => strin
           avisos.push("gráficos de tipos que o U2 não conhece");
           continue;
         }
-        const g: Grafico = { ...dados, ...posicao, ...tamanho, xmlOriginal: xmlChart, ...(moderno ? { moderno: exigencia(a, desenho) } : {}) };
+        const g: Grafico = { ...dados, ...posicao, ...tamanho, ...identidade(a), xmlOriginal: xmlChart, ...(moderno ? { moderno: exigencia(a, desenho) } : {}) };
         if (fim || (g.largura > 0 && g.altura > 0)) graficos.push(completar(g));
         continue;
       }
@@ -200,11 +200,27 @@ export function lerDesenhosDaAba(caminhoDaAba: string, ler: (p: string) => strin
       const dados = alvo ? bytes(alvo.alvo) : null;
       if (!alvo || !dados) continue;
       const extensao = alvo.alvo.slice(alvo.alvo.lastIndexOf(".") + 1).toLowerCase();
-      const img: Imagem = { tipo: "imagem", mime: MIMES[extensao] ?? "application/octet-stream", dados, nome: attr(primeiro(a, "cNvPr"), "name") ?? undefined, ...posicao, ...tamanho };
+      const img: Imagem = { tipo: "imagem", mime: MIMES[extensao] ?? "application/octet-stream", dados, nome: undefined, ...identidade(a), ...posicao, ...tamanho };
       if (fim || (img.largura > 0 && img.altura > 0)) imagens.push(completar(img));
     }
   }
   return { graficos, imagens, formas, avisos };
+}
+
+/** Nome, texto alternativo e se está escondido (painel de seleção do Excel). */
+function identidade(ancora: string): { nome?: string; alt?: string; oculto?: true } {
+  const e = primeiro(ancora, "cNvPr");
+  const nome = attr(e, "name");
+  const alt = attr(e, "descr");
+  return { ...(nome ? { nome } : {}), ...(alt ? { alt } : {}), ...(["1", "true"].includes(attr(e, "hidden") ?? "") ? { oculto: true as const } : {}) };
+}
+
+/** O plano de fundo da aba (`<picture r:id>`): a imagem que se repete atrás das células. */
+export function lerFundoDaAba(caminhoDaAba: string, xml: string, ler: (p: string) => string | null, bytes: (p: string) => Uint8Array | null): { mime: string; dados: Uint8Array } | null {
+  const id = attr(primeiro(xml, "picture"), "id");
+  const alvo = id ? relacoes(ler(caminhoDasRelacoes(caminhoDaAba)), caminhoDaAba).get(id)?.alvo : undefined;
+  const dados = alvo ? bytes(alvo) : null;
+  return alvo && dados ? { mime: MIMES[alvo.slice(alvo.lastIndexOf(".") + 1).toLowerCase()] ?? "application/octet-stream", dados } : null;
 }
 
 /** SmartArt: a âncora com um grupo de formas no lugar do diagrama (declarações de namespace incluídas), ou null. */

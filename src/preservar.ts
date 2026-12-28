@@ -85,7 +85,8 @@ export function lerPreservado(xml: string, avisar: (o: string) => void): Preserv
     return estilo ? [{ de: Number(attr(c, "min")) - 1, ate: Number(attr(c, "max")) - 1, estilo }] : [];
   });
   if (estilosCol.length) p.estiloColunas = estilosCol;
-  if (primeiro(xml, "protectedRanges")) avisar("intervalos liberados por senha na proteção");
+  const liberados = els(primeiro(xml, "protectedRanges")?.miolo ?? "", "protectedRange").flatMap((e) => vazioComoVeio("protectedRange", e.attrs) ?? []);
+  if (liberados.length) p.intervalosEditaveis = liberados;
   if (/<(?:\w+:)?legacyDrawingHF[\s/>]/.test(xml)) avisar("imagem no cabeçalho ou rodapé de impressão");
   if (/<(?:\w+:)?(controls|oleObjects)[\s>]/.test(xml)) avisar("controles e objetos incorporados");
   lerExtensoes(xml, p, avisar);
@@ -208,6 +209,12 @@ export function deslocarPosicoes(p: Preservado, eixo: Eixo, em: number, n: numbe
   if (p.sparklines) r.sparklines = naoVazia(p.sparklines.map((x) => limparSparklines(comSqref(x))));
   if (p.condicionais14) r.condicionais14 = naoVazia(p.condicionais14.map(comSqref).map((x) => (/<(?:\w+:)?sqref>\s*</.test(x) ? null : x)));
   if (p.formas) r.formas = naoVazia(p.formas.map((x) => deslocarAncora(x, eixo, em, n, modo)));
+  if (p.intervalosEditaveis) {
+    r.intervalosEditaveis = naoVazia(p.intervalosEditaveis.map((x) => {
+      const novo = x.replace(/(\ssqref=")([^"]*)/, (_, a: string, s: string) => a + deslocarSqref(s, eixo, em, n, modo));
+      return /\ssqref="\s*"/.test(novo) ? null : novo;
+    }));
+  }
   return r;
 }
 

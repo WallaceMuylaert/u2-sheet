@@ -18,7 +18,10 @@ import type { Relacao } from "./solver";
 
 export type FerramentaDeAnalise = "cenarios" | "tabelaDeDados" | "previsao" | "solver" | "analiseDeDados";
 
+export type AlternarPainel = ((nome: string, botoes: HTMLElement[], ver: (corpo: HTMLElement) => void) => void) & { refazer(): void };
+
 export interface Pecas {
+  alternarPainel: AlternarPainel;
   caixa(titulo: string, conteudo: HTMLElement[], ok: () => (() => void) | void, largura?: string, aoCancelar?: () => void): HTMLElement;
   erro(m: string): never;
   lerNumero(t: string, rotulo: string): number;

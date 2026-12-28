@@ -116,7 +116,7 @@ const EXTENSOES: Record<string, string> = { "image/png": "png", "image/jpeg": "j
 
 const larguraEmCaracteres = (px: number): number => Math.round((px / 7) * 1e6) / 1e6;
 
-function xmlAba(aba: Aba, compartilhadas: Map<string, number>, lista: string[], temDesenho = false, condicionais = "", tabelas: string[] = [], links = "", vml: string | null = null, imagens?: GravadorDeImagens): string {
+function xmlAba(aba: Aba, compartilhadas: Map<string, number>, lista: string[], temDesenho = false, condicionais = "", tabelas: string[] = [], links = "", vml: string | null = null, imagens?: GravadorDeImagens, fundo: string | null = null): string {
   const guardado = aba.preservado;
   // a lista guarda o miolo pronto do <si>: texto comum e texto com partes formatadas nunca se confundem
   const sst = (cel: import("./model").Celula, t: string): number => {
@@ -199,7 +199,7 @@ function xmlAba(aba: Aba, compartilhadas: Map<string, number>, lista: string[], 
   const mesclas = aba.mesclagens.map((m) => `<mergeCell ref="${indiceParaColuna(m.c1)}${m.l1 + 1}:${indiceParaColuna(m.c2)}${m.l2 + 1}"/>`);
 
   const ajuste = ajusteDePagina(aba);
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet ${NS} ${NS_R}>${guardado?.corAba || ajuste || aba.codigoVba ? `<sheetPr${aba.codigoVba ? ` codeName="${escaparXml(aba.codigoVba)}"` : ""}>${guardado?.corAba ?? ""}${ajuste ? '<pageSetUpPr fitToPage="1"/>' : ""}</sheetPr>` : ""}<sheetViews><sheetView workbookViewId="0"${aba.mostrarGrade ? "" : ' showGridLines="0"'}${aba.dividir && !congelado ? ` topLeftCell="${cantoDaDivisao(aba, aba.dividir).cima}"` : ""}${guardado?.vista ?? ""}>${painel}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="${aba.alturaPadrao * 0.75}" defaultColWidth="${larguraEmCaracteres(aba.larguraPadrao)}"${nivelMaximo(aba, "linhas") ? ` outlineLevelRow="${nivelMaximo(aba, "linhas")}"` : ""}${nivelMaximo(aba, "colunas") ? ` outlineLevelCol="${nivelMaximo(aba, "colunas")}"` : ""}/>${cols.length ? `<cols>${cols.join("")}</cols>` : ""}<sheetData>${linhas.join("")}</sheetData>${guardado?.protecao ?? ""}${xmlCenarios(aba)}${xmlFiltro(aba)}${mesclas.length ? `<mergeCells count="${mesclas.length}">${mesclas.join("")}</mergeCells>` : ""}${condicionais}${xmlValidacoes(aba.validacoes ?? [], (m) => `${indiceParaColuna(m.c1)}${m.l1 + 1}:${indiceParaColuna(m.c2)}${m.l2 + 1}`)}${links}${xmlPagina(aba)}${temDesenho ? '<drawing r:id="rId1"/>' : ""}${vml ? `<legacyDrawing r:id="${vml}"/>` : ""}${tabelas.length ? `<tableParts count="${tabelas.length}">${tabelas.map((id) => `<tablePart r:id="${id}"/>`).join("")}</tableParts>` : ""}${xmlExtensoes(guardado, xmlDinamica(aba))}</worksheet>`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet ${NS} ${NS_R}>${guardado?.corAba || ajuste || aba.codigoVba ? `<sheetPr${aba.codigoVba ? ` codeName="${escaparXml(aba.codigoVba)}"` : ""}>${guardado?.corAba ?? ""}${ajuste ? '<pageSetUpPr fitToPage="1"/>' : ""}</sheetPr>` : ""}<sheetViews><sheetView workbookViewId="0"${aba.mostrarGrade ? "" : ' showGridLines="0"'}${aba.dividir && !congelado ? ` topLeftCell="${cantoDaDivisao(aba, aba.dividir).cima}"` : ""}${guardado?.vista ?? ""}>${painel}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="${aba.alturaPadrao * 0.75}" defaultColWidth="${larguraEmCaracteres(aba.larguraPadrao)}"${nivelMaximo(aba, "linhas") ? ` outlineLevelRow="${nivelMaximo(aba, "linhas")}"` : ""}${nivelMaximo(aba, "colunas") ? ` outlineLevelCol="${nivelMaximo(aba, "colunas")}"` : ""}/>${cols.length ? `<cols>${cols.join("")}</cols>` : ""}<sheetData>${linhas.join("")}</sheetData>${guardado?.protecao ?? ""}${guardado?.intervalosEditaveis?.length ? `<protectedRanges>${guardado.intervalosEditaveis.join("")}</protectedRanges>` : ""}${xmlCenarios(aba)}${xmlFiltro(aba)}${mesclas.length ? `<mergeCells count="${mesclas.length}">${mesclas.join("")}</mergeCells>` : ""}${condicionais}${xmlValidacoes(aba.validacoes ?? [], (m) => `${indiceParaColuna(m.c1)}${m.l1 + 1}:${indiceParaColuna(m.c2)}${m.l2 + 1}`)}${links}${xmlPagina(aba)}${temDesenho ? '<drawing r:id="rId1"/>' : ""}${vml ? `<legacyDrawing r:id="${vml}"/>` : ""}${fundo ? `<picture r:id="${fundo}"/>` : ""}${tabelas.length ? `<tableParts count="${tabelas.length}">${tabelas.map((id) => `<tablePart r:id="${id}"/>`).join("")}</tableParts>` : ""}${xmlExtensoes(guardado, xmlDinamica(aba))}</worksheet>`;
 }
 
 function xmlCenarios(aba: Aba): string {
@@ -335,7 +335,16 @@ export function escreverXlsx(p: Planilha): Uint8Array {
       idVml = `rId${proximo}`;
       relsAba.push(rel(proximo++, "vmlDrawing", `../drawings/vmlDrawing${n}.vml`));
     }
-    arquivos[`xl/worksheets/sheet${i + 1}.xml`] = strToU8(xmlAba(a, compartilhadas, lista, temDesenho, regras, idsTabelas, links.xml, idVml, imagensCel));
+    let idFundo: string | null = null;
+    if (a.fundoImagem) {
+      const extensao = EXTENSOES[a.fundoImagem.mime] ?? "bin";
+      midias.add(`<Default Extension="${extensao}" ContentType="${extensao === "bin" ? "application/octet-stream" : a.fundoImagem.mime}"/>`);
+      const nome = `image${++nImagens}.${extensao}`;
+      arquivos[`xl/media/${nome}`] = a.fundoImagem.dados;
+      idFundo = `rId${proximo}`;
+      relsAba.push(rel(proximo++, "image", `../media/${nome}`));
+    }
+    arquivos[`xl/worksheets/sheet${i + 1}.xml`] = strToU8(xmlAba(a, compartilhadas, lista, temDesenho, regras, idsTabelas, links.xml, idVml, imagensCel, idFundo));
     if (!temDesenho) {
       if (relsAba.length) arquivos[`xl/worksheets/_rels/sheet${i + 1}.xml.rels`] = relacoes(relsAba);
       return;

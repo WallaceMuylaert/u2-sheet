@@ -33,9 +33,9 @@ declaram 282 prontos. O programa não foi aberto. **O U2 não tem tudo o que ele
 | Inserir | criar rosca, histograma, Pareto, caixa, treemap, explosão solar, funil e ações; gráficos recomendados e gráfico dinâmico | A | [x] |
 | Inserir | caixa de seleção na célula, símbolo, ícones, segmentação de tabela | M | [x] |
 | Inserir | equação, WordArt, desenho à mão, botão, controle giratório e barra de rolagem | B | [ ] |
-| Layout | fontes do tema, plano de fundo, painel de seleção, alinhar objetos | M | [ ] |
-| Revisão | proteger a estrutura da pasta, intervalos editáveis, painel de comentários (próximo, anterior) | M | [ ] |
-| Revisão | ortografia, sinônimos, estatísticas da pasta, verificar acessibilidade | M | [ ] |
+| Layout | fontes do tema, plano de fundo, painel de seleção, alinhar objetos | M | [x] |
+| Revisão | proteger a estrutura da pasta, intervalos editáveis, painel de comentários (próximo, anterior) | M | [x] |
+| Revisão | ortografia, sinônimos, estatísticas da pasta, verificar acessibilidade | M | [x] |
 | Exibir | visualização de quebra de página, congelar só a linha de cima ou a primeira coluna, zoom na seleção | A | [x] |
 | Exibir | dividir a janela em painéis que rolam separados | A | [x] |
 | Exibir | modos de exibição personalizados, nova janela, da direita para a esquerda | B | [ ] |
@@ -101,7 +101,7 @@ O seletor de idioma deles (View → Interface language) é uma lista sem ícone 
 | Pincel de formatação | não citado | ✅ | | [x] |
 | Autoajuste inteligente ao colar | não citado | ✅ | colar texto alarga a coluna que ainda está na largura padrão (até 500 px; nunca estreita); o Ctrl+Z desfaz junto | [x] |
 | Várias seleções (Ctrl + clique) | não citado | ✅ | Ctrl + clique ou arrastar soma faixas; formatar, negrito/itálico/sublinhado/tachado e limpar valem em todas; copiar/recortar avisa como o Excel; outros comandos usam a faixa ativa | [x] |
-| Proteger planilha / células | não citado | ✅ | Layout → Proteger planilha (senha SHA-512 como o Excel, ou a antiga de 16 bits) e Bloquear célula; impede editar células bloqueadas, inserir/excluir, ocultar, filtrar, classificar e mexer em objetos conforme o que o arquivo libera; a proteção da pasta (estrutura) é só mantida | [x] |
+| Proteger planilha / células | não citado | ✅ | Layout → Proteger planilha (senha SHA-512 como o Excel, ou a antiga de 16 bits) e Bloquear célula; impede editar células bloqueadas, inserir/excluir, ocultar, filtrar, classificar e mexer em objetos conforme o que o arquivo libera; a estrutura da pasta também (Revisão → Proteger pasta), e intervalos editáveis com ou sem senha | [x] |
 
 ## Idiomas
 

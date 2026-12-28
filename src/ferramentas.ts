@@ -7,12 +7,14 @@ import { comandoCorDaAba, corDaAba } from "./abas";
 import { botaoSimples, campoDe, comRotulo, cor, criarCaixa, ESTILO_CAMPO, linha, lista, listaDe, marca, nota, texto } from "./caixa";
 import { empurrarCelulas, mesclar, type Comando, type Mudanca } from "./edicao";
 import { analisar, formulaDeTela, formulaParaTela } from "./formulas";
-import { criarAnalise, type FerramentaDeAnalise } from "./ferramentasDados";
+import { criarAnalise, type AlternarPainel, type FerramentaDeAnalise } from "./ferramentasDados";
 import { criarInserir, type FerramentaDeInserir } from "./ferramentasInserir";
+import { criarRevisao, type FerramentaDeRevisao } from "./ferramentasRevisao";
 import { dadosDoGrafico, desenharGrafico, graficoDaSelecao } from "./grafico";
 import { t as tr } from "./idioma";
-import { chave, type Aba, type Grafico, type Intervalo, type Planilha, type RegraCondicional, type TipoGrafico } from "./model";
+import { chave, type Aba, type Comentario, type Grafico, type Intervalo, type Planilha, type RegraCondicional, type TipoGrafico } from "./model";
 import { comandoDefinirNome } from "./nomes";
+import type { Alinhamento } from "./objetos";
 import { formatarValor, type Regiao } from "./numfmt";
 import { Passos } from "./passos";
 import { regiaoAtual, type Posicao } from "./selecao";
@@ -25,7 +27,7 @@ export type Ferramenta =
   | "inserirCelulas" | "excluirCelulas" | "mesclarAtraves" | "regras" | "irParaEspecial" | "serie"
   | "inserirFuncao" | "verificarErros" | "nomesDaSelecao"
   | "atingirMeta" | "filtroAvancado" | "consolidar" | "circularInvalidos" | "limparCirculos"
-  | "graficosRecomendados" | "corDaAba" | "avaliarFormula" | "inspecao" | FerramentaDeAnalise | FerramentaDeInserir;
+  | "graficosRecomendados" | "corDaAba" | "avaliarFormula" | "inspecao" | FerramentaDeAnalise | FerramentaDeInserir | FerramentaDeRevisao;
 
 export interface Anfitriao {
   readonly planilha: Planilha | null;
@@ -53,6 +55,37 @@ export interface Anfitriao {
   aoMudar(f: (() => void) | null): void;
   inserirGrafico(g: Grafico): void;
   inserirImagem(png: Uint8Array, nome: string, lado: number): void;
+  /** Gráficos, imagens e formas da aba (painel de seleção), de cima para baixo. */
+  readonly objetos: {
+    lista(): ItemDeObjeto[];
+    /** Marca vários (o primeiro vira o selecionado). */
+    marcar(refs: object[]): void;
+    identificar(refs: object[], m: { nome?: string; alt?: string; oculto?: boolean }): void;
+    /** Alinha os marcados; devolve o motivo se não der. */
+    alinhar(como: Alinhamento): string | null;
+  };
+  /** Comenta (ou responde) na célula ativa. */
+  comentar(): Promise<void>;
+  trocarComentario(aba: Aba, k: string, novo: Comentario | null, rotulo: string): void;
+  /** Dicionários do sistema que usa o componente, se ele ligou algum. */
+  readonly dicionario?: DicionarioExterno | undefined;
+}
+
+export interface ItemDeObjeto {
+  ref: object;
+  tipo: "imagem" | "grafico" | "forma";
+  /** Posição na lista do tipo dele (`Aba.imagens`, `Aba.graficos` ou `Preservado.formas`). */
+  indice: number;
+  nome: string;
+  alt: string;
+  oculto: boolean;
+  marcado: boolean;
+}
+
+export interface DicionarioExterno {
+  /** Recebe palavras em minúsculas; devolve só as erradas, com sugestões. */
+  verificar?: (palavras: string[], idioma: string) => Promise<Record<string, string[]>>;
+  sinonimos?: (palavra: string, idioma: string) => Promise<string[]>;
 }
 
 export const enderecoDe = (l: number, c: number): string => `${indiceParaColuna(c)}${l + 1}`;
@@ -78,6 +111,39 @@ export function criarFerramentas(h: Anfitriao): (f: Ferramenta) => void {
     h.mostrar(el);
     return el;
   };
+  let painel: { nome: string; el: HTMLElement; ver: () => void } | null = null;
+  const fecharPainel = (): void => {
+    painel?.el.remove();
+    painel = null;
+    h.aoMudar(null);
+  };
+  /** Painel solto no canto, refeito a cada mudança. Só um de cada vez; pedir o que está aberto fecha. */
+  const alternarPainel: AlternarPainel = Object.assign((nome: string, botoes: HTMLElement[], ver: (corpo: HTMLElement) => void): void => {
+    const aberto = painel?.nome === nome;
+    if (painel) fecharPainel();
+    if (aberto) return;
+    const el = document.createElement("div");
+    el.setAttribute("role", "region");
+    el.setAttribute("aria-label", tr(nome));
+    Object.assign(el.style, {
+      position: "absolute", right: "24px", bottom: "48px", zIndex: "20", width: "460px", maxWidth: "calc(100% - 32px)", maxHeight: "50%", display: "flex", flexDirection: "column", gap: "8px", boxSizing: "border-box",
+      padding: "10px", borderRadius: "10px", border: `1px solid ${v("borda")}`, background: v("faixaBg"), color: v("botaoTexto"), boxShadow: "0 8px 24px rgba(0,0,0,.25)", font: "13px system-ui, sans-serif",
+    });
+    const corpo = document.createElement("div");
+    corpo.style.overflow = "auto";
+    const titulo = document.createElement("strong");
+    titulo.textContent = tr(nome);
+    titulo.style.flex = "1";
+    el.append(linha(titulo, ...botoes, botaoSimples("Fechar", fecharPainel)), corpo);
+    el.addEventListener("keydown", (e) => {
+      e.stopPropagation();
+      if (e.key === "Escape") fecharPainel();
+    });
+    painel = { nome, el, ver: () => ver(corpo) };
+    h.aoMudar(painel.ver);
+    painel.ver();
+    h.mostrar(el);
+  }, { refazer: () => painel?.ver() });
   const erro = (m: string): never => {
     throw new Error(tr(m));
   };
@@ -369,25 +435,8 @@ export function criarFerramentas(h: Anfitriao): (f: Ferramenta) => void {
 
   // ---- janela de inspeção: fica aberta enquanto se trabalha
 
-  let painel: HTMLElement | null = null;
   const inspecao = (): void => {
-    if (painel) {
-      painel.remove();
-      painel = null;
-      h.aoMudar(null);
-      return;
-    }
-    const el = document.createElement("div");
-    painel = el;
-    el.setAttribute("role", "region");
-    el.setAttribute("aria-label", tr("Janela de inspeção"));
-    Object.assign(el.style, {
-      position: "absolute", right: "24px", bottom: "48px", zIndex: "20", width: "460px", maxWidth: "calc(100% - 32px)", maxHeight: "45%", display: "flex", flexDirection: "column", gap: "8px", boxSizing: "border-box",
-      padding: "10px", borderRadius: "10px", border: `1px solid ${v("borda")}`, background: v("faixaBg"), color: v("botaoTexto"), boxShadow: "0 8px 24px rgba(0,0,0,.25)", font: "13px system-ui, sans-serif",
-    });
-    const corpo = document.createElement("div");
-    corpo.style.overflow = "auto";
-    const ver = (): void => {
+    const ver = (corpo: HTMLElement): void => {
       const p = h.planilha;
       const itens = p?.inspecao ?? [];
       if (!p || !itens.length) {
@@ -413,7 +462,7 @@ export function criarFerramentas(h: Anfitriao): (f: Ferramenta) => void {
         const f = fila("td", [onde ? `${onde.aba.nome}!${enderecoDe(onde.intervalo.l1, onde.intervalo.c1)}` : "#REF!", cel?.texto ?? "", cel?.formula === undefined ? "" : `=${formulaParaTela(cel.formula, h.regiao)}`, ""]);
         const tirar = botaoSimples("Tirar", () => {
           p.inspecao = itens.filter((x) => x !== it);
-          ver();
+          alternarPainel.refazer();
         });
         f.lastElementChild!.append(tirar);
         if (onde) {
@@ -441,19 +490,9 @@ export function criarFerramentas(h: Anfitriao): (f: Ferramenta) => void {
         }
       }
       p.inspecao = [...(p.inspecao ?? []), ...novas];
-      ver();
+      alternarPainel.refazer();
     });
-    const titulo = document.createElement("strong");
-    titulo.textContent = tr("Janela de inspeção");
-    titulo.style.flex = "1";
-    el.append(linha(titulo, adicionar, botaoSimples("Fechar", inspecao)), corpo);
-    el.addEventListener("keydown", (e) => {
-      e.stopPropagation();
-      if (e.key === "Escape") inspecao();
-    });
-    h.aoMudar(ver);
-    ver();
-    h.mostrar(el);
+    alternarPainel("Janela de inspeção", [adicionar], ver);
   };
 
   const corAba = (): void => {
@@ -668,7 +707,7 @@ export function criarFerramentas(h: Anfitriao): (f: Ferramenta) => void {
     botoes[0]!.focus();
   };
 
-  const pecas = { caixa, erro, lerNumero, lerArea, areaDeDados };
+  const pecas = { alternarPainel, caixa, erro, lerNumero, lerArea, areaDeDados };
   const acoes: Record<Ferramenta, () => void> = {
     inserirCelulas: () => celulas(true), excluirCelulas: () => celulas(false), mesclarAtraves, regras, irParaEspecial, serie,
     inserirFuncao, verificarErros, nomesDaSelecao: criarNomes,
@@ -676,6 +715,7 @@ export function criarFerramentas(h: Anfitriao): (f: Ferramenta) => void {
     graficosRecomendados,
     ...criarAnalise(h, pecas),
     ...criarInserir(h, pecas),
+    ...criarRevisao(h, pecas),
   };
   return (f) => acoes[f]();
 }

@@ -1,4 +1,5 @@
 export { VisualizadorPlanilha, type OpcoesVisualizador } from "./viewer";
+export type { DicionarioExterno } from "./ferramentas";
 export { limitarZoom, proximoZoom } from "./zoom";
 export { divisaProxima, tamanhoArrastado, larguraIdeal } from "./redimensionar";
 export { lerXlsx, indiceParaColuna, colunaParaIndice, lerReferencia, type OpcoesLeitura } from "./xlsx";

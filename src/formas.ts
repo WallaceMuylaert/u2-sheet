@@ -65,6 +65,10 @@ export interface Forma {
   parte?: number | undefined;
   /** Sombra (ou brilho, que é uma sombra sem deslocamento), em px. */
   sombra?: Sombra | undefined;
+  /** Escondida pelo painel de seleção (num grupo, o grupo todo). */
+  oculto?: boolean | undefined;
+  nome?: string | undefined;
+  alt?: string | undefined;
   /** A moldura de um grupo inteiro (invisível): é ela que se seleciona, move, redimensiona e desagrupa. */
   grupo?: boolean | undefined;
 }
@@ -260,7 +264,8 @@ export function lerFormas(xmls: string[], tema: string[]): Forma[] {
     const de = ancora === "absoluteAnchor" ? { l: 0, c: 0, dx: Number(attr(primeiro(xml, "pos"), "x") ?? 0) / EMU_POR_PX, dy: Number(attr(primeiro(xml, "pos"), "y") ?? 0) / EMU_POR_PX } : ponto(primeiro(xml, "from"));
     const ate = ancora === "twoCellAnchor" ? ponto(primeiro(xml, "to")) : null;
     const ext = primeiro(xml, "ext");
-    const lugar = { de, ate, largura: Number(attr(ext, "cx") ?? 0) / EMU_POR_PX, altura: Number(attr(ext, "cy") ?? 0) / EMU_POR_PX, indice };
+    const id = primeiro(xml, "cNvPr");
+    const lugar = { de, ate, largura: Number(attr(ext, "cx") ?? 0) / EMU_POR_PX, altura: Number(attr(ext, "cy") ?? 0) / EMU_POR_PX, indice, nome: attr(id, "name") ?? undefined, alt: attr(id, "descr") || undefined, ...(["1", "true"].includes(attr(id, "hidden") ?? "") ? { oculto: true } : {}) };
     // grupo: cada forma de dentro aparece no lugar dela, como fração do retângulo do grupo; o XML fica como veio
     const grupo = filhosDiretos(filhosDiretos(xml)[0]?.miolo ?? "").find((f) => f.nome === "grpSp");
     if (grupo) {

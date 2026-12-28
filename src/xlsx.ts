@@ -6,7 +6,7 @@ import { PAPEL_PADRAO, papelDoCodigo } from "./papel";
 import { ancoraDePosicao, CABECALHO_X, CABECALHO_Y, posicaoAbsoluta } from "./grafico";
 import { lerCondicionais, lerDxfs } from "./condicionalXlsx";
 import { lerValidacoes } from "./validacao";
-import { caminhoDasRelacoes, lerDesenhosDaAba, relacoes } from "./leitorGraficos";
+import { caminhoDasRelacoes, lerDesenhosDaAba, lerFundoDaAba, relacoes } from "./leitorGraficos";
 import { lerTabela } from "./tabela";
 import { lerComentarios, lerConversas, lerLinks, lerPessoas } from "./notas";
 import { lerTema, resolverCor, type CorXml } from "./cores";
@@ -587,6 +587,8 @@ export function lerXlsx(bytes: Uint8Array, opcoes: OpcoesLeitura = {}): Planilha
     } catch {
       // Desenho mal formado não pode impedir a abertura da planilha.
     }
+    const fundoImagem = lerFundoDaAba(`xl/${alvo}`, xml, ler, (c) => zip[c] ?? null);
+    if (fundoImagem) aba.fundoImagem = fundoImagem;
     const regras = lerCondicionais(xml, dxfs, (e) => corDe(e, tema), (ref) => {
       const [a, b = a] = ref.split(":") as [string, string?];
       const x = lerReferencia(a);

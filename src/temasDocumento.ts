@@ -77,3 +77,40 @@ export function trocaDeTema(p: Planilha, cores: string[], nome: string, atual: s
     condicionais: p.abas.map((a) => a.condicionais?.map((r) => ({ ...r, estilo: condicionalTrocado(r.estilo, mapa) }))),
   };
 }
+
+// ------------------------------------------------------------------ fontes do tema
+
+/** Pares de fontes (títulos e corpo) de Layout de Página → Fontes, no Excel. */
+export const FONTES_DOCUMENTO: Array<{ nome: string; titulo: string; corpo: string }> = [
+  { nome: "Office", titulo: "Calibri Light", corpo: "Calibri" },
+  { nome: "Office 2023", titulo: "Aptos Display", corpo: "Aptos Narrow" },
+  { nome: "Office 2007–2010", titulo: "Cambria", corpo: "Calibri" },
+  { nome: "Arial", titulo: "Arial", corpo: "Arial" },
+  { nome: "Arial Black–Arial", titulo: "Arial Black", corpo: "Arial" },
+  { nome: "Century Gothic", titulo: "Century Gothic", corpo: "Century Gothic" },
+  { nome: "Franklin Gothic", titulo: "Franklin Gothic Medium", corpo: "Franklin Gothic Book" },
+  { nome: "Garamond", titulo: "Garamond", corpo: "Garamond" },
+  { nome: "Georgia", titulo: "Georgia", corpo: "Georgia" },
+  { nome: "Segoe UI", titulo: "Segoe UI", corpo: "Segoe UI" },
+  { nome: "Times New Roman–Arial", titulo: "Times New Roman", corpo: "Arial" },
+  { nome: "Trebuchet MS", titulo: "Trebuchet MS", corpo: "Trebuchet MS" },
+  { nome: "Verdana", titulo: "Verdana", corpo: "Verdana" },
+];
+
+/** As fontes do tema do arquivo (sem tema: as do Office de sempre). */
+export function fontesDoTema(xml: string | undefined): { titulo: string; corpo: string } {
+  const de = (parte: string): string | undefined => new RegExp(`<a:${parte}>[\\s\\S]*?<a:latin [^>]*?typeface="([^"]*)"`).exec(xml ?? "")?.[1]?.replace(/&amp;/g, "&");
+  return { titulo: de("majorFont") || "Calibri Light", corpo: de("minorFont") || "Calibri" };
+}
+
+/** O que muda ao trocar as fontes do tema: quem usava a fonte de título ou de corpo passa para a nova; as outras ficam. */
+export function trocaDeFontes(p: Planilha, novo: { nome: string; titulo: string; corpo: string }): { estilos: Estilo[]; temaXml: string } {
+  const velho = fontesDoTema(p.temaXml);
+  const base = p.temaXml ?? temaXmlCom(undefined, p.tema?.length === 12 ? p.tema : TEMAS_DOCUMENTO[0]!.cores, "Office");
+  const seguro = (s: string): string => s.replace(/&/g, "&amp;").replace(/[<"]/g, "");
+  const parte = (tag: string, f: string): string => `<a:${tag}><a:latin typeface="${seguro(f)}"/><a:ea typeface=""/><a:cs typeface=""/></a:${tag}>`;
+  const esquema = `<a:fontScheme name="${seguro(novo.nome)}">${parte("majorFont", novo.titulo)}${parte("minorFont", novo.corpo)}</a:fontScheme>`;
+  const temaXml = /<a:fontScheme[\s\S]*?<\/a:fontScheme>/.test(base) ? base.replace(/<a:fontScheme[\s\S]*?<\/a:fontScheme>/, () => esquema) : base.replace(/<\/a:clrScheme>/, (x) => x + esquema);
+  const de = (f: string): string => (f === velho.corpo ? novo.corpo : f === velho.titulo ? novo.titulo : f);
+  return { estilos: p.estilos.map((e) => ({ ...e, fonte: de(e.fonte) })), temaXml };
+}
