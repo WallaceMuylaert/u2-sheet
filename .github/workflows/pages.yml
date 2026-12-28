@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  actions: read # ver se o pacote do site já aparece na lista
   pages: write
   id-token: write
 
@@ -19,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+      url: ${{ steps.deploy.outputs.page_url || steps.deploy2.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -33,5 +34,25 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
+
+      # o GitHub às vezes leva alguns segundos para listar o pacote recém-enviado, e o deploy falha se não o achar
+      - name: Esperar o pacote do site aparecer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 1 30); do
+            N=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=github-pages" --jq .total_count || echo 0)
+            if [ "$N" -gt 0 ]; then echo "Pacote na lista (tentativa $i)."; exit 0; fi
+            sleep 4
+          done
+          echo "::warning::O pacote ainda não aparece na lista; tentando publicar mesmo assim."
+
       - id: deploy
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+      - name: Esperar antes de tentar de novo
+        if: steps.deploy.outcome == 'failure'
+        run: sleep 30
+      - id: deploy2
+        if: steps.deploy.outcome == 'failure'
         uses: actions/deploy-pages@v4
