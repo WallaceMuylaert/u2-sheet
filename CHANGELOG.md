@@ -2,6 +2,19 @@
 
 Segue [Versionamento Semântico](https://semver.org/lang/pt-BR/). Enquanto a versão começa com `0.`, a API pode mudar entre versões.
 
+## [0.7.7] - 2026-12-28
+
+### Novo
+
+- **WordArt (Inserir):** 10 estilos com degradê, contorno e sombra, e 16 transformações (arcos, círculo, ondas, telhado, triângulo…), com prévia. Os do Excel agora aparecem como são.
+- **Equação (Inserir):** frações, raízes, somatórios, integrais, matrizes, letras gregas, por botões ou na notação do LaTeX, com prévia e modelos prontos. Vai e volta como equação do Office.
+- **Desenhar (Inserir):** caneta, marca-texto e borracha, com mouse, caneta ou dedo. Cada risco é uma forma livre, que o Excel move e formata.
+- Formas livres do Excel (editadas ponto a ponto) aparecem com o contorno certo; antes viravam um retângulo.
+
+### Mudou
+
+- **Formatar forma** foi para dentro do menu Formas; **Nota** e **Comentário** ficam só em Revisão.
+
 ## [0.7.6] - 2026-12-28
 
 ### Novo

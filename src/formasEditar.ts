@@ -1,4 +1,7 @@
-import { lerFormas, retanguloDaForma, textoDoParagrafo, type Forma } from "./formas";
+import { escreverOmml, lerOmml, paraTexto, temEquacao, type No } from "./equacao";
+import { lerFormas, retanguloDaForma, textoDoParagrafo, type Forma, type Ponto2 } from "./formas";
+import { geometriaDoRisco } from "./tinta";
+import { xmlEstiloWordArt, type EstiloWordArt } from "./wordart";
 import { ancoraDePosicao } from "./grafico";
 import type { Aba } from "./model";
 import { attr, primeiro } from "./xml";
@@ -121,7 +124,7 @@ export function comPosicao(xml: string, aba: Aba, r: Retangulo, virar?: { h: boo
       if (virar) abre = comAtributo(comAtributo(abre, "flipH", virar.h ? "1" : null), "flipV", virar.v ? "1" : null);
       return [abre, `<${a}off x="${emu(x)}" y="${emu(y)}"/><${a}ext ${tamanho}/>`];
     })];
-  });
+  }, tem(xml, "AlternateContent")); // a versão de reserva (equações) anda junto
 }
 
 // ------------------------------------------------------------------ forma nova
@@ -237,6 +240,12 @@ export function comAparencia(xml: string, m: Partial<Aparencia>): string {
       return [ab, antes + resto];
     });
   }
+  if (temEquacao(s)) {
+    // a letra da equação tem elementos próprios (m:rPr): é escrita de novo inteira
+    const eq = lerOmml(s);
+    if (eq && (m.tamanho !== undefined || m.corTexto !== undefined)) s = comEquacao(s, eq.no, m.tamanho ?? eq.tamanho, m.corTexto ?? eq.cor ?? "#000000");
+    return s;
+  }
   const mexeLetra = m.negrito !== undefined || m.italico !== undefined || m.tamanho !== undefined || m.corTexto !== undefined;
   if (mexeLetra || m.alinhamento !== undefined || m.ancoraTexto !== undefined) {
     s = alterar(comCorpo(s), "txBody", (ab, miolo) => {
@@ -260,7 +269,7 @@ export function comAparencia(xml: string, m: Partial<Aparencia>): string {
               if (m.italico !== undefined) abreR = comAtributo(abreR, "i", m.italico ? "1" : "0");
               if (m.corTexto === undefined) return [abreR, k];
               const [contorno, resto] = depoisDe(k, "ln");
-              return [abreR, contorno + xmlCor(a, m.corTexto) + resto.replace(PREENCHIMENTO, "")];
+              return [abreR, contorno + xmlCor(a, m.corTexto) + resto.replace(PREENCHIMENTO, "")]; // no WordArt, tira o degradê
             }, true);
           }
         }
@@ -277,7 +286,7 @@ export function aparenciaDe(f: Forma): Aparencia {
   const p = f.paragrafos[0];
   return {
     geometria: f.geometria, fundo: f.fundo, linha: f.linha, espessura: f.espessura, setaInicio: f.setaInicio, setaFim: f.setaFim,
-    negrito: !!p?.negrito, italico: !!p?.italico, tamanho: p?.tamanho ?? 11, corTexto: p?.cor ?? (f.caixaDeTexto ? "#000000" : "#FFFFFF"),
+    negrito: !!p?.negrito, italico: !!p?.italico, tamanho: f.equacao?.tamanho ?? p?.tamanho ?? 11, corTexto: f.equacao?.cor ?? p?.cor ?? (f.caixaDeTexto ? "#000000" : "#FFFFFF"),
     alinhamento: p?.alinhamento ?? "center", ancoraTexto: f.ancoraTexto, rotacao: Math.round(f.rotacao ?? 0),
   };
 }
@@ -438,3 +447,63 @@ export function ajustarDiagrama(aba: Aba, xml: string): string {
 }
 
 export { comPosicaoDoGrupo, renumerar };
+
+// ------------------------------------------------------------------ WordArt, equação e desenho à mão
+
+const NS_FORMA = 'xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"';
+const hexa = (c: string): string => c.replace("#", "").toUpperCase();
+
+function xmlSolto(aba: Aba, r: Retangulo, corpo: string): string {
+  return comPosicao(`<xdr:twoCellAnchor ${NS_FORMA}><xdr:from></xdr:from><xdr:to></xdr:to>${corpo}<xdr:clientData/></xdr:twoCellAnchor>`, aba, r);
+}
+const cabeca = (id: number, nome: string, caixa = true, alt = ""): string => `<xdr:nvSpPr><xdr:cNvPr id="${id}" name="${nome} ${id}"${alt ? ` descr="${X(alt)}"` : ""}/><xdr:cNvSpPr${caixa ? ' txBox="1"' : ""}/></xdr:nvSpPr>`;
+
+/** Um risco à mão. `opacidade` menor que 1: marcador de texto. */
+export function xmlDoRisco(aba: Aba, pontos: Ponto2[], cor: string, espessura: number, opacidade = 1): string {
+  const { xml, r } = geometriaDoRisco(pontos);
+  const alfa = opacidade < 1 ? `<a:alpha val="${Math.round(opacidade * 100000)}"/>` : "";
+  return xmlSolto(aba, r, `<xdr:sp macro="" textlink="">${cabeca(maiorId(aba.preservado?.formas ?? []) + 1, "Tinta", false)}<xdr:spPr>${xml}<a:noFill/><a:ln w="${emu(espessura)}" cap="rnd"><a:solidFill><a:srgbClr val="${hexa(cor)}">${alfa}</a:srgbClr></a:solidFill><a:round/></a:ln></xdr:spPr></xdr:sp>`);
+}
+
+export function xmlDoWordArt(aba: Aba, texto: string, estilo: EstiloWordArt, tamanho: number, transformacao: string, r: Retangulo): string {
+  const rPr = (nome: string): string => `<a:${nome} lang="pt-BR" sz="${Math.round(tamanho * 100)}" b="1">${xmlEstiloWordArt(estilo)}</a:${nome}>`;
+  const paragrafos = texto.split("\n").map((l) => `<a:p><a:pPr algn="ctr"/>${l ? `<a:r>${rPr("rPr")}<a:t>${X(l)}</a:t></a:r>` : rPr("endParaRPr")}</a:p>`).join("");
+  return xmlSolto(aba, r, `<xdr:sp macro="" textlink="">${cabeca(maiorId(aba.preservado?.formas ?? []) + 1, "WordArt")}<xdr:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></xdr:spPr><xdr:txBody><a:bodyPr wrap="none" lIns="91440" tIns="45720" rIns="91440" bIns="45720" anchor="ctr">${warp(transformacao)}</a:bodyPr><a:lstStyle/>${paragrafos}</xdr:txBody></xdr:sp>`);
+}
+const warp = (t: string, a = "a:"): string => (t === "textNoShape" ? "" : `<${a}prstTxWarp prst="${t}"><${a}avLst/></${a}prstTxWarp>`);
+
+/** Troca o estilo da letra, a transformação ou os dois. */
+export function comWordArt(xml: string, m: { estilo?: EstiloWordArt | undefined; transformacao?: string | undefined; tamanho?: number | undefined }): string {
+  return alterar(comCorpo(xml), "txBody", (ab, miolo) => {
+    const a = prefixoDe(miolo);
+    let t = miolo;
+    if (m.transformacao !== undefined) t = alterar(t, "bodyPr", (x, d) => [x, warp(m.transformacao!, a) + d.replace(ELEMENTO("prstTxWarp"), "")]);
+    if (m.estilo) {
+      t = t.replace(/(<(?:\w+:)?r>)(?!\s*<(?:\w+:)?rPr)/g, (_, r: string) => `${r}<${a}rPr lang="pt-BR"/>`);
+      for (const nome of ["rPr", "endParaRPr"])
+        t = alterar(t, nome, (x, d) => [comAtributo(x, "b", "1"), xmlEstiloWordArt(m.estilo!) + depoisDe(d, "ln")[1].replace(PREENCHIMENTO, "").replace(ELEMENTO("effectLst"), "")], true);
+    }
+    if (m.tamanho !== undefined) for (const nome of ["rPr", "endParaRPr"]) t = alterar(t, nome, (x, d) => [comAtributo(x, "sz", String(Math.round(m.tamanho! * 100))), d], true);
+    return [ab, t];
+  });
+}
+
+const corpoDaEquacao = (dentro: string): string => `<xdr:txBody><a:bodyPr wrap="none" lIns="0" tIns="0" rIns="0" bIns="0" anchor="ctr"/><a:lstStyle/><a:p>${dentro}</a:p></xdr:txBody>`;
+const textoReserva = (no: No, tamanho: number, cor: string): string => `<a:pPr algn="ctr"/><a:r><a:rPr lang="pt-BR" sz="${Math.round(tamanho * 100)}"><a:solidFill><a:srgbClr val="${hexa(cor)}"/></a:solidFill><a:latin typeface="Cambria Math"/></a:rPr><a:t>${X(paraTexto(no))}</a:t></a:r>`;
+
+/** Caixa com uma equação do Office. Programas que não a conhecem mostram o texto corrido (`Fallback`). */
+export function xmlDaEquacao(aba: Aba, no: No, tamanho: number, cor: string, r: Retangulo): string {
+  const id = maiorId(aba.preservado?.formas ?? []) + 1;
+  const sp = (corpo: string): string => `<xdr:sp macro="" textlink="">${cabeca(id, "Equação", true, paraTexto(no))}<xdr:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></xdr:spPr>${corpo}</xdr:sp>`;
+  return xmlSolto(aba, r, `<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice xmlns:a14="http://schemas.microsoft.com/office/drawing/2010/main" Requires="a14">${sp(corpoDaEquacao(escreverOmml(no, tamanho, cor)))}</mc:Choice><mc:Fallback>${sp(corpoDaEquacao(textoReserva(no, tamanho, cor)))}</mc:Fallback></mc:AlternateContent>`);
+}
+
+/** Troca a equação da caixa (e o texto de reserva, se houver). */
+export function comEquacao(xml: string, no: No, tamanho: number, cor: string): string {
+  const nova = escreverOmml(no, tamanho, cor);
+  const s = xml.replace(/<((?:\w+:)?m)\s[^>]*>\s*<(?:\w+:)?oMath[\s\S]*?<\/(?:\w+:)?oMath(?:Para)?>\s*<\/\1>/, () => nova);
+  const i = s.search(/<(?:\w+:)?Fallback[\s>]/);
+  if (i < 0) return comIdentidade(s, { alt: paraTexto(no) });
+  const reserva = s.slice(i).replace(/<((?:\w+:)?p)(?:\s[^>]*)?>[\s\S]*<\/\1>/, () => `<a:p xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">${textoReserva(no, tamanho, cor)}</a:p>`);
+  return comIdentidade(s.slice(0, i), { alt: paraTexto(no) }) + reserva;
+}

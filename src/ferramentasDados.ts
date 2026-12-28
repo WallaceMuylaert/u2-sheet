@@ -18,7 +18,7 @@ import type { Relacao } from "./solver";
 
 export type FerramentaDeAnalise = "cenarios" | "tabelaDeDados" | "previsao" | "solver" | "analiseDeDados";
 
-export type AlternarPainel = ((nome: string, botoes: HTMLElement[], ver: (corpo: HTMLElement) => void) => void) & { refazer(): void };
+export type AlternarPainel = ((nome: string, botoes: HTMLElement[], ver: (corpo: HTMLElement) => void, aoFechar?: () => void) => void) & { refazer(): void };
 
 export interface Pecas {
   alternarPainel: AlternarPainel;

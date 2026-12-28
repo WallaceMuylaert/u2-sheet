@@ -1,12 +1,17 @@
-import { cor, comRotulo, linha, nota } from "./caixa";
-import type { Anfitriao } from "./ferramentas";
+import { abaVazia } from "./abas";
+import { botaoSimples, comRotulo, cor, ESTILO_CAMPO, linha, listaDe, nota, numero } from "./caixa";
+import { desenharEquacao, lerLatex, montarEquacao, paraLatex, paraTexto, type No } from "./equacao";
+import type { Anfitriao, ModoDeDesenho } from "./ferramentas";
+import { desenharForma, ehLinha, lerFormas } from "./formas";
+import { comEquacao, comTexto, comWordArt, textoDaForma, xmlDaEquacao, xmlDoWordArt } from "./formasEditar";
+import { ESTILOS_WORDART, TRANSFORMACOES, type EstiloWordArt } from "./wordart";
 import type { Pecas } from "./ferramentasDados";
 import { t as tr } from "./idioma";
 import { v } from "./tema";
 
 /** Inserir → Símbolo e Ícones. */
 
-export type FerramentaDeInserir = "simbolo" | "icones";
+export type FerramentaDeInserir = "simbolo" | "icones" | "wordart" | "equacao" | "desenhar";
 
 export const SIMBOLOS: Array<[string, string]> = [
   ["Moedas", "€£¥¢₩₹₽₿₺₫₪₦₱₲₴₵ƒ¤"],
@@ -86,7 +91,32 @@ export async function pngDoIcone(caminho: string, cor: string, lado = 384): Prom
   return new Uint8Array(await b!.arrayBuffer());
 }
 
-export function criarInserir(h: Anfitriao, { caixa, erro }: Pecas): Record<FerramentaDeInserir, () => void> {
+/** Modelos do painel de equações: o que aparece no botão e o que ele escreve (o cursor vai para a primeira chave vazia). */
+const MODELOS: Array<[string, string, string]> = [
+  ["Fração", "\\frac{a}{b}", "\\frac{}{}"], ["Potência", "x^{2}", "^{}"], ["Índice", "x_{1}", "_{}"], ["Raiz", "\\sqrt{x}", "\\sqrt{}"], ["Raiz com grau", "\\sqrt[3]{x}", "\\sqrt[3]{}"],
+  ["Somatório", "\\sum_{i=1}^{n}", "\\sum_{i=1}^{n} "], ["Produto", "\\prod_{i=1}^{n}", "\\prod_{i=1}^{n} "], ["Integral", "\\int_{a}^{b}", "\\int_{a}^{b} "], ["Limite", "\\lim_{x\\to 0}", "\\lim_{x \\to 0} "],
+  ["Parênteses", "\\left(x\\right)", "\\left( {} \\right)"], ["Matriz", "\\begin{bmatrix}a&b\\\\c&d\\end{bmatrix}", "\\begin{bmatrix} a & b \\\\ c & d \\end{bmatrix}"], ["Média", "\\bar{x}", "\\bar{}"], ["Vetor", "\\vec{v}", "\\vec{}"],
+  ...["\\pi", "\\alpha", "\\beta", "\\Delta", "\\theta", "\\sigma", "\\mu", "\\infty", "\\pm", "\\times", "\\div", "\\leq", "\\geq", "\\neq", "\\approx", "\\to"].map((x): [string, string, string] => [x.slice(1), x, `${x} `]),
+];
+const PRONTAS: Array<[string, string]> = [
+  ["Fórmula de Bhaskara", "x=\\frac{-b\\pm\\sqrt{b^{2}-4ac}}{2a}"], ["Teorema de Pitágoras", "a^{2}+b^{2}=c^{2}"], ["Área do círculo", "A=\\pi r^{2}"], ["Juros compostos", "M=C\\left(1+i\\right)^{t}"],
+  ["Desvio-padrão", "\\sigma=\\sqrt{\\frac{\\sum_{i=1}^{n}\\left(x_{i}-\\bar{x}\\right)^{2}}{n}}"], ["Binômio de Newton", "\\left(x+a\\right)^{n}=\\sum_{k=0}^{n}\\left(\\begin{matrix}n\\\\k\\end{matrix}\\right)x^{k}a^{n-k}"], ["Série de Fourier", "f\\left(x\\right)=a_{0}+\\sum_{n=1}^{\\infty}\\left(a_{n}\\cos\\frac{n\\pi x}{L}+b_{n}\\sin\\frac{n\\pi x}{L}\\right)"],
+];
+
+const abaDeAmostra = abaVazia("x");
+
+/** Pinta num canvas do tamanho dado (em px de tela), nítido em telas de alta densidade. */
+function pintarEm(cv: HTMLCanvasElement, w: number, h: number, f: (g: CanvasRenderingContext2D) => void): void {
+  const k = Math.max(1, window.devicePixelRatio || 1);
+  cv.width = Math.round(w * k);
+  cv.height = Math.round(h * k);
+  Object.assign(cv.style, { width: `${w}px`, height: `${h}px`, maxWidth: "100%" });
+  const g = cv.getContext("2d")!;
+  g.scale(k, k);
+  f(g);
+}
+
+export function criarInserir(h: Anfitriao, { caixa, erro, alternarPainel }: Pecas): Record<FerramentaDeInserir, () => void> {
   const grade = (rotulo: string, minimo: number): HTMLElement => {
     const d = document.createElement("div");
     d.setAttribute("role", "group");
@@ -171,5 +201,192 @@ export function criarInserir(h: Anfitriao, { caixa, erro }: Pecas): Record<Ferra
     }, "480px");
   };
 
-  return { simbolo, icones };
+  const areaDeTexto = (rotulo: string, valor: string, linhas: number): HTMLTextAreaElement => {
+    const a = document.createElement("textarea");
+    a.value = valor;
+    a.rows = linhas;
+    a.setAttribute("aria-label", tr(rotulo));
+    Object.assign(a.style, ESTILO_CAMPO, { width: "100%", resize: "vertical" });
+    return a;
+  };
+
+  /** Amostra de um WordArt, com o mesmo desenho da planilha. */
+  const amostra = (cv: HTMLCanvasElement, w: number, altura: number, texto: string, estilo: EstiloWordArt, transformacao: string, tamanho: number): void =>
+    pintarEm(cv, w, altura, (g) => {
+      const xml = xmlDoWordArt(abaDeAmostra, texto, estilo, tamanho, transformacao, { x: 0, y: 0, w, h: altura });
+      const f = lerFormas([xml], [])[0];
+      if (f) desenharForma(g, f, { x: 4, y: 4, w: w - 8, h: altura - 8 }, "Calibri, Carlito, sans-serif");
+    });
+
+  const wordart = (): void => {
+    if (!h.aba) return;
+    const sel = h.formas.selecionada();
+    const atual = sel && !ehLinha(sel.forma) && !sel.forma.equacao && !sel.forma.tracado && sel.forma.paragrafos.some((p) => p.texto) ? sel : null;
+    let estilo = atual ? -1 : 0;
+    const texto = areaDeTexto("Texto", atual ? textoDaForma(atual.forma) : tr("Seu texto aqui"), 2);
+    const transformacao = listaDe("Transformação", TRANSFORMACOES, atual?.forma.deformacao ?? "textNoShape");
+    const tamanho = numero(Math.round(atual?.forma.paragrafos[0]?.tamanho ?? 54), 8, 400, 1);
+    const previa = document.createElement("canvas");
+    previa.setAttribute("aria-hidden", "true");
+    const botoes = ESTILOS_WORDART.map((e, i) => {
+      const b = quadrado(tr(e.nome));
+      b.setAttribute("aria-pressed", String(i === estilo));
+      b.style.background = "#fff";
+      const cv = document.createElement("canvas");
+      amostra(cv, 72, 48, "Aa", e, "textNoShape", 24);
+      b.append(cv);
+      b.addEventListener("click", () => {
+        estilo = i;
+        ver();
+      });
+      return b;
+    });
+    const ver = (): void => {
+      botoes.forEach((x, k) => {
+        x.style.outline = k === estilo ? "2px solid #107c41" : "none";
+        x.setAttribute("aria-pressed", String(k === estilo));
+      });
+      amostra(previa, 420, 110, texto.value || " ", ESTILOS_WORDART[Math.max(0, estilo)]!, transformacao.campo.value, 40);
+    };
+    texto.addEventListener("input", ver);
+    transformacao.campo.addEventListener("change", ver);
+    const g = grade("Estilo", 80);
+    g.append(...botoes);
+    const fundo = document.createElement("div");
+    Object.assign(fundo.style, { background: "#fff", borderRadius: "6px", border: `1px solid ${v("borda")}` });
+    fundo.append(previa);
+    ver();
+    caixa("WordArt", [texto, g, linha(transformacao.el, comRotulo(tr("Tamanho"), tamanho)), fundo], () => {
+      const t = texto.value.replace(/\s+$/, "");
+      if (!t.trim()) return erro("Escreva o texto.");
+      const tam = Math.min(400, Math.max(8, Number(tamanho.value) || 54));
+      const tr2 = transformacao.campo.value;
+      return () => {
+        if (atual) {
+          h.formas.trocar("WordArt", (xml) => comWordArt(t === textoDaForma(atual.forma) ? xml : comTexto(xml, t), { transformacao: tr2, tamanho: tam, ...(estilo >= 0 ? { estilo: ESTILOS_WORDART[estilo]! } : {}) }));
+          return;
+        }
+        const g2 = document.createElement("canvas").getContext("2d")!;
+        g2.font = `bold ${(tam * 96) / 72}px Calibri, Carlito, sans-serif`;
+        const ls = t.split("\n");
+        const w = Math.max(...ls.map((l) => g2.measureText(l).width)) + 30;
+        const alt = ls.length * ((tam * 96) / 72) * 1.2 + 14;
+        const arco = /Arch|Circle/.test(tr2);
+        h.formas.inserir(arco ? Math.max(160, w * 0.75) : w, tr2 === "textCircle" ? Math.max(160, w * 0.75) : arco ? alt + w * 0.3 : alt, (aba, r) => xmlDoWordArt(aba, t, ESTILOS_WORDART[Math.max(0, estilo)]!, tam, tr2, r));
+      };
+    }, "470px");
+  };
+
+  const equacao = (): void => {
+    if (!h.aba) return;
+    const sel = h.formas.selecionada();
+    const atual = sel?.forma.equacao ? sel : null;
+    const eq = atual?.forma.equacao;
+    const campo = areaDeTexto("Equação", eq ? paraLatex(eq.no) : "", 3);
+    campo.spellcheck = false;
+    campo.style.fontFamily = "ui-monospace, Consolas, monospace";
+    const tamanho = numero(eq?.tamanho ?? 18, 6, 200, 1);
+    const tinta = cor(eq?.cor ?? "#000000", tr("Cor"));
+    tinta.style.flex = "none";
+    const previa = document.createElement("canvas");
+    previa.setAttribute("role", "img");
+    const aviso = nota("");
+    const ver = (): void => {
+      let falha = "";
+      pintarEm(previa, 456, 110, (g) => {
+        if (!campo.value.trim()) return;
+        try {
+          const no = lerLatex(campo.value);
+          desenharEquacao(g, no, 26, "#000000", { x: 8, y: 6, w: 440, h: 98 });
+          previa.setAttribute("aria-label", paraTexto(no));
+        } catch (e) {
+          falha = tr((e as Error).message);
+        }
+      });
+      aviso.textContent = falha;
+    };
+    const escrever = (t: string): void => {
+      const [a, b] = [campo.selectionStart, campo.selectionEnd];
+      const marcado = campo.value.slice(a, b);
+      const vaga = t.indexOf("{}");
+      const novo = vaga >= 0 && marcado ? t.replace("{}", () => `{${marcado}}`) : t;
+      campo.setRangeText(novo, a, b, "end");
+      if (vaga >= 0 && !marcado) campo.setSelectionRange(a + vaga + 1, a + vaga + 1);
+      campo.focus();
+      ver();
+    };
+    const g = grade("Modelos", 48);
+    for (const [nome, exemplo, t] of MODELOS) {
+      const b = quadrado(tr(nome));
+      const cv = document.createElement("canvas");
+      cv.setAttribute("aria-hidden", "true");
+      b.style.background = "#fff";
+      pintarEm(cv, 40, 34, (x) => desenharEquacao(x, lerLatex(exemplo), 15, "#000000", { x: 2, y: 2, w: 36, h: 30 }));
+      b.append(cv);
+      b.addEventListener("click", () => escrever(t));
+      g.append(b);
+    }
+    const prontas = listaDe("Equações prontas", [["", "Escolha…"], ...PRONTAS.map(([n, f]): [string, string] => [f, n])], "");
+    prontas.campo.addEventListener("change", () => {
+      if (!prontas.campo.value) return;
+      campo.value = prontas.campo.value;
+      ver();
+    });
+    campo.addEventListener("input", ver);
+    const fundo = document.createElement("div");
+    Object.assign(fundo.style, { background: "#fff", borderRadius: "6px", border: `1px solid ${v("borda")}` });
+    fundo.append(previa);
+    ver();
+    caixa("Equação", [prontas.el, rolando(g), campo, fundo, aviso, linha(comRotulo(tr("Tamanho"), tamanho), comRotulo(tr("Cor"), tinta))], () => {
+      let no: No;
+      try {
+        no = lerLatex(campo.value);
+      } catch (e) {
+        return erro((e as Error).message);
+      }
+      const tam = Math.min(200, Math.max(6, Number(tamanho.value) || 18));
+      const m = montarEquacao(document.createElement("canvas").getContext("2d")!, no, (tam * 96) / 72);
+      const [w, alt] = [Math.ceil(m.w) + 14, Math.ceil(m.sobe + m.desce) + 10];
+      return () => {
+        if (atual) h.formas.trocar("Equação", (xml) => comEquacao(xml, no, tam, tinta.value), { w, h: alt });
+        else h.formas.inserir(w, alt, (aba, r) => xmlDaEquacao(aba, no, tam, tinta.value, r));
+      };
+    }, "500px");
+  };
+
+  const pincel: Record<"caneta" | "marcador", { cor: string; espessura: number }> = { caneta: { cor: "#C00000", espessura: 2 }, marcador: { cor: "#FFFF00", espessura: 14 } };
+  const desenhar = (): void => {
+    if (!h.aba) return;
+    let tipo: ModoDeDesenho["tipo"] = "caneta";
+    alternarPainel("Desenhar", [], (corpo) => {
+      if (corpo.childElementCount) return; // refeito a cada mudança: os controles ficam como estão
+      const tinta = cor(pincel.caneta.cor, tr("Cor"));
+      tinta.style.flex = "none";
+      const grossura = numero(pincel.caneta.espessura, 1, 40, 1);
+      const ligar = (): void => {
+        const p = pincel[tipo === "marcador" ? "marcador" : "caneta"];
+        h.formas.desenhar({ tipo, ...p });
+        for (const [b, t] of botoes) {
+          b.setAttribute("aria-pressed", String(t === tipo));
+          b.style.outline = t === tipo ? "2px solid #107c41" : "none";
+        }
+        tinta.value = p.cor;
+        grossura.value = String(p.espessura);
+        tinta.disabled = grossura.disabled = tipo === "borracha";
+      };
+      const botoes = ([["Caneta", "caneta"], ["Marca-texto", "marcador"], ["Borracha", "borracha"]] as const).map(([nome, t]) => [botaoSimples(nome, () => {
+        tipo = t;
+        ligar();
+      }), t] as const);
+      for (const c of [tinta, grossura]) c.addEventListener("input", () => {
+        if (tipo === "borracha") return;
+        pincel[tipo] = { cor: tinta.value, espessura: Math.min(40, Math.max(1, Number(grossura.value) || 1)) };
+        h.formas.desenhar({ tipo, ...pincel[tipo] });
+      });
+      corpo.append(linha(...botoes.map(([b]) => b), comRotulo(tr("Cor"), tinta), comRotulo(tr("Espessura"), grossura)), nota("Risque sobre a planilha. Cada risco é uma forma: dá para mover, mudar e apagar. Feche este painel para voltar às células."));
+      ligar();
+    }, () => h.formas.desenhar(null));
+  };
+
+  return { simbolo, icones, wordart, equacao, desenhar };
 }

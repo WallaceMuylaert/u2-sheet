@@ -1,3 +1,4 @@
+import { temEquacao } from "./equacao";
 import { diagramaComoGrupo } from "./formasEditar";
 import { lerMarca, URI_GRAFICO } from "./graficosExtras";
 import { exigencia, lerModerno, REL_CHARTEX, resolverNomes } from "./graficosModernos";
@@ -242,7 +243,7 @@ const XMLNS_DESENHO = '<x xmlns:xdr="http://schemas.openxmlformats.org/drawingml
 function lerForma(ancora: string, raiz: string, dentroDeAlternativa: boolean, avisos: string[]): string | null {
   if (/<(?:sle|sle15|tsle):/.test(ancora)) avisos.push("segmentação de dados e linha do tempo");
   else if (/<dgm:relIds\s/.test(ancora)) avisos.push("SmartArt");
-  else if (dentroDeAlternativa || /<(?:\w+:)?contentPart\s/.test(ancora)) avisos.push("controles e objetos incorporados");
+  else if ((dentroDeAlternativa && !temEquacao(ancora)) || /<(?:\w+:)?contentPart\s/.test(ancora)) avisos.push("controles e objetos incorporados");
   else if (/<(?:\w+:)?(sp|cxnSp|grpSp)[\s>]/.test(ancora)) {
     // o link da forma mora num arquivo à parte, que não é gravado
     const semLink = ancora.replace(/<(\w+:)?(hlinkClick|hlinkHover)(\s[^>]*?)?(\/>|>[\s\S]*?<\/(\w+:)?\2>)/g, "");

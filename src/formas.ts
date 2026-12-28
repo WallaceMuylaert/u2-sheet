@@ -1,4 +1,6 @@
 import { aplicarTint } from "./cores";
+import { desenharEquacao, lerOmml, temEquacao, type No } from "./equacao";
+import { deforma, desenharDeformado } from "./wordart";
 import type { Aba } from "./model";
 import { posicaoAbsoluta } from "./grafico";
 import { attr, decodificar, els, primeiro, type El } from "./xml";
@@ -17,6 +19,15 @@ interface Ponto {
   dy: number;
 }
 
+export type Ponto2 = [number, number];
+
+/** Um caminho de forma livre (`custGeom`): os pontos vão de 0 a 1 na largura e na altura da forma. */
+export interface Tracado {
+  passos: Array<{ c: "M" | "L" | "C" | "Q" | "Z"; p: Ponto2[] }>;
+  preenche: boolean;
+  contorna: boolean;
+}
+
 export interface Paragrafo {
   texto: string;
   negrito: boolean;
@@ -25,6 +36,12 @@ export interface Paragrafo {
   tamanho: number;
   cor: string;
   alinhamento: "left" | "center" | "right";
+  fonte?: string | undefined;
+  /** WordArt: letra vazada, em degradê, com contorno (px) e com sombra. */
+  vazado?: boolean | undefined;
+  degrade?: string[] | undefined;
+  contorno?: { cor: string; espessura: number } | undefined;
+  sombra?: Sombra | undefined;
 }
 
 export interface Sombra {
@@ -42,6 +59,13 @@ export interface Forma {
   altura: number;
   /** Geometria do Excel (`prst`): rect, roundRect, ellipse, triangle, rightArrow, line... */
   geometria: string;
+  /** Forma livre (desenho à mão, formas editadas): o caminho dela. */
+  tracado?: Tracado[] | undefined;
+  /** WordArt: por onde o texto passa (`prstTxWarp`). */
+  deformacao?: string | undefined;
+  equacao?: { no: No; tamanho: number; cor: string } | undefined;
+  /** 0 a 1; o marcador de texto é transparente. */
+  opacidadeLinha?: number | undefined;
   fundo: string | null;
   linha: string | null;
   /** px */
@@ -115,7 +139,7 @@ export function textoDoParagrafo(miolo: string): string {
 }
 
 function lerTexto(sp: string, tema: string[], corPadrao: string): { paragrafos: Paragrafo[]; ancora: Forma["ancoraTexto"] } {
-  const corpo = primeiro(sp, "txBody");
+  const corpo = primeiro(sp.replace(/<(?:\w+:)?m\s[^>]*>\s*<(?:\w+:)?oMath[\s\S]*?<\/(?:\w+:)?oMath(?:Para)?>\s*<\/(?:\w+:)?m>/g, ""), "txBody");
   if (!corpo?.miolo) return { paragrafos: [], ancora: "t" };
   const a = attr(primeiro(corpo.miolo, "bodyPr"), "anchor");
   const paragrafos = els(corpo.miolo, "p").map((p): Paragrafo => {
@@ -125,13 +149,24 @@ function lerTexto(sp: string, tema: string[], corPadrao: string): { paragrafos: 
     const runs = [...(p.miolo ?? "").matchAll(/<(?:\w+:)?(?:r|fld)[\s>][\s\S]*?<\/(?:\w+:)?(?:r|fld)>/g)].map((m) => ({ miolo: m[0] }));
     const rPr = primeiro(runs[0]?.miolo ?? p.miolo ?? "", "rPr") ?? primeiro(p.miolo ?? "", "endParaRPr");
     const sz = Number(attr(rPr, "sz") ?? 1100) / 100;
+    const ln = primeiro(rPr?.miolo ?? "", "ln");
+    const semLn = (rPr?.miolo ?? "").replace(/<(?:\w+:)?ln[\s>][\s\S]*?<\/(?:\w+:)?ln>/, "");
+    const corLn = corDe(primeiro(ln?.miolo ?? "", "solidFill")?.miolo, tema);
+    const paradas = els(primeiro(semLn, "gradFill")?.miolo ?? "", "gs").map((g) => corDe(g.miolo, tema)).filter((c) => c !== null);
+    const fonte = attr(primeiro(semLn, "latin"), "typeface");
+    const sombra = sombraDe(semLn, tema);
     return {
       texto: textoDoParagrafo(p.miolo),
       negrito: attr(rPr, "b") === "1",
       italico: attr(rPr, "i") === "1",
       tamanho: Number.isFinite(sz) && sz > 0 ? sz : 11,
-      cor: corDe(primeiro(rPr?.miolo ?? "", "solidFill")?.miolo, tema) ?? corPadrao,
+      cor: corDe(primeiro(semLn, "solidFill")?.miolo, tema) ?? corPadrao,
       alinhamento: algn === "ctr" ? "center" : algn === "r" ? "right" : "left",
+      ...(fonte && !fonte.startsWith("+") ? { fonte } : {}),
+      ...(primeiro(semLn.replace(/<(?:\w+:)?effectLst[\s\S]*/, ""), "noFill") ? { vazado: true } : {}),
+      ...(paradas.length > 1 ? { degrade: paradas } : {}),
+      ...(corLn ? { contorno: { cor: corLn, espessura: Math.max(0.5, Number(attr(ln, "w") ?? 9525) / EMU_POR_PX) } } : {}),
+      ...(sombra ? { sombra } : {}),
     };
   });
   return { paragrafos, ancora: a === "ctr" ? "ctr" : a === "b" ? "b" : "t" };
@@ -157,6 +192,75 @@ function sombraDe(spPr: string, tema: string[]): Sombra | undefined {
 
 /** Quanto a sombra passa do retângulo da forma, em px. */
 export const alcanceDaSombra = (f: Pick<Forma, "sombra">): number => (f.sombra ? Math.max(Math.abs(f.sombra.dx), Math.abs(f.sombra.dy)) + f.sombra.desfoque : 0);
+
+/** O caminho de uma forma livre. Os pontos podem ser números ou nomes de guias (`gdLst`), que são contas simples. */
+function lerTracado(spPr: string): Tracado[] | undefined {
+  const geo = primeiro(spPr, "custGeom")?.miolo;
+  if (!geo) return undefined;
+  const xfrm = caixaDoXfrm(primeiro(spPr, "xfrm")) ?? [0, 0, 1, 1];
+  const [W, H] = [xfrm[2] || 1, xfrm[3] || 1];
+  const guias = new Map<string, number>([["w", W], ["h", H], ["l", 0], ["t", 0], ["r", W], ["b", H], ["hc", W / 2], ["vc", H / 2], ["wd2", W / 2], ["hd2", H / 2], ["wd4", W / 4], ["hd4", H / 4], ["ss", Math.min(W, H)], ["ls", Math.max(W, H)],
+    ["cd2", 10800000], ["cd4", 5400000], ["cd8", 2700000], ["3cd4", 16200000]]);
+  const n = (t: string | null | undefined): number => (t && guias.has(t) ? guias.get(t)! : Number(t) || 0);
+  const RAD = Math.PI / 10800000;
+  for (const g of els(`${primeiro(geo, "avLst")?.miolo ?? ""}${primeiro(geo, "gdLst")?.miolo ?? ""}`, "gd")) {
+    const [op, ...a] = (attr(g, "fmla") ?? "").trim().split(/\s+/);
+    const [x, y, z] = [n(a[0]), n(a[1]), n(a[2])];
+    const v = { val: x, "*/": z ? (x * y) / z : 0, "+-": x + y - z, "+/": z ? (x + y) / z : 0, "?:": x > 0 ? y : z, abs: Math.abs(x), sqrt: Math.sqrt(Math.max(0, x)), min: Math.min(x, y), max: Math.max(x, y), pin: Math.min(Math.max(y, x), z), mod: Math.hypot(x, y, z), sin: x * Math.sin(y * RAD), cos: x * Math.cos(y * RAD), tan: x * Math.tan(y * RAD), at2: Math.atan2(y, x) / RAD }[op ?? ""];
+    guias.set(attr(g, "name") ?? "", v ?? 0);
+  }
+  const saida = els(primeiro(geo, "pathLst")?.miolo ?? "", "path").map((p): Tracado => {
+    const [w, h] = [Number(attr(p, "w")) || W, Number(attr(p, "h")) || H];
+    const passos: Tracado["passos"] = [];
+    let atual: Ponto2 = [0, 0];
+    for (const m of p.miolo.matchAll(/<(?:\w+:)?(moveTo|lnTo|cubicBezTo|quadBezTo|arcTo|close)(\s[^>]*?)?(?:\/>|>([\s\S]*?)<\/(?:\w+:)?\1>)/g)) {
+      const pts = els(m[3] ?? "", "pt").map((q): Ponto2 => [n(attr(q, "x")) / w, n(attr(q, "y")) / h]);
+      if (m[1] === "close") passos.push({ c: "Z", p: [] });
+      else if (m[1] === "arcTo") {
+        // arco de elipse que começa no ponto atual: vira pedaços de Bézier
+        const e = { attrs: m[2] ?? "", miolo: "" };
+        const [rx, ry, ini, giro] = [n(attr(e, "wR")) / w, n(attr(e, "hR")) / h, n(attr(e, "stAng")) * RAD, n(attr(e, "swAng")) * RAD];
+        const [cx, cy] = [atual[0] - rx * Math.cos(ini), atual[1] - ry * Math.sin(ini)];
+        const partes = Math.max(1, Math.ceil(Math.abs(giro) / (Math.PI / 2)));
+        const passo = giro / partes;
+        const k = (4 / 3) * Math.tan(passo / 4);
+        for (let i = 0; i < partes; i++) {
+          const [a, b] = [ini + i * passo, ini + (i + 1) * passo];
+          const [ca, sa, cb, sb] = [Math.cos(a), Math.sin(a), Math.cos(b), Math.sin(b)];
+          passos.push({ c: "C", p: [[cx + rx * (ca - k * sa), cy + ry * (sa + k * ca)], [cx + rx * (cb + k * sb), cy + ry * (sb - k * cb)], [cx + rx * cb, cy + ry * sb]] });
+        }
+      } else {
+        const c = ({ moveTo: "M", lnTo: "L", cubicBezTo: "C", quadBezTo: "Q" } as const)[m[1] as "moveTo"];
+        if (pts.length >= { M: 1, L: 1, C: 3, Q: 2 }[c]) passos.push({ c, p: pts });
+      }
+      atual = passos.at(-1)?.p.at(-1) ?? atual;
+    }
+    return { passos, preenche: attr(p, "fill") !== "none", contorna: !["0", "false"].includes(attr(p, "stroke") ?? "1") };
+  }).filter((p) => p.passos.length);
+  return saida.length ? saida : undefined;
+}
+
+/** Pontos do caminho, em frações da forma: para saber se o clique acertou o risco. */
+export function pontosDoTracado(ts: Tracado[]): Ponto2[][] {
+  return ts.map((t) => {
+    const r: Ponto2[] = [];
+    let a: Ponto2 = [0, 0];
+    for (const { c, p } of t.passos) {
+      if (c === "C" || c === "Q") {
+        for (let i = 1; i <= 6; i++) {
+          const k = i / 6;
+          const f = (d: 0 | 1): number => (c === "C" ? (1 - k) ** 3 * a[d] + 3 * (1 - k) ** 2 * k * p[0]![d] + 3 * (1 - k) * k * k * p[1]![d] + k ** 3 * p[2]![d] : (1 - k) ** 2 * a[d] + 2 * (1 - k) * k * p[0]![d] + k * k * p[1]![d]);
+          r.push([f(0), f(1)]);
+        }
+      } else if (c === "Z") {
+        if (r[0]) r.push(r[0]);
+      } else r.push(p[0]!);
+      a = r.at(-1) ?? a;
+    }
+    return r;
+  });
+}
+
 function visualDoSp(sp: string, conector: boolean, tema: string[]): Visual {
   const spPr = primeiro(sp, "spPr")?.miolo ?? "";
   const estilo = primeiro(sp, "style")?.miolo ?? "";
@@ -175,9 +279,17 @@ function visualDoSp(sp: string, conector: boolean, tema: string[]): Visual {
   const corFonteTema = corDe(primeiro(estilo, "fontRef")?.miolo, tema);
   const ponta = (nome: string): boolean => (attr(primeiro(ln?.miolo ?? "", nome), "type") ?? "none") !== "none";
   const w = Number(attr(ln, "w") ?? 12700) / EMU_POR_PX;
+  const tracado = lerTracado(spPr);
+  const alfa = Number(attr(primeiro(primeiro(ln?.miolo ?? "", "solidFill")?.miolo ?? "", "alpha"), "val") ?? 100000) / 100000;
+  const deformacao = attr(primeiro(primeiro(primeiro(sp, "txBody")?.miolo ?? "", "bodyPr")?.miolo ?? "", "prstTxWarp"), "prst") ?? undefined;
+  const eq = temEquacao(sp) ? lerOmml(sp) : null;
   const texto = lerTexto(sp, tema, corFonteTema ?? (caixaDeTexto ? "#000000" : "#FFFFFF"));
   return {
     geometria,
+    ...(tracado ? { tracado } : {}),
+    ...(deforma(deformacao) ? { deformacao } : {}),
+    ...(eq ? { equacao: { no: eq.no, tamanho: eq.tamanho, cor: eq.cor ?? corFonteTema ?? "#000000" } } : {}),
+    ...(alfa < 1 ? { opacidadeLinha: alfa } : {}),
     fundo: conector || semFundo ? null : (fundoProprio ?? (caixaDeTexto ? "#FFFFFF" : fundoTema)),
     linha: semLinha ? null : (linhaPropria ?? (caixaDeTexto && !ln ? null : linhaTema)),
     espessura: Math.max(1, w),
@@ -428,19 +540,45 @@ function caminho(ctx: CanvasRenderingContext2D, g: string, x: number, y: number,
   }
 }
 
+const letraDe = (p: Paragrafo, fonte: string): string => `${p.italico ? "italic " : ""}${p.negrito ? "bold " : ""}${(p.tamanho * 96) / 72}px ${p.fonte ? `"${p.fonte.replace(/["\\]/g, "")}", ` : ""}${fonte}`;
+
+function porSombra(ctx: CanvasRenderingContext2D, s: Sombra): void {
+  // a sombra do canvas não segue a escala da tela (zoom, telas de alta densidade): vai já multiplicada
+  const m = ctx.getTransform();
+  const k = Math.hypot(m.a, m.b);
+  ctx.shadowColor = s.cor;
+  ctx.shadowOffsetX = s.dx * k;
+  ctx.shadowOffsetY = s.dy * k;
+  ctx.shadowBlur = s.desfoque * k;
+}
+
+/** Uma linha de WordArt: sombra, preenchimento (cor, degradê ou nada) e contorno por cima. (x, y): na linha de base. */
+function escreverLetra(ctx: CanvasRenderingContext2D, p: Paragrafo, t: string, x: number, y: number, px: number): void {
+  ctx.save();
+  if (p.sombra) porSombra(ctx, p.sombra);
+  if (!p.vazado) {
+    if (p.degrade) {
+      const g = ctx.createLinearGradient(0, y - px * 0.75, 0, y + px * 0.1);
+      p.degrade.forEach((c, i) => g.addColorStop(i / (p.degrade!.length - 1), c));
+      ctx.fillStyle = g;
+    } else ctx.fillStyle = p.cor;
+    ctx.fillText(t, x, y);
+    ctx.shadowColor = "transparent";
+  }
+  if (p.contorno) {
+    ctx.strokeStyle = p.contorno.cor;
+    ctx.lineWidth = p.contorno.espessura;
+    ctx.lineJoin = "round";
+    ctx.strokeText(t, x, y);
+  }
+  ctx.restore();
+}
+
 /** Desenha a forma no retângulo dado (px de tela, já com a rolagem). */
 export function desenharForma(ctx: CanvasRenderingContext2D, f: Forma, r: { x: number; y: number; w: number; h: number }, fonte: string): void {
   if (f.grupo || (r.w <= 0 && r.h <= 0)) return; // a moldura do grupo não aparece: as partes já foram desenhadas
   ctx.save();
-  if (f.sombra) {
-    // a sombra do canvas não segue a escala da tela (zoom, telas de alta densidade): vai já multiplicada
-    const m = ctx.getTransform();
-    const k = Math.hypot(m.a, m.b);
-    ctx.shadowColor = f.sombra.cor;
-    ctx.shadowOffsetX = f.sombra.dx * k;
-    ctx.shadowOffsetY = f.sombra.dy * k;
-    ctx.shadowBlur = f.sombra.desfoque * k;
-  }
+  if (f.sombra) porSombra(ctx, f.sombra);
   ctx.translate(r.x + r.w / 2, r.y + r.h / 2);
   if (f.rotacao) ctx.rotate((f.rotacao * Math.PI) / 180);
   // setas que apontam para a esquerda ou para baixo são a mesma figura espelhada
@@ -461,29 +599,66 @@ export function desenharForma(ctx: CanvasRenderingContext2D, f: Forma, r: { x: n
     ctx.restore();
     return;
   }
-  caminho(ctx, f.geometria, x, y, r.w, r.h);
-  if (f.fundo) {
+  if (f.tracado) {
+    ctx.lineCap = ctx.lineJoin = "round";
+    if (f.opacidadeLinha !== undefined) ctx.globalAlpha = f.opacidadeLinha;
+    for (const t of f.tracado) {
+      ctx.beginPath();
+      for (const { c, p } of t.passos) {
+        const q = p.map(([a, b]) => [x + a * r.w, y + b * r.h] as Ponto2);
+        if (c === "M") ctx.moveTo(...q[0]!);
+        else if (c === "L") ctx.lineTo(...q[0]!);
+        else if (c === "C") ctx.bezierCurveTo(...q[0]!, ...q[1]!, ...q[2]!);
+        else if (c === "Q") ctx.quadraticCurveTo(...q[0]!, ...q[1]!);
+        else ctx.closePath();
+      }
+      if (f.fundo && t.preenche) {
+        ctx.fillStyle = f.fundo;
+        ctx.fill();
+      }
+      if (f.linha && t.contorna) {
+        ctx.strokeStyle = f.linha;
+        ctx.lineWidth = f.espessura;
+        ctx.stroke();
+      }
+    }
+  } else caminho(ctx, f.geometria, x, y, r.w, r.h);
+  if (f.fundo && !f.tracado) {
     ctx.fillStyle = f.fundo;
     ctx.fill();
     ctx.shadowColor = "transparent"; // o contorno não faz outra sombra por cima do preenchimento
   }
-  if (f.linha) {
+  if (f.linha && !f.tracado) {
     ctx.strokeStyle = f.linha;
     ctx.lineWidth = f.espessura;
     ctx.stroke();
   }
   ctx.restore();
+  if (f.equacao) return desenharEquacao(ctx, f.equacao.no, (f.equacao.tamanho * 96) / 72, f.equacao.cor, { x: r.x + 4, y: r.y + 2, w: Math.max(1, r.w - 8), h: Math.max(1, r.h - 4) });
   if (!f.paragrafos.some((p) => p.texto)) return;
+  if (f.deformacao) {
+    const p = f.paragrafos.find((q) => q.texto)!;
+    const px = (p.tamanho * 96) / 72;
+    desenharDeformado(ctx, f.deformacao, f.paragrafos.flatMap((q) => q.texto.split("\n")), letraDe(p, fonte), px, r, (c, t, tx, ty) => {
+      c.textAlign = "center";
+      c.textBaseline = "alphabetic";
+      escreverLetra(c, p, t, tx, ty, px);
+    });
+    return;
+  }
   // texto: sem rotação nem espelho, com quebra de linha simples dentro da forma
+  const enfeitado = f.paragrafos.some((p) => p.contorno || p.vazado || p.degrade || p.sombra);
   ctx.save();
   ctx.beginPath();
-  ctx.rect(r.x, r.y, r.w, r.h);
+  // o WordArt não é cortado na caixa: o contorno e a sombra passam dela
+  if (enfeitado) ctx.rect(r.x - 40, r.y - 40, r.w + 80, r.h + 80);
+  else ctx.rect(r.x, r.y, r.w, r.h);
   ctx.clip();
   const margem = 7;
   const larguraUtil = Math.max(1, r.w - 2 * margem);
   const linhas: Array<{ p: Paragrafo; t: string; alt: number }> = [];
   for (const p of f.paragrafos) {
-    ctx.font = `${p.italico ? "italic " : ""}${p.negrito ? "bold " : ""}${(p.tamanho * 96) / 72}px ${fonte}`;
+    ctx.font = letraDe(p, fonte);
     const alt = ((p.tamanho * 96) / 72) * 1.2;
     for (const trecho of p.texto.split("\n")) {
       let atual = "";
@@ -501,11 +676,17 @@ export function desenharForma(ctx: CanvasRenderingContext2D, f: Forma, r: { x: n
   let topo = f.ancoraTexto === "ctr" ? r.y + (r.h - total) / 2 : f.ancoraTexto === "b" ? r.y + r.h - margem / 2 - total : r.y + margem / 2;
   ctx.textBaseline = "top";
   for (const l of linhas) {
-    ctx.font = `${l.p.italico ? "italic " : ""}${l.p.negrito ? "bold " : ""}${(l.p.tamanho * 96) / 72}px ${fonte}`;
-    ctx.fillStyle = l.p.cor;
+    ctx.font = letraDe(l.p, fonte);
     ctx.textAlign = l.p.alinhamento;
     const tx = l.p.alinhamento === "center" ? r.x + r.w / 2 : l.p.alinhamento === "right" ? r.x + r.w - margem : r.x + margem;
-    ctx.fillText(l.t, tx, topo + l.alt * 0.1);
+    const px = (l.p.tamanho * 96) / 72;
+    if (enfeitado) {
+      ctx.textBaseline = "alphabetic";
+      escreverLetra(ctx, l.p, l.t, tx, topo + px * 0.95, px);
+    } else {
+      ctx.fillStyle = l.p.cor;
+      ctx.fillText(l.t, tx, topo + l.alt * 0.1);
+    }
     topo += l.alt;
   }
   ctx.restore();

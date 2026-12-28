@@ -1,3 +1,4 @@
+import type { Forma } from "./formas";
 import { ajudaDa, buscarFuncoes, CATEGORIAS, type Categoria } from "./ajudaFuncoes";
 import {
   aparar, atingirMeta, celulasComErro, celulasEspeciais, celulasInvalidas, EXPLICACAO_DO_ERRO, FUNCOES_CONSOLIDAR, juntarEmIntervalos, lerIntervalo, linhasDoFiltroAvancado,
@@ -64,6 +65,17 @@ export interface Anfitriao {
     /** Alinha os marcados; devolve o motivo se não der. */
     alinhar(como: Alinhamento): string | null;
   };
+  /** Formas soltas: WordArt, equação e desenho à mão. */
+  readonly formas: {
+    /** A forma selecionada (fora de grupo). */
+    selecionada(): { forma: Forma; largura: number; altura: number } | null;
+    /** Põe uma forma nova no lugar da célula ativa. */
+    inserir(largura: number, altura: number, xml: (aba: Aba, r: { x: number; y: number; w: number; h: number }) => string): void;
+    /** Troca o XML da selecionada; `tamanho` muda também a caixa. */
+    trocar(rotulo: string, f: (xml: string) => string, tamanho?: { w: number; h: number }): void;
+    /** Liga a caneta, o marcador ou a borracha; null desliga. */
+    desenhar(modo: ModoDeDesenho | null): void;
+  };
   /** Modos de exibição personalizados. */
   readonly modos: { adicionar(nome: string): void; mostrar(id: string): void; excluir(id: string): void };
   /** Comenta (ou responde) na célula ativa. */
@@ -71,6 +83,13 @@ export interface Anfitriao {
   trocarComentario(aba: Aba, k: string, novo: Comentario | null, rotulo: string): void;
   /** Dicionários do sistema que usa o componente, se ele ligou algum. */
   readonly dicionario?: DicionarioExterno | undefined;
+}
+
+export interface ModoDeDesenho {
+  tipo: "caneta" | "marcador" | "borracha";
+  cor: string;
+  /** px */
+  espessura: number;
 }
 
 export interface ItemDeObjeto {
@@ -113,14 +132,16 @@ export function criarFerramentas(h: Anfitriao): (f: Ferramenta) => void {
     h.mostrar(el);
     return el;
   };
-  let painel: { nome: string; el: HTMLElement; ver: () => void } | null = null;
+  let painel: { nome: string; el: HTMLElement; ver: () => void; aoFechar?: (() => void) | undefined } | null = null;
   const fecharPainel = (): void => {
+    const aoFechar = painel?.aoFechar;
     painel?.el.remove();
     painel = null;
     h.aoMudar(null);
+    aoFechar?.();
   };
   /** Painel solto no canto, refeito a cada mudança. Só um de cada vez; pedir o que está aberto fecha. */
-  const alternarPainel: AlternarPainel = Object.assign((nome: string, botoes: HTMLElement[], ver: (corpo: HTMLElement) => void): void => {
+  const alternarPainel: AlternarPainel = Object.assign((nome: string, botoes: HTMLElement[], ver: (corpo: HTMLElement) => void, aoFechar?: () => void): void => {
     const aberto = painel?.nome === nome;
     if (painel) fecharPainel();
     if (aberto) return;
@@ -141,7 +162,7 @@ export function criarFerramentas(h: Anfitriao): (f: Ferramenta) => void {
       e.stopPropagation();
       if (e.key === "Escape") fecharPainel();
     });
-    painel = { nome, el, ver: () => ver(corpo) };
+    painel = { nome, el, ver: () => ver(corpo), aoFechar };
     h.aoMudar(painel.ver);
     painel.ver();
     h.mostrar(el);

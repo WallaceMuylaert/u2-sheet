@@ -32,7 +32,8 @@ declaram 282 prontos. O programa não foi aberto. **O U2 não tem tudo o que ele
 | Dados | cenários, tabela de dados, planilha de previsão, Solver, análise de dados | M | [x] |
 | Inserir | criar rosca, histograma, Pareto, caixa, treemap, explosão solar, funil e ações; gráficos recomendados e gráfico dinâmico | A | [x] |
 | Inserir | caixa de seleção na célula, símbolo, ícones, segmentação de tabela | M | [x] |
-| Inserir | equação, WordArt, desenho à mão, botão, controle giratório e barra de rolagem | B | [ ] |
+| Inserir | equação, WordArt, desenho à mão | B | [x] |
+| Inserir | botão, controle giratório e barra de rolagem | B | [ ] |
 | Layout | fontes do tema, plano de fundo, painel de seleção, alinhar objetos | M | [x] |
 | Revisão | proteger a estrutura da pasta, intervalos editáveis, painel de comentários (próximo, anterior) | M | [x] |
 | Revisão | ortografia, sinônimos, estatísticas da pasta, verificar acessibilidade | M | [x] |
@@ -232,6 +233,9 @@ Coisas que funcionam pela metade ou de um jeito diferente do Excel. Cada uma vir
 | Formatos antigos | não abre Excel 4 e anteriores; não grava `.xls` com senha; matrizes literais dos `.xls` e `.xlsb` não são lidas | [ ] |
 | `.ods` | formas e minigráficos não são gravados | [ ] |
 | Fontes no Linux | sem a Calibri, usa a Carlito (de mesma medida), se houver acesso ao Google Fonts | [ ] |
+| Equações | o que o U2 não conhece (cor de fundo, equações numeradas, letras góticas) aparece sem o enfeite; editar a equação escreve de novo só o que ele conhece. Não entram em grupos | [ ] |
+| Desenho à mão | cada risco é uma forma livre; a tinta feita na guia Desenhar do Excel (outro formato) não é lida | [ ] |
+| WordArt | as transformações raras do Excel aparecem como texto esticado (o arquivo mantém a original) | [ ] |
 | Página da Web | é uma cópia para ver: o U2 não a lê de volta com fórmulas nem gráficos | [ ] |
 | Senha para modificar | como no Excel, é um pedido de senha, não criptografia: quem tem o arquivo consegue ler tudo | [ ] |
 | Arquivos gravados pelo U2 | nada conferido ainda no Excel 365 de verdade (lista em [TESTES-MANUAIS.md](TESTES-MANUAIS.md)) | [ ] |
