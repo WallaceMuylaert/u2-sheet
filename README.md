@@ -1,19 +1,28 @@
 # U2 Sheet
 
-**Uma planilha com a cara do Excel dentro da sua página, com uma `div` e três linhas de código.**
+**Uma planilha completa dentro da sua página, com uma `div` e três linhas de código.**
 
-Abre o arquivo que a pessoa já tem, deixa editar e salva de volta em formato do Excel. Sem Office instalado e sem servidor de conversão: **o arquivo é lido, calculado e gravado no próprio navegador**.
+Abre o arquivo que a pessoa já tem, deixa editar e salva de volta no mesmo formato. Sem instalar nada e sem servidor de conversão: **o arquivo é lido, calculado e gravado no próprio navegador**.
 
 [**▶ Experimente agora**](https://wallacemuylaert.github.io/u2-sheet/) (arraste uma planilha sua para a página) · `npm install u2-sheet` · código aberto, licença MIT
 
 ![Painel de vendas aberto no U2: tabela com filtros, barras de dados, ícones, minigráficos e dois gráficos](docs/tela.png)
 
+**Também faz isto.** Barras de rolagem ligadas às células, fórmula financeira, equação e gráfico, tudo se refazendo enquanto você arrasta:
+
+![Simulador de financiamento: ao arrastar as barras, a parcela e o gráfico mudam na hora](docs/simulador.gif)
+
+É a aba **Simulador** da [demonstração](https://wallacemuylaert.github.io/u2-sheet/), um `.xlsx` comum que você pode baixar pelo botão Salvar.
+
 ## Por que o U2
 
-- **Abre o que chega por e-mail.** `.xlsx`, `.xlsm`, `.xlsb`, `.xls` (até o do Excel 95), `.ods`, `.csv`, HTML e XML 2003 e SYLK. Abre também `.xlsx` e `.xls` com senha. E salva em `.xlsx`, `.xls`, `.xlsb`, `.ods`, `.csv` e página da Web (`.html`).
+- **Abre o que chega por e-mail.** `.xlsx`, `.xlsm`, `.xlsb`, `.xls` (até os dos anos 90), `.ods`, `.csv`, HTML e XML 2003 e SYLK. Abre também `.xlsx` e `.xls` com senha. E salva em `.xlsx`, `.xls`, `.xlsb`, `.ods`, `.csv` e página da Web (`.html`).
 - **Fala português de verdade.** Interface, `=PROCV`, `=SOMASES`, vírgula decimal e `;`. Em inglês e espanhol também, e em mais 24 idiomas nos comandos do dia a dia, trocando na hora.
 - **501 funções**, com matrizes dinâmicas, `LET`, `LAMBDA`, `PROCX`, `FILTRAR`, `AGRUPARPOR` e `PIVOTBY`.
-- **Não é só uma grade.** Tabela dinâmica, gráficos, minigráficos, formas, formatação condicional, validação, comentários, impressão e PDF, com a faixa de opções que todo mundo já conhece.
+- **A faixa que todo mundo já conhece.** Tabela dinâmica, gráficos, minigráficos, formatação condicional, validação, comentários, impressão e PDF.
+- **Ferramentas de gente grande.** Solver, atingir meta, cenários, previsão com sazonalidade, regressão, anova e testes t, com contas conferidas com o SciPy.
+- **Macros sem programar.** Grave o que você faz e rode por um botão na planilha. É texto simples, em português, e um Ctrl+Z desfaz a macro inteira.
+- **Capricho na apresentação.** Equações, WordArt, formas, ícones, desenho à mão e fontes do tema.
 - **Várias pessoas no mesmo arquivo**, em tempo real, e histórico de versões. Você escolhe o canal e onde guardar.
 - **Pronto para IA.** Assistente na tela, que pede confirmação antes de cada mudança, servidor **MCP** com 26 ferramentas e linha de comando.
 - **Aguenta arquivo grande.** Com 800 mil células, editar uma leva cerca de 5 ms, porque só recalcula o que depende dela.
@@ -22,7 +31,7 @@ Abre o arquivo que a pessoa já tem, deixa editar e salva de volta em formato do
 
 **Serve para:** sistemas internos que hoje mandam baixar a planilha para editar, portais que recebem `.xls` antigo, conferência de dados antes de importar e agentes de IA que precisam ler e escrever planilhas.
 
-> **Versão 0.x, em evolução rápida.** São mais de 600 testes de lógica e 500 verificações num navegador de verdade. A comparação recurso a recurso está em [docs/PARIDADE.md](docs/PARIDADE.md).
+> **Versão 0.x, em evolução rápida.** São 750 testes de lógica e mais de 770 verificações num navegador de verdade.
 
 ## Sumário
 
@@ -85,9 +94,9 @@ Ao tirar da tela, chame `v.destruir()`. Para só ler os dados, sem tela: `lerArq
 ## Edição
 
 - **Selecionar:** clique, arraste, Shift + clique/setas, clique na letra/número para a coluna/linha inteira, Ctrl+A. Ctrl+setas pula para a borda dos dados; Home, Ctrl+Home, Ctrl+End, PageUp/PageDown.
-- **Digitar:** comece a digitar numa célula (ou F2 / duplo clique). Enter desce, Tab vai à direita, Esc cancela. Números, datas (`01/02/2024`), porcentagens (`25%`) e verdadeiro/falso são entendidos como no Excel, conforme a `regiao`.
+- **Digitar:** comece a digitar numa célula (ou F2 / duplo clique). Enter desce, Tab vai à direita, Esc cancela. Números, datas (`01/02/2024`), porcentagens (`25%`) e verdadeiro/falso são entendidos conforme a `regiao`.
 - **Desfazer/refazer:** Ctrl+Z / Ctrl+Y. Colar ou formatar muitas células é um passo só.
-- **Copiar, recortar e colar:** Ctrl+C / X / V. Dentro da planilha a cola leva **fórmulas (com as referências deslocadas) e formatos**; para fora, vai como texto separado por tabulações (cola no Excel e vem do Excel). **Colar especial** (Ctrl+Alt+V: valores, fórmulas, formatos, transpor, somar, multiplicar…; Ctrl+Shift+V cola só valores) e `colarEspecial(modo)` na API.
+- **Copiar, recortar e colar:** Ctrl+C / X / V. Dentro da planilha a cola leva **fórmulas (com as referências deslocadas) e formatos**; para fora, vai como texto separado por tabulações (cola em outros programas e vem deles). **Colar especial** (Ctrl+Alt+V: valores, fórmulas, formatos, transpor, somar, multiplicar…; Ctrl+Shift+V cola só valores) e `colarEspecial(modo)` na API.
 - **Menu de botão direito** na célula: recortar, copiar, colar, colar especial, inserir e excluir linha ou coluna, limpar, nota e link.
 - **Formatar:** negrito, itálico, sublinhado, tachado, fonte, tamanho, cores, alinhamento, **recuo e orientação do texto** (inclinado, vertical, empilhado), quebra de texto, mesclar, bordas, formato do número (moeda, %, data…) e pincel.
 - **Estrutura:** inserir, excluir, ocultar e reexibir linhas e colunas; redimensionar arrastando a divisa (duplo clique ajusta ao conteúdo); congelar painéis.
@@ -96,7 +105,7 @@ Ao tirar da tela, chame `v.destruir()`. Para só ler os dados, sem tela: `lerArq
 - **Preenchimento relâmpago** (Ctrl+E, ou Dados → Relâmpago): digite o resultado em uma ou duas linhas (ex.: o sobrenome a partir do nome completo, `Souza, Ana`, `ana.souza`, iniciais) e o resto da coluna segue o padrão, a partir das colunas ao lado. Só preenche se o padrão reproduz todos os exemplos.
 - **Subtotal** (Dados → Subtotal): agrupa pela coluna da célula ativa (linhas seguidas com o mesmo valor; classifique antes) e insere o total de cada grupo e o total geral com `SUBTOTAL`, em um passo só de desfazer. Soma, contagem, média, máximo ou mínimo.
 - **Localizar e substituir:** Ctrl+F e Ctrl+H.
-- **Agrupar linhas e colunas** (guia Dados): selecione e use Agrupar; o quadradinho **−/+** no cabeçalho, logo depois do grupo, recolhe e expande; **Nível** mostra só até um nível. Até 7 níveis, lido e gravado no `.xlsx`; o resumo fica sempre depois do grupo (padrão do Excel).
+- **Agrupar linhas e colunas** (guia Dados): selecione e use Agrupar; o quadradinho **−/+** no cabeçalho, logo depois do grupo, recolhe e expande; **Nível** mostra só até um nível. Até 7 níveis, lido e gravado no `.xlsx`; o resumo fica sempre depois do grupo.
 - **Filtro** (Ctrl+Shift+L) e **classificação** de A a Z, de Z a A ou **personalizada** (até 3 critérios). Notas e links acompanham a linha ao classificar.
 - **Salvar:** `salvar()` baixa um `.xlsx` (ou chama `aoSalvar(bytes, nome)`); `exportar()` devolve os bytes. O arquivo gravado abre no Excel e no LibreOffice (conferido com openpyxl).
 
@@ -114,10 +123,10 @@ Digite `=` numa célula. Funciona com **nomes em português ou inglês** (`=SOMA
 - **`LET` e `LAMBDA`:** `=LET(x;A1*2;x+x^2)`, `=MAP(A1:A9;LAMBDA(x;x*2))`, `=BYROW(A1:C9;SOMA)`; também `REDUCE`, `SCAN`, `BYCOL` e `MAKEARRAY`. Um nome definido com `LAMBDA` vira função (`=Dobro(A1)`), inclusive recursiva; recursão sem fim dá `#NUM!`. Parâmetro opcional entre colchetes: `=LAMBDA(a;[b];SE(ÉOMITIDO(b);a;a+b))`.
 - **`A1#` e `@`:** `=SOMA(F1#)` pega o resultado espalhado inteiro de F1 (acompanha quando ele muda de tamanho); `=@A1:A9` pega o valor da mesma linha da fórmula. No arquivo, `ANCHORARRAY` e `SINGLE`, como o Excel grava.
 - **`AGRUPARPOR` (`GROUPBY`) e `PIVOTBY`:** `=AGRUPARPOR(A2:A9;C2:C9;SOMA)` resume por grupo, com total, cabeçalhos, subtotais, ordem pelo valor, filtro e função `LAMBDA`; `=PIVOTBY(A2:A9;B2:B9;C2:C9;SOMA)` cruza linhas e colunas, com totais; aceita várias colunas de valores e vários níveis de coluna.
-- **Montar a fórmula com o mouse:** depois de `=`, `(`, do separador ou de um operador, clicar numa célula põe a referência dela (arrastar faz um intervalo; clicar de novo troca). As referências da fórmula em edição ficam coloridas na grade, como no Excel.
+- **Montar a fórmula com o mouse:** depois de `=`, `(`, do separador ou de um operador, clicar numa célula põe a referência dela (arrastar faz um intervalo; clicar de novo troca). As referências da fórmula em edição ficam coloridas na grade.
 - **`SUBTOTAL`** não conta outros `SUBTOTAL` do intervalo nem as linhas escondidas pelo filtro; de 101 a 111, também as ocultadas à mão.
 - **501 funções:** matemática, engenharia (`DECABIN`, `BITAND`, números complexos, `BESSELJ`, `CONVERTER`), banco de dados (`BDSOMA`, `BDCONTAR`…), estatística com distribuições e testes (`DIST.NORM.N`, `INV.T`, `TESTE.T`, `TESTE.QUIQUA`, `DISTR.BINOM`…), títulos (`PREÇO`, `LUCRO`, `DURAÇÃO`, cupons), texto (inclusive `REGEXEXTRACT`), lógica, procura (`PROCV`, `PROCX`, `ÍNDICE`, `CORRESP`, `LOOKUP`…), data e hora (`DATADIF`, `DIATRABALHO`, `FIMMÊS`, `NÚMSEMANA`…), estatística (`MÉDIASES`, `MÁXIMOSES`, `DESVPAD`, `VAR`, `PERCENTIL`, `QUARTIL`, `CORREL`, `INCLINAÇÃO`, `PREVISÃO`…), matrizes (`CLASSIFICARPOR`, `PEGAR`, `EMPILHARV`, `MATRIZ.MULT`…), financeiras (`PGTO`, `VF`, `VP`, `NPER`, `VPL`, `TIR`, `TAXA`, `IPGTO`, `PPGTO`) e informação (`É.NÚM`, `ÉERRO`…). `DESLOC` e `INDIRETO` devolvem referências (servem em `SOMA`, `LIN`, `COLS`…); `INDIRETO` só aceita referências e nomes (nunca executa o texto) e não suporta o estilo L1C1.
-- **Erros** como no Excel (`#DIV/0!`, `#VALUE!`, `#REF!`, `#NAME?`, `#N/A`, `#NUM!`); referência circular vira erro em vez de travar.
+- **Erros** (`#DIV/0!`, `#VALUE!`, `#REF!`, `#NAME?`, `#N/A`, `#NUM!`); referência circular vira erro em vez de travar.
 - **Recalcula só o que depende** do que mudou (inclusive ao desfazer). **Inserir ou excluir linhas e colunas reescreve as referências**, em todas as abas.
 - **Ao abrir**, o que o Excel já calculou não é tocado; só as fórmulas que vieram sem valor são calculadas. Fórmulas compartilhadas do Excel são expandidas.
 - **Função que o motor ainda não conhece** mantém o valor guardado no arquivo, em vez de virar erro.
@@ -126,8 +135,8 @@ Digite `=` numa célula. Funciona com **nomes em português ou inglês** (`=SOMA
 
 ## Tabelas, validação, notas e links
 
-- **Tabelas** (Ctrl+T): cabeçalho, filtro, linhas em faixas, estilos do Excel (claro, médio, escuro), linha de totais com `SUBTOTAL`. Gravadas como tabela de verdade: abrem no Excel como tabela.
-- **Validação de dados:** lista (digitada ou de um intervalo, com a seta ▼ na célula e Alt+↓), número inteiro e decimal, data, hora, tamanho do texto e fórmula personalizada. Mensagem de entrada e de erro, nos três estilos do Excel (parar, aviso, informação).
+- **Tabelas** (Ctrl+T): cabeçalho, filtro, linhas em faixas, estilos claros, médios e escuros, linha de totais com `SUBTOTAL`. Gravadas como tabela de verdade: abrem no Excel como tabela.
+- **Validação de dados:** lista (digitada ou de um intervalo, com a seta ▼ na célula e Alt+↓), número inteiro e decimal, data, hora, tamanho do texto e fórmula personalizada. Mensagem de entrada e de erro, nos três estilos (parar, aviso, informação).
 - **Notas** (Shift+F2): triângulo vermelho na célula e balão ao passar o mouse; gravadas como notas do Excel.
 - **Links** (Ctrl+K): externos (`http`, `https`, `mailto`, `tel`) ou para um lugar da planilha. Ctrl+clique abre (no modo só leitura, o clique simples). `javascript:`, `file:` e `data:` são bloqueados.
 - **Abas ocultas** continuam no arquivo, ainda ocultas.
@@ -139,7 +148,7 @@ Digite `=` numa célula. Funciona com **nomes em português ou inglês** (`=SOMA
 - vários campos nas **linhas** e nas **colunas**; datas agrupadas por ano, trimestre, mês ou ano e mês;
 - vários **valores**: soma, contagem, média, máximo, mínimo ou valores distintos, também como % do total, da linha ou da coluna;
 - **filtros** por valor, subtotais e ordem pelo nome ou pelo maior ou menor valor;
-- **campo calculado** (botão direito → Inserir campo calculado…): uma conta com os nomes dos campos, como `=Valor/Qtd` ou `='Preço unitário'*Qtd`, feita sobre as somas de cada grupo, como no Excel;
+- **campo calculado** (botão direito → Inserir campo calculado…): uma conta com os nomes dos campos, como `=Valor/Qtd` ou `='Preço unitário'*Qtd`, feita sobre as somas de cada grupo;
 - **recolher e expandir** grupos (com dois ou mais campos nas linhas): dois cliques no rótulo do grupo, ou o botão direito (também Recolher tudo e Expandir tudo);
 - **segmentação de dados** (botão direito → Inserir segmentação…): um painel com um botão por valor; clique filtra só aquele, Ctrl+clique junta mais um, ⨯ limpa e ✕ tira o painel.
 
@@ -155,11 +164,11 @@ Colunas, barras, linhas, áreas, pizza, rosca, dispersão, combinação, radar, 
 
 Os dois são gravados no `.xlsx`, saem na impressão e podem ser desfeitos.
 
-**Formatação condicional:** realce de células por regra (maior que, texto, duplicados, top N, acima da média…), escalas de cores, barras de dados e conjuntos de ícones, no estilo do Excel.
+**Formatação condicional:** realce de células por regra (maior que, texto, duplicados, top N, acima da média…), escalas de cores, barras de dados e conjuntos de ícones.
 
 ### Imagem na célula, grupos e senha
 
-- **Imagem dentro da célula:** Inserir → Colocar na célula. A imagem vira o conteúdo da célula (como no Excel 365) e vai junto ao classificar, filtrar, inserir e excluir. Lida e gravada no formato do Excel.
+- **Imagem dentro da célula:** Inserir → Colocar na célula. A imagem vira o conteúdo da célula e vai junto ao classificar, filtrar, inserir e excluir. Lida e gravada no `.xlsx`.
 - **Agrupar formas:** Ctrl+clique (ou Shift+clique) para marcar, botão direito → Agrupar. Desagrupar pelo mesmo menu. Com o grupo selecionado, outro clique escolhe uma forma de dentro para escrever, formatar ou excluir.
 - **Senha para abrir:** Revisão → Criptografar com senha salva uma cópia `.xlsx` cifrada (AES-256), que o Excel abre pedindo a senha.
 
@@ -203,11 +212,11 @@ Se o arquivo passar de `maxCelulas`, só uma parte é carregada e aparece um avi
 - **Tela estreita:** abaixo de 640 px de largura do componente (não da página), ou com o celular deitado, a faixa vira uma linha com os comandos mais usados e um botão para os outros, os menus sobem de baixo, os diálogos ocupam a largura toda e, com o teclado aberto, a célula em edição continua à vista. `compacto: true | false | "auto"` força ou desliga. Para respeitar o recorte da câmera, use `viewport-fit=cover` na página: `<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">`.
 - Testado em celular simulado; falta conferir em aparelhos de verdade ([lista](docs/CELULAR.md)).
 - **Leitor de tela:** como a grade é um canvas, uma região invisível anuncia a célula ativa (endereço, valor, fórmula, nota, link, lista suspensa e intervalo selecionado). Testado pelo texto anunciado; falta testar com NVDA ou VoiceOver.
-- Tudo funciona pelo teclado. **Teclas de acesso** da faixa, como no Excel: Alt (ou F10) mostra a letra de cada guia (C Início, T Inserir, S Dados, U Fórmulas, R Revisão, P Layout, K Exibir); a letra abre a guia e mostra a de cada botão; Esc volta.
+- Tudo funciona pelo teclado. **Teclas de acesso** da faixa: Alt (ou F10) mostra a letra de cada guia (C Início, T Inserir, S Dados, U Fórmulas, R Revisão, P Layout, K Exibir); a letra abre a guia e mostra a de cada botão; Esc volta.
 
 ## Faixa de ferramentas, tema e tela de carregamento
 
-Com `faixa: true` aparece uma faixa como a do Excel: **Início**, **Inserir** (gráficos, imagem, formas, caixa de texto, minigráficos, tabela, link, nota), **Dados** (classificar, filtro, validação, localizar, subtotal, relâmpago), **Fórmulas** (AutoSoma, nomes, precedentes e dependentes), **Revisão** (notas, comentários, proteção), **Layout** (impressão, congelar, ocultar) e **Exibir** (zoom de 25% a 400%, grade, cabeçalhos, barra de fórmulas, tema, idioma).
+Com `faixa: true` aparece a faixa de opções: **Início**, **Inserir** (gráficos, imagem, formas, caixa de texto, minigráficos, tabela, link, nota), **Dados** (classificar, filtro, validação, localizar, subtotal, relâmpago), **Fórmulas** (AutoSoma, nomes, precedentes e dependentes), **Revisão** (notas, comentários, proteção), **Layout** (impressão, congelar, ocultar) e **Exibir** (zoom de 25% a 400%, grade, cabeçalhos, barra de fórmulas, tema, idioma).
 
 ![Faixa de ferramentas, aba Exibir](docs/faixa-exibir.png)
 
@@ -235,7 +244,7 @@ v.ocultarCarregando();
 
 ## Assistente de IA, MCP e linha de comando
 
-**Assistente na tela** (como o Copilot do Excel 365). Só aparece se você configurar um servidor compatível com a API da OpenAI (vLLM, Ollama, OpenAI…):
+**Assistente na tela.** Só aparece se você configurar um servidor compatível com a API da OpenAI (vLLM, Ollama, OpenAI…):
 
 ```ts
 new VisualizadorPlanilha(el, { faixa: true, assistente: { url: "http://servidor:8000", modelo: "opcional" } });

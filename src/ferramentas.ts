@@ -29,7 +29,10 @@ export type Ferramenta =
   | "inserirCelulas" | "excluirCelulas" | "mesclarAtraves" | "regras" | "irParaEspecial" | "serie"
   | "inserirFuncao" | "verificarErros" | "nomesDaSelecao"
   | "atingirMeta" | "filtroAvancado" | "consolidar" | "circularInvalidos" | "limparCirculos"
-  | "graficosRecomendados" | "corDaAba" | "avaliarFormula" | "inspecao" | FerramentaDeAnalise | FerramentaDeInserir | FerramentaDeRevisao | FerramentaDeMacros | "modosDeExibicao";
+  | "graficosRecomendados" | "corDaAba" | "avaliarFormula" | "inspecao" | FerramentaDeAnalise | FerramentaDeInserir | FerramentaDeRevisao | FerramentaDeMacros | "modosDeExibicao" | "salvarComo";
+
+/** Tipos do Salvar como: os formatos e as duas cópias `.xlsx` com senha. */
+export type TipoDeCopia = "xlsx" | "xls" | "xlsb" | "ods" | "csv" | "html" | "senha" | "modificar";
 
 export interface Anfitriao {
   readonly planilha: Planilha | null;
@@ -43,6 +46,9 @@ export interface Anfitriao {
   trocarRegras(novas: RegraCondicional[]): void;
   avisar(titulo: string, mensagem: string): void;
   escolher(titulo: string, mensagem: string, botoes: string[]): Promise<string | null>;
+  /** Nome do arquivo aberto, sem a extensão. */
+  readonly nomeDoArquivo: string;
+  salvarComo(tipo: TipoDeCopia, nome: string): void;
   mostrar(caixa: HTMLElement): void;
   fechar(caixa: HTMLElement): void;
   selecionar(intervalos: Intervalo[], ativa?: Posicao): void;
@@ -742,6 +748,23 @@ export function criarFerramentas(h: Anfitriao): (f: Ferramenta) => void {
     botoes[0]!.focus();
   };
 
+  const salvarComo = (): void => {
+    const nome = texto(h.nomeDoArquivo);
+    const xlsx = h.planilha?.macros ? ".xlsm" : ".xlsx";
+    const tipos: Array<[TipoDeCopia, string]> = [
+      ["xlsx", `Pasta de trabalho (${xlsx})`], ["xls", "Formato antigo, 97–2003 (.xls)"], ["xlsb", "Pasta de trabalho binária (.xlsb)"], ["ods", "OpenDocument (.ods)"],
+      ["csv", "Texto separado (.csv, só esta aba)"], ["html", "Página da Web (.html)"], ["senha", "Com senha para abrir (.xlsx)"], ["modificar", `Com senha para modificar (${xlsx})`],
+    ];
+    const tipo = lista(tipos.map(([val, rotulo]) => [val, tr(rotulo)]), "xlsx");
+    caixa("Salvar como", [comRotulo("Nome do arquivo", nome), comRotulo("Tipo", tipo)], () => {
+      // tira a extensão conhecida que a pessoa digitou e o que o sistema não aceita em nome de arquivo
+      const limpo = nome.value.replace(/\.(xlsx|xlsm|xlsb|xls|ods|csv|html?)$/i, "").replace(/[\\/:*?"<>|\u0000-\u001f]/g, "").trim();
+      if (!limpo) return erro("Escreva um nome para o arquivo.");
+      return () => h.salvarComo(tipo.value as TipoDeCopia, limpo);
+    });
+    nome.select();
+  };
+
   const modosDeExibicao = (): void => {
     const p = h.planilha;
     if (!p) return;
@@ -781,6 +804,7 @@ export function criarFerramentas(h: Anfitriao): (f: Ferramenta) => void {
     ...criarRevisao(h, pecas),
     ...criarMacros(h, pecas),
     modosDeExibicao,
+    salvarComo,
   };
   return (f) => acoes[f]();
 }

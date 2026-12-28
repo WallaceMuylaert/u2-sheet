@@ -1,7 +1,7 @@
 {
   "name": "u2-sheet",
-  "version": "0.7.10",
-  "description": "Visualizador e editor de planilhas .xlsx no navegador, em TypeScript e canvas: fórmulas, gráficos, imagens e formatação condicional.",
+  "version": "0.7.11",
+  "description": "Planilha completa dentro da sua página: abre, edita e salva .xlsx, .xls e .ods no navegador, sem servidor. 501 funções, gráficos, tabela dinâmica, macros e MCP. Embeddable spreadsheet editor in TypeScript.",
   "license": "MIT",
   "type": "module",
   "scripts": {
@@ -26,13 +26,23 @@
   "keywords": [
     "u2",
     "xlsx",
-    "excel",
     "spreadsheet",
     "planilha",
     "viewer",
     "editor",
     "canvas",
-    "typescript"
+    "typescript",
+    "xls",
+    "ods",
+    "csv",
+    "spreadsheet-editor",
+    "xlsx-viewer",
+    "datagrid",
+    "formula",
+    "pivot-table",
+    "charts",
+    "mcp",
+    "portugues"
   ],
   "repository": {
     "type": "git",

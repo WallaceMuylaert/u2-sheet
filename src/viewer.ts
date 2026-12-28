@@ -58,7 +58,7 @@ import { PT_BR, ajustarCasasDecimais, formatarValor, formatoEhData } from "./num
 import { criarCarregando, type Carregando, type OpcoesCarregando } from "./carregando";
 import { copiarTexto } from "./clipboard";
 import { atualizarGraficosDinamicos, seriesDaDinamica } from "./graficoDinamico";
-import { criarFerramentas, type DicionarioExterno, type Ferramenta, type ItemDeObjeto, type ModoDeDesenho } from "./ferramentas";
+import { criarFerramentas, type DicionarioExterno, type Ferramenta, type ItemDeObjeto, type ModoDeDesenho, type TipoDeCopia } from "./ferramentas";
 import { alinhar, type Alinhamento } from "./objetos";
 import { celulasInvalidas } from "./analise";
 import { criarFaixa, TAMANHOS_DA_FAIXA, type AcaoTabela, type EstadoTabela, type AcoesEdicao, type EstadoEdicao, type Faixa } from "./faixa";
@@ -3956,6 +3956,8 @@ export class VisualizadorPlanilha {
       trocarRegras: (r) => this.#trocarRegras("Gerenciar regras", r),
       avisar: (t, m) => void this.#escolher(t, m, ["OK"]),
       escolher: (t, m, b) => this.#escolher(t, m, b),
+      get nomeDoArquivo() { return eu.#nomeDoArquivo.replace(/\.[^.\\/]*$/, ""); },
+      salvarComo: (tipo, nome) => void this.salvarComo(tipo, nome),
       mostrar: (el) => {
         this.#raiz.append(el);
         el.querySelector<HTMLElement>("input:not([type=checkbox]), select, textarea, button")?.focus();
@@ -5410,18 +5412,18 @@ export class VisualizadorPlanilha {
    * Salvar como: grava uma cópia em outro formato (avisa antes o que aquele formato não guarda).
    * O nome do arquivo aberto não muda: o "Salvar" de sempre continua no formato de antes.
    */
-  async salvarComo(formato: "xlsx" | "xls" | "xlsb" | "ods" | "csv" | "html" | "senha" | "modificar"): Promise<boolean> {
+  async salvarComo(formato: TipoDeCopia, nome = this.#nomeDoArquivo.replace(/\.[^.\\/]*$/, "")): Promise<boolean> {
     const p = this.#planilha;
     if (!p) return false;
-    if (formato === "senha") return this.salvarComSenha();
-    if (formato === "modificar") return this.salvarComSenhaParaModificar();
+    if (formato === "senha") return this.salvarComSenha(undefined, nome);
+    if (formato === "modificar") return this.salvarComSenhaParaModificar(undefined, nome);
     const perdas = formato === "xls" ? perdasNoXls(p) : formato === "xlsb" ? perdasNoXlsb(p) : formato === "ods" ? perdasNoOds(p) : [];
     if (perdas.length) {
       const r = await this.#escolher("Salvar como", `O formato .${formato} não guarda: ${perdas.join(", ")}. O arquivo de agora continua com tudo.`, [`Salvar .${formato} assim mesmo`, "Cancelar"]);
       if (r !== `Salvar .${formato} assim mesmo`) return false;
     }
-    const base = this.#nomeDoArquivo.replace(/\.[^.\\/]*$/, "");
-    this.#entregar(this.exportar(formato), `${base}.${formato}`, formato);
+    // com macros, a extensão tem de ser .xlsm
+    this.#entregar(this.exportar(formato), `${nome}.${formato === "xlsx" && p.macros ? "xlsm" : formato}`, formato);
     return true;
   }
 
@@ -5453,7 +5455,7 @@ export class VisualizadorPlanilha {
    * Salva o .xlsx com senha para abrir (como Arquivo → Proteger pasta de trabalho → Criptografar com senha
    * do Excel: AES-256). Sem `senha`, pergunta duas vezes. Vai para `aoSalvar` ou é baixado.
    */
-  async salvarComSenha(senha?: string): Promise<boolean> {
+  async salvarComSenha(senha?: string, nome = this.#nomeDoArquivo.replace(/\.[^.]+$/, "")): Promise<boolean> {
     if (!this.#planilha) return false;
     let s = senha;
     if (s === undefined) {
@@ -5467,13 +5469,12 @@ export class VisualizadorPlanilha {
       }
       s = a;
     }
-    const nome = this.#nomeDoArquivo.replace(/\.[^.]+$/, "") + ".xlsx";
-    this.#entregar(await criptografar(this.exportar("xlsx"), s), nome, "xlsx");
+    this.#entregar(await criptografar(this.exportar("xlsx"), s), `${nome}.xlsx`, "xlsx");
     return true;
   }
 
   /** Salva um .xlsx que qualquer um abre para ler, mas pede a senha para modificar (como o Excel: não é criptografia). */
-  async salvarComSenhaParaModificar(senha?: string): Promise<boolean> {
+  async salvarComSenhaParaModificar(senha?: string, nome = this.#nomeDoArquivo.replace(/\.[^.]+$/, "")): Promise<boolean> {
     const p = this.#planilha;
     if (!p) return false;
     let s = senha;
@@ -5491,7 +5492,7 @@ export class VisualizadorPlanilha {
     const antes = p.compartilhamento;
     p.compartilhamento = await xmlSenhaDeModificar(s, this.#opcoes.autor ?? "");
     try {
-      this.#entregar(this.exportar("xlsx"), this.#nomeDoArquivo.replace(/\.[^.]+$/, "") + (p.macros ? ".xlsm" : ".xlsx"), "xlsx");
+      this.#entregar(this.exportar("xlsx"), nome + (p.macros ? ".xlsm" : ".xlsx"), "xlsx");
     } finally {
       p.compartilhamento = antes; // só a cópia salva tem a senha
     }
@@ -5539,7 +5540,7 @@ export class VisualizadorPlanilha {
       desfazer: () => this.desfazer(),
       refazer: () => this.refazer(),
       salvar: () => this.salvar(),
-      salvarComo: (f) => void this.salvarComo(f),
+      salvarComo: () => this.ferramenta("salvarComo"),
       ...(this.#opcoes.versoes ? { versoes: () => void this.historicoDeVersoes() } : {}),
       ...(this.#opcoes.rotuloSalvar || this.#opcoes.aoSalvar ? { rotuloSalvar: this.#opcoes.rotuloSalvar ?? "Salvar" } : {}),
       alternar: (campo) => this.#alternar(campo),
@@ -5842,7 +5843,8 @@ export class VisualizadorPlanilha {
       }
       if (ed && t === "s") {
         e.preventDefault();
-        this.salvar();
+        if (e.shiftKey) this.ferramenta("salvarComo");
+        else this.salvar();
         return;
       }
       if (ed && (t === "z" || t === "y")) {

@@ -2242,12 +2242,16 @@ await secao("Montar fórmula clicando nas células e preenchimento relâmpago", 
 
 await secao("Salvar como .xls e .xlsb", async () => {
   const p = await abrir();
-  for (const [item, ext] of [["Excel 97–2003 (.xls)", "xls"], ["Pasta de trabalho binária (.xlsb)", "xlsb"]]) {
+  for (const [item, ext] of [["Formato antigo, 97–2003 (.xls)", "xls"], ["Pasta de trabalho binária (.xlsb)", "xlsb"]]) {
     await p.getByRole("button", { name: "Salvar como" }).click();
+    const cx = p.getByRole("dialog", { name: "Salvar como" });
+    ok((await cx.getByLabel("Nome do arquivo").inputValue()) === "planilha", "a janela já vem com o nome do arquivo");
+    await cx.getByLabel("Nome do arquivo").fill("Meu relatório/2026.xlsx");
+    await cx.getByLabel("Tipo").selectOption({ label: item });
     const baixa = p.waitForEvent("download");
-    await p.getByRole("button", { name: item }).click();
+    await cx.getByRole("button", { name: "OK" }).click();
     const d = await baixa;
-    ok(d.suggestedFilename().endsWith(`.${ext}`), `Salvar como → ${item} baixa .${ext} (${d.suggestedFilename()})`);
+    ok(d.suggestedFilename() === `Meu relatório2026.${ext}`, `Salvar como → ${item} baixa .${ext} (${d.suggestedFilename()})`);
     const caminho = await d.path();
     const bytes = Array.from(new Uint8Array(await (await import("node:fs/promises")).readFile(caminho)));
     const valor = await p.evaluate(([b, nome]) => window.__lib.lerArquivo(new Uint8Array(b), { nome }).abas[0].celulas.get("5,6")?.valor, [bytes, `x.${ext}`]);
@@ -2256,10 +2260,37 @@ await secao("Salvar como .xls e .xlsb", async () => {
   // o que o formato não guarda: avisa antes e só salva se a pessoa quiser
   await p.evaluate(() => { const a = window.__v.planilha.abas[0]; a.validacoes = [{ intervalos: [{ l1: 30, l2: 31, c1: 0, c2: 0 }], tipo: "list", formula1: '"a,b"', permitirVazio: true, mostrarSeta: true, mostrarErro: true, mostrarEntrada: false }]; });
   await p.getByRole("button", { name: "Salvar como" }).click();
-  await p.getByRole("button", { name: "Excel 97–2003 (.xls)" }).click();
+  await p.getByRole("dialog", { name: "Salvar como" }).getByLabel("Tipo").selectOption("xls");
+  await p.keyboard.press("Enter");
   const aviso = p.getByRole("alertdialog");
   ok((await aviso.innerText()).includes("validação de dados"), "avisa que o .xls não guarda a validação");
   await aviso.getByRole("button", { name: "Cancelar" }).click();
+  await clicar(p, 2, 1);
+  await p.keyboard.press("Control+Shift+S");
+  const cx = p.getByRole("dialog", { name: "Salvar como" });
+  await cx.getByLabel("Nome do arquivo").fill("  ");
+  await cx.getByRole("button", { name: "OK" }).click();
+  ok((await cx.getByRole("alert").innerText()).includes("nome"), "Ctrl+Shift+S abre a janela, e sem nome ela explica");
+  if (process.env.FOTOS) await p.screenshot({ path: `${process.env.FOTOS}/salvarcomo.png` });
+  await cx.getByRole("button", { name: "Cancelar" }).click();
+  ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
+  await p.close();
+});
+
+await secao("Vitrine da demonstração", async () => {
+  const p = await abrir("&exemplo=vitrine");
+  ok((await celula(p, 5, 6))?.valor === 217420, "a vitrine abre com os totais calculados");
+  await p.getByRole("button", { name: "Simulador", exact: true }).click();
+  const parcela = () => p.evaluate(() => window.__v.planilha.abas[1].celulas.get("9,2")?.valor);
+  const antes = await parcela();
+  ok(Math.abs(antes - 2934.93) < 0.01, `a parcela é a do PGTO (${antes})`);
+  ok((await p.evaluate(() => window.__v.planilha.abas[1].controles?.length)) === 3, "as três barras de rolagem vieram do arquivo");
+  await p.mouse.move(518, 309);
+  await p.mouse.down();
+  await p.mouse.move(620, 309, { steps: 4 });
+  await p.mouse.up();
+  await p.waitForTimeout(100);
+  ok((await parcela()) > antes * 1.5, "arrastar a barra do valor aumenta a parcela");
   ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
   await p.close();
 });

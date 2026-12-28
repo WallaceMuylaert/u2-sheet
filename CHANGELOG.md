@@ -2,6 +2,18 @@
 
 Segue [Versionamento Semântico](https://semver.org/lang/pt-BR/). Enquanto a versão começa com `0.`, a API pode mudar entre versões.
 
+## [0.7.11] - 2026-12-28
+
+### Novo
+
+- **Salvar como** (Ctrl+Shift+S) abre uma janela para escolher o nome e o tipo do arquivo, e tem ícone próprio; antes havia dois disquetes iguais.
+- No código, `salvarComo(tipo, nome)` aceita o nome do arquivo.
+
+### Mudou
+
+- A demonstração abre com uma planilha nova: painel de vendas e um simulador de financiamento com barras de rolagem, equação e gráfico.
+- README e página do npm com imagens novas e o que entrou desde a 0.7.0.
+
 ## [0.7.10] - 2026-12-28
 
 ### Novo

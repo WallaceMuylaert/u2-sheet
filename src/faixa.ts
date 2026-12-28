@@ -34,7 +34,7 @@ export interface AcoesEdicao {
   refazer(): void;
   salvar(): void;
   /** Salvar como: outro formato (.xls, .xlsb, .ods, .csv) ou com senha. */
-  salvarComo?: (formato: "xlsx" | "xls" | "xlsb" | "ods" | "csv" | "html" | "senha" | "modificar") => void;
+  salvarComo?: () => void;
   /** Texto do botão de salvar; sem isso, "Salvar .xlsx" (baixa o arquivo). */
   rotuloSalvar?: string;
   colar(): void;
@@ -296,6 +296,7 @@ const ICONES: Record<string, string> = {
   calculo: "M5 3h14v18H5z M8 6h8v3H8z M8 13h.01 M12 13h.01 M16 13h.01 M8 17h.01 M12 17h.01 M16 17h.01",
   gCascata: "M3 3v18h18 M6 17v-6h3v6 M10 11V7h3v4 M14 7v6h3V7",
   gCombo: "M3 3v18h18 M6 18v-6 M11 18v-9 M16 18v-4 M5 10l5-4 5 3 5-5",
+  salvarComo: "M10 21H5V3h11l3 3v4 M8 3v5h7V3 M8 21v-7h4 M13 21l1-3.500 5.500-5.500 2.500 2.500-5.500 5.500z",
   salvar: "M5 3h11l3 3v15H5z M8 3v6h8V3 M8 21v-7h8v7",
   desfazer: "M9 14L4 9l5-5 M4 9h10a6 6 0 010 12h-3",
   refazer: "M15 14l5-5-5-5 M20 9H10a6 6 0 000 12h3",
@@ -649,7 +650,7 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
   if (ed) {
     ctl.desfazer = botao("Desfazer", "Desfaz a última alteração (Ctrl+Z)", depois(ed.desfazer), { icone: "desfazer" });
     ctl.refazer = botao("Refazer", "Refaz o que foi desfeito (Ctrl+Y)", depois(ed.refazer), { icone: "refazer" });
-    const salvar = botao(ed.rotuloSalvar ?? "Salvar .xlsx", ed.rotuloSalvar ? "Salva a planilha (Ctrl+S)" : "Baixa a planilha como arquivo do Excel (Ctrl+S)", depois(ed.salvar), { icone: "salvar" });
+    const salvar = botao(ed.rotuloSalvar ?? "Salvar .xlsx", ed.rotuloSalvar ? "Salva a planilha (Ctrl+S)" : "Baixa a planilha como arquivo do Excel (Ctrl+S)", depois(ed.salvar), { icone: "salvar", rotulo: "Salvar" });
     const colar = g(botao("Colar", "Cola o que está na área de transferência (Ctrl+V)", depois(ed.colar), { icone: "colar", grande: true, rotulo: "Colar" }));
     const recortar = g(botao("Recortar", "Recorta a seleção (Ctrl+X)", depois(ed.recortar), { icone: "recortar" }));
     ctl.pincel = g(botao("Pincel de formatação", "Copia a formatação da célula e aplica na próxima seleção", depois(ed.pincel), { icone: "pincel" }));
@@ -911,19 +912,14 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
       ),
     ];
     // "Salvar" fica no começo do Início, antes do restante
-    const salvarComo = ed.salvarComo
-      ? botao("Salvar como", "Salva em outro formato: .xls (Excel 97–2003), .xlsb, .ods, .csv ou com senha", (e) =>
-          menu(e.currentTarget as HTMLElement, [
-            ["Pasta de trabalho do Excel (.xlsx)", () => ed.salvarComo!("xlsx")],
-            ["Excel 97–2003 (.xls)", () => ed.salvarComo!("xls")],
-            ["Pasta de trabalho binária (.xlsb)", () => ed.salvarComo!("xlsb")],
-            ["LibreOffice (.ods)", () => ed.salvarComo!("ods")],
-            ["Texto separado (.csv, só esta aba)", () => ed.salvarComo!("csv")],
-            ["Página da Web (.html)", () => ed.salvarComo!("html")],
-            ["Com senha para modificar (.xlsx)", () => ed.salvarComo!("modificar")],
-            ["Com senha para abrir (.xlsx)", () => ed.salvarComo!("senha")],
-          ]), { icone: "salvar" })
-      : null;
+    const salvarComo = ed.salvarComo ? botao("Salvar como", "Escolhe o nome e o tipo do arquivo (Ctrl+Shift+S)", depois(() => ed.salvarComo!()), { icone: "salvarComo", rotulo: "Salvar como" }) : null;
+    // com espaço, os dois mostram o nome; sem espaço, ficam os ícones, que são diferentes
+    salvar.dataset.u2Cede = "";
+    salvar.style.justifyContent = "flex-start";
+    if (salvarComo) {
+      salvarComo.dataset.u2Cede = "";
+      salvarComo.style.justifyContent = "flex-start";
+    }
     inicio.unshift(grupo(salvarComo ? coluna(salvar, salvarComo) : salvar, coluna(ctl.desfazer, ctl.refazer)));
     atalhos = [salvar, ctl.desfazer, ctl.refazer, ctl.n, bFundo, soma];
   } else inicio = [grupo(bCopiar)];

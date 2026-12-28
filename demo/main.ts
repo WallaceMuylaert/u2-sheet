@@ -40,9 +40,11 @@ grade.addEventListener("drop", (e) => {
 
 // Já abre com o exemplo para a página não nascer vazia.
 v.mostrarCarregando("Baixando o exemplo…");
-fetch(`${import.meta.env.BASE_URL}vendas.xlsx`)
+// A vitrine é para as visitas; os testes usam a planilha simples, ou a vitrine com ?exemplo=vitrine.
+const exemplo = params.get("teste") === "1" && params.get("exemplo") !== "vitrine" ? "vendas.xlsx" : "vitrine.xlsx";
+fetch(`${import.meta.env.BASE_URL}${exemplo}`)
   .then((r) => r.arrayBuffer())
-  .then((b) => v.abrir(b))
+  .then((b) => v.abrir(b, exemplo === "vitrine.xlsx" ? exemplo : undefined))
   .catch(() => v.ocultarCarregando());
 
 // Gancho para o teste automático no navegador (tests/e2e/navegador.mjs). Só com ?teste=1.
