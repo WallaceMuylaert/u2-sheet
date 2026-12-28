@@ -10,7 +10,7 @@ Abre o arquivo que a pessoa já tem, deixa editar e salva de volta em formato do
 
 ## Por que o U2
 
-- **Abre o que chega por e-mail.** `.xlsx`, `.xlsm`, `.xlsb`, `.xls` (até o do Excel 95), `.ods`, `.csv`, HTML e XML 2003. Abre também `.xlsx` e `.xls` com senha. E salva em `.xlsx`, `.xls`, `.xlsb`, `.ods` e `.csv`.
+- **Abre o que chega por e-mail.** `.xlsx`, `.xlsm`, `.xlsb`, `.xls` (até o do Excel 95), `.ods`, `.csv`, HTML e XML 2003 e SYLK. Abre também `.xlsx` e `.xls` com senha. E salva em `.xlsx`, `.xls`, `.xlsb`, `.ods`, `.csv` e página da Web (`.html`).
 - **Fala português de verdade.** Interface, `=PROCV`, `=SOMASES`, vírgula decimal e `;`. Em inglês e espanhol também, trocando na hora.
 - **501 funções**, com matrizes dinâmicas, `LET`, `LAMBDA`, `PROCX`, `FILTRAR`, `AGRUPARPOR` e `PIVOTBY`.
 - **Não é só uma grade.** Tabela dinâmica, gráficos, minigráficos, formas, formatação condicional, validação, comentários, impressão e PDF, com a faixa de opções que todo mundo já conhece.
@@ -22,11 +22,11 @@ Abre o arquivo que a pessoa já tem, deixa editar e salva de volta em formato do
 
 **Serve para:** sistemas internos que hoje mandam baixar a planilha para editar, portais que recebem `.xls` antigo, conferência de dados antes de importar e agentes de IA que precisam ler e escrever planilhas.
 
-> **Versão 0.x, em evolução rápida.** São mais de 600 testes de lógica e 500 verificações num navegador de verdade. Ainda não é o Excel inteiro: o que falta está, sem rodeio, em [O que ainda não tem](#o-que-ainda-não-tem).
+> **Versão 0.x, em evolução rápida.** São mais de 600 testes de lógica e 500 verificações num navegador de verdade. A comparação recurso a recurso está em [docs/PARIDADE.md](docs/PARIDADE.md).
 
 ## Sumário
 
-[Uso](#uso) · [Edição](#edição) · [Fórmulas](#fórmulas) · [Tabelas, validação, notas e links](#tabelas-validação-notas-e-links) · [Tabela dinâmica](#tabela-dinâmica) · [Gráficos, imagens e formas](#gráficos-imagens-formas-e-minigráficos) · [Imprimir e PDF](#imprimir-e-pdf) · [Formatos](#formatos-que-abre) · [Arquivos grandes](#arquivos-grandes-e-desempenho) · [Celular e acessibilidade](#celular-e-acessibilidade) · [Faixa, tema e carregamento](#faixa-de-ferramentas-tema-e-tela-de-carregamento) · [Idiomas](#idiomas) · [Assistente de IA](#assistente-de-ia-mcp-e-linha-de-comando) · [Tempo real e versões](#versões-tempo-real-e-macros) · [API](#api) · [Desenvolvimento](#desenvolvimento) · [Limites](#o-que-ainda-não-tem) · [Apoie](#-me-pague-um-café)
+[Uso](#uso) · [Edição](#edição) · [Fórmulas](#fórmulas) · [Tabelas, validação, notas e links](#tabelas-validação-notas-e-links) · [Tabela dinâmica](#tabela-dinâmica) · [Gráficos, imagens e formas](#gráficos-imagens-formas-e-minigráficos) · [Imprimir e PDF](#imprimir-e-pdf) · [Formatos](#formatos-que-abre) · [Arquivos grandes](#arquivos-grandes-e-desempenho) · [Celular e acessibilidade](#celular-e-acessibilidade) · [Faixa, tema e carregamento](#faixa-de-ferramentas-tema-e-tela-de-carregamento) · [Idiomas](#idiomas) · [Assistente de IA](#assistente-de-ia-mcp-e-linha-de-comando) · [Tempo real e versões](#versões-tempo-real-e-macros) · [API](#api) · [Desenvolvimento](#desenvolvimento) · [Apoie](#-me-pague-um-café)
 
 ## Instalação
 
@@ -179,6 +179,7 @@ Um gráfico na divisa de duas páginas pode ser cortado pelo navegador.
 - **.xlsb** (pasta de trabalho binária do Excel): valores, textos, estilos (fonte, cores e tema, preenchimento, bordas, alinhamento, formato), mesclagens, larguras, alturas, linhas, colunas e abas ocultas, painéis congelados. Fórmulas simples (operadores, referências, funções comuns, outras abas, nomes definidos, compartilhadas) são lidas como fórmula; as com matrizes literais vêm com o resultado salvo; imagens, gráficos, links, formatação condicional (inclusive escalas de cor, barras de dados e ícones), validação e tabelas também.
 - **.xls** (Excel 97–2003, e também o do Excel 5 e 95): valores, fórmulas simples, nomes definidos, estilos, bordas, mesclagens, larguras, painéis congelados, links (externos, internos e e-mail), imagens PNG/JPEG, formatação condicional (por valor e por fórmula), validação e gráficos (colunas, barras, linhas, área, pizza, dispersão, bolhas, radar e combinação). Imagens em outros formatos ainda não.
 - **.ods** (LibreOffice/OpenOffice): valores, fórmulas, formatos, estilos, mesclagens, tamanhos, painéis. Ao salvar em `.ods` vão também validação, formatação condicional, filtros, imagens, links e gráficos (menos bolhas e cascata), com os nomes de função que o LibreOffice entende.
+- **.slk** (SYLK): valores, fórmulas, formatos, larguras, nomes e notas.
 - **.csv / .tsv / .txt**: separador e codificação (UTF-8, UTF-16, Windows-1252) descobertos sozinhos; linha `sep=`; zero à esquerda e números longos (CPF, processo) ficam como texto.
 - **HTML com tabela** e **Planilha XML 2003** (o "xls" que muitos sistemas exportam).
 
@@ -298,21 +299,6 @@ npm run e2e        # verificações no navegador de verdade
 ```
 
 O `e2e` precisa do `npm run dev -- --port 5199` ligado e de `PLAYWRIGHT_CHROMIUM=/caminho/do/chrome`. Para ir mais rápido, rode fatias ao mesmo tempo: `PARTE=1/6 npm run e2e`, `PARTE=2/6 npm run e2e`…; `SECAO=tabela` roda só as seções com esse texto. O playground é publicado pelo GitHub Actions a cada push na `main` (`.github/workflows/pages.yml`; em **Settings → Pages → Source: GitHub Actions**).
-
-## O que ainda não tem
-
-- **Análise:** o problema do Solver não vai para o arquivo; previsão, resumo de cenários e análise de dados são valores, que não se atualizam sozinhos.
-- **Gráficos:** histograma, Pareto, caixa, treemap, explosão solar e funil são salvos no `.xlsx` como o gráfico comum mais parecido (no U2 voltam iguais). Os que o Excel cria nesses tipos abrem e, sem mudança, voltam como vieram. Falta o gráfico de mapa. O gráfico dinâmico, no Excel, é um gráfico comum.
-- **Objetos:** equação, WordArt e desenho à mão.
-- **Revisão:** ortografia e sinônimos são listas pequenas; para um dicionário completo, use a opção `dicionario`.
-- **Automação:** gravar macros.
-- **Conferência no Excel 365:** os arquivos salvos foram conferidos com LibreOffice e leitores independentes; a conferência no Excel de verdade está [em andamento](docs/TESTES-MANUAIS.md).
-- Excel 4 e anteriores; gravar `.xls` com senha (abrir funciona). Nos `.xls` e `.xlsb`, as matrizes literais (o `.xlsx` lê).
-- Tabela dinâmica do Excel: a do U2 vai para o `.xlsx` como tabela dinâmica de verdade, e as do Excel abrem como dinâmicas do U2. Vão só como células as que usam valores distintos, ano e mês juntos, filtro de um campo que não está nas linhas nem nas colunas, ou campo calculado com função; uma dinâmica do Excel com algo que o U2 não reproduz (outros resumos, grupos de números, várias na mesma aba ou a aba com outras coisas) abre só com os valores. A segmentação é um painel do U2 (no Excel não aparece).
-- Formas: reflexo, 3D e efeitos do tema não aparecem (os do arquivo são mantidos); mover uma forma de dentro de um grupo pede desagrupar. SmartArt aparece, mas é salvo como um grupo de formas comuns. No `.ods`, formas e minigráficos não são gravados.
-- Em Linux sem a Calibri, é usada a Carlito (de mesma medida), se houver acesso ao Google Fonts.
-
-Alguns recursos do arquivo original **não são gravados** ao salvar: segmentação de dados e linha do tempo do Excel, vínculos com outros arquivos, controles e objetos incorporados, conexões de dados e gráficos de tipos que o U2 não conhece, entre outros. Quando o arquivo aberto tem algum deles, o U2 avisa ao editar; nesse caso, guarde o original.
 
 ## Contribua
 

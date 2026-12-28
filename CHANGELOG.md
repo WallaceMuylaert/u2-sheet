@@ -2,6 +2,26 @@
 
 Segue [Versionamento Semântico](https://semver.org/lang/pt-BR/). Enquanto a versão começa com `0.`, a API pode mudar entre versões.
 
+## [0.7.6] - 2026-12-28
+
+### Novo
+
+- **Nova janela (Exibir):** a mesma planilha em duas janelas lado a lado, cada uma na sua aba e no seu lugar. O que muda numa aparece na outra, e o desfazer é o mesmo.
+- **Modos de exibição (Exibir):** guarda com um nome o zoom, a grade, os cabeçalhos, os painéis congelados, o filtro e as linhas e colunas ocultas. Lidos e gravados no `.xlsx` no formato do Excel; os do arquivo antes se perdiam.
+- **Salvar como página da Web (.html):** todas as abas visíveis, com formatos, gráficos e imagens, num arquivo só e sem scripts. Na API, `exportar("html")`.
+- **Abre SYLK (.slk):** valores, fórmulas, formatos, larguras, nomes e notas.
+- **Senha para modificar:** salva uma cópia que qualquer um lê, mas pede a senha para editar; e respeita a dos arquivos que chegam, também o "somente leitura recomendado".
+
+### Mudou
+
+- O que o U2 ainda não faz saiu do README e está todo em `docs/PARIDADE.md`.
+
+### Corrigido
+
+- Formas ocultas não saem mais na impressão.
+- Gráficos de outra aba, na impressão, usavam a aba aberta para achar os dados.
+- Referências R1C1 de linhas e colunas inteiras (`C1:C3`) nos arquivos HTML e XML 2003.
+
 ## [0.7.5] - 2026-12-28
 
 ### Novo

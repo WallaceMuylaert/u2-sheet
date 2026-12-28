@@ -10,8 +10,9 @@ import { caminhoDasRelacoes, lerDesenhosDaAba, lerFundoDaAba, relacoes } from ".
 import { lerTabela } from "./tabela";
 import { lerComentarios, lerConversas, lerLinks, lerPessoas } from "./notas";
 import { lerTema, resolverCor, type CorXml } from "./cores";
-import { chave, marcarDerrames, LIMITE_DE_CELULAS, type NomeDefinido, type Aba, type Borda, type Celula, type ConfigImpressao, type Estilo, type Flutuante, type Planilha, type TextoRico, type Valor } from "./model";
+import { chave, marcarDerrames, LIMITE_DE_CELULAS, type Filtro, type NomeDefinido, type Aba, type Borda, type Celula, type ConfigImpressao, type Estilo, type Flutuante, type Planilha, type TextoRico, type Valor } from "./model";
 import { FORMATOS_EMBUTIDOS, PT_BR, formatarValor, type Regiao } from "./numfmt";
+import { completarVistas, ehNomeDeVista, lerVistasDaAba } from "./vistas";
 import { attr, decodificar, els, primeiro, textoT, type El } from "./xml";
 import { copiarFormula, ehMatrizDinamica } from "./formulas";
 import { lerColunasDoFiltro } from "./filtro";
@@ -214,10 +215,13 @@ const linhasDoXml = (dados: string): Iterable<El> => (/<\w+:row[\s>]/.test(dados
 const celulasDoXml = (linha: string): Iterable<El> => (linha.includes(":c ") || linha.includes(":c>") ? els(linha, "c") : percorrer(linha, "c"));
 
 /** O XML da aba sem as células: as buscas de filtro, links, tabelas etc. não precisam varrer milhões de células. */
+const VISTAS = /<(?:\w+:)?customSheetViews[\s>][\s\S]*?<\/(?:\w+:)?customSheetViews>/;
 function semDadosDaAba(xml: string): string {
   const i = xml.indexOf("<sheetData");
   const j = xml.lastIndexOf("</sheetData>");
-  return i < 0 || j < 0 ? xml : `${xml.slice(0, i)}<sheetData/>${xml.slice(j + 12)}`;
+  const semCelulas = i < 0 || j < 0 ? xml : `${xml.slice(0, i)}<sheetData/>${xml.slice(j + 12)}`;
+  // os modos de exibição repetem painéis, filtro e margens: quem lê a aba não pode pegar os deles (ver vistasDaAba)
+  return semCelulas.replace(VISTAS, "");
 }
 
 function dadosDaAba(xml: string): string {
@@ -486,7 +490,7 @@ function lerNomesDefinidos(workbook: string, porIndice: Map<number, Aba>): NomeD
   for (const d of els(workbook, "definedName")) {
     const nome = attr(d, "name");
     const ref = decodificar(d.miolo).trim();
-    if (!nome || nome.startsWith("_xlnm.") || nome.startsWith("_xlchart.") || !ref || /#REF!/.test(ref)) continue;
+    if (!nome || nome.startsWith("_xlnm.") || nome.startsWith("_xlchart.") || ehNomeDeVista(nome) || !ref || /#REF!/.test(ref)) continue;
     const local = attr(d, "localSheetId");
     if (local === null || local === undefined) globais.push({ nome, ref });
     else {
@@ -605,12 +609,17 @@ export function lerXlsx(bytes: Uint8Array, opcoes: OpcoesLeitura = {}): Planilha
     if (validacoes.length) aba.validacoes = validacoes;
     const auto = primeiro(xml, "autoFilter");
     const refFiltro = attr(auto, "ref");
-    if (auto && refFiltro) {
-      const [a, b = a] = refFiltro.split(":") as [string, string?];
+    const lerFiltro = (e: { attrs: string; miolo: string }): Filtro | undefined => {
+      const ref = attr(e, "ref");
+      if (!ref) return undefined;
+      const [a, b = a] = ref.split(":") as [string, string?];
       const x = lerReferencia(a);
       const y = lerReferencia(b);
-      aba.filtro = { intervalo: { l1: x.l, c1: x.c, l2: y.l, c2: y.c }, ...lerColunasDoFiltro(auto.miolo, x.c, avisar) };
-    }
+      return { intervalo: { l1: x.l, c1: x.c, l2: y.l, c2: y.c }, ...lerColunasDoFiltro(e.miolo, x.c, avisar) };
+    };
+    if (auto && refFiltro) aba.filtro = lerFiltro(auto);
+    const vistas = VISTAS.exec(xmlCompleto.slice(Math.max(0, xmlCompleto.lastIndexOf("</sheetData>"))))?.[0];
+    if (vistas) aba.vistas = lerVistasDaAba(vistas, lerFiltro, lerReferencia);
     try {
       lerNotasELinks(aba, `xl/${alvo}`, xml, ler);
     } catch {
@@ -636,6 +645,9 @@ export function lerXlsx(bytes: Uint8Array, opcoes: OpcoesLeitura = {}): Planilha
   const pasta: Planilha = { abas, estilos, tema, ...(nomes.length ? { nomes } : {}), ...(/^manual$/i.test(attr(primeiro(workbook, "calcPr"), "calcMode") ?? "") ? { calculoManual: true as const } : {}) };
   // tema com imagem de fundo depende de outro arquivo: fica o padrão
   if (temaXml && !/\sr:embed="/.test(temaXml)) pasta.temaXml = temaXml;
+  completarVistas(pasta, workbook, porIndice, colunaParaIndice);
+  const leitura = primeiro(workbook, "fileSharing");
+  if (leitura?.attrs.trim()) pasta.compartilhamento = `<fileSharing ${leitura.attrs.replace(/\s[\w.-]+:[\w.-]+="[^"]*"/g, "").trim()}/>`;
   const protecao = primeiro(workbook, "workbookProtection");
   if (protecao?.attrs.trim()) pasta.protecao = `<workbookProtection ${protecao.attrs.replace(/\s[\w.-]+:[\w.-]+="[^"]*"/g, "").trim()}/>`;
   // macros: vão de volta ao salvar, intactas (nunca são executadas)

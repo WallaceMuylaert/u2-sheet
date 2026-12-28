@@ -27,7 +27,7 @@ export type Ferramenta =
   | "inserirCelulas" | "excluirCelulas" | "mesclarAtraves" | "regras" | "irParaEspecial" | "serie"
   | "inserirFuncao" | "verificarErros" | "nomesDaSelecao"
   | "atingirMeta" | "filtroAvancado" | "consolidar" | "circularInvalidos" | "limparCirculos"
-  | "graficosRecomendados" | "corDaAba" | "avaliarFormula" | "inspecao" | FerramentaDeAnalise | FerramentaDeInserir | FerramentaDeRevisao;
+  | "graficosRecomendados" | "corDaAba" | "avaliarFormula" | "inspecao" | FerramentaDeAnalise | FerramentaDeInserir | FerramentaDeRevisao | "modosDeExibicao";
 
 export interface Anfitriao {
   readonly planilha: Planilha | null;
@@ -64,6 +64,8 @@ export interface Anfitriao {
     /** Alinha os marcados; devolve o motivo se não der. */
     alinhar(como: Alinhamento): string | null;
   };
+  /** Modos de exibição personalizados. */
+  readonly modos: { adicionar(nome: string): void; mostrar(id: string): void; excluir(id: string): void };
   /** Comenta (ou responde) na célula ativa. */
   comentar(): Promise<void>;
   trocarComentario(aba: Aba, k: string, novo: Comentario | null, rotulo: string): void;
@@ -707,6 +709,34 @@ export function criarFerramentas(h: Anfitriao): (f: Ferramenta) => void {
     botoes[0]!.focus();
   };
 
+  const modosDeExibicao = (): void => {
+    const p = h.planilha;
+    if (!p) return;
+    const vistas = p.vistas ?? [];
+    let el: HTMLElement | null = null;
+    const fecharE = (f: () => void) => (): void => {
+      if (el) h.fechar(el);
+      f();
+    };
+    const nome = campoDe("Nome do modo novo", "");
+    const itens = vistas.map((x) => {
+      const rotulo = document.createElement("span");
+      rotulo.textContent = x.nome;
+      rotulo.style.flex = "1";
+      return linha(rotulo, botaoSimples("Mostrar", fecharE(() => h.modos.mostrar(x.id))), botaoSimples("Excluir", fecharE(() => h.modos.excluir(x.id))));
+    });
+    el = caixa("Modos de exibição", [
+      nota("Um modo guarda o zoom, a grade, os cabeçalhos, os painéis congelados, o filtro e as linhas e colunas ocultas de todas as abas."),
+      ...(itens.length ? itens : [nota("Nenhum modo ainda.")]), nome.el,
+      nota("Escreva um nome e dê OK para guardar como a planilha está agora."),
+    ], () => {
+      const n = nome.campo.value.trim();
+      if (!n) return;
+      if (vistas.some((x) => x.nome.toLowerCase() === n.toLowerCase())) return erro("Já existe um modo com este nome.");
+      return () => h.modos.adicionar(n);
+    }, "460px");
+  };
+
   const pecas = { alternarPainel, caixa, erro, lerNumero, lerArea, areaDeDados };
   const acoes: Record<Ferramenta, () => void> = {
     inserirCelulas: () => celulas(true), excluirCelulas: () => celulas(false), mesclarAtraves, regras, irParaEspecial, serie,
@@ -716,6 +746,7 @@ export function criarFerramentas(h: Anfitriao): (f: Ferramenta) => void {
     ...criarAnalise(h, pecas),
     ...criarInserir(h, pecas),
     ...criarRevisao(h, pecas),
+    modosDeExibicao,
   };
   return (f) => acoes[f]();
 }

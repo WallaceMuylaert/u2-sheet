@@ -177,3 +177,25 @@ export const intervalosDaCelula = (lista: IntervaloEditavel[], l: number, c: num
     const y = lerReferencia(b);
     return l >= x.l && l <= y.l && c >= x.c && c <= y.c;
   }));
+
+// ------------------------------------------------------------------ senha para modificar (Salvar como → Ferramentas → Opções gerais)
+
+const deModificar = (p: Planilha): El | undefined => primeiro(p.compartilhamento ?? "", "fileSharing");
+
+/** O arquivo pede senha para modificar, ou só recomenda abrir para ler? null: nenhum dos dois. */
+export function restricaoDeModificar(p: Planilha): { temSenha: boolean; quem: string } | null {
+  const e = deModificar(p);
+  const temSenha = !!(attr(e, "reservationPassword") || attr(e, "hashValue"));
+  return temSenha || ["1", "true"].includes(attr(e, "readOnlyRecommended") ?? "") ? { temSenha, quem: attr(e, "userName") ?? "" } : null;
+}
+
+export async function senhaDeModificarConfere(p: Planilha, senha: string): Promise<boolean> {
+  const e = deModificar(p);
+  const antiga = attr(e, "reservationPassword");
+  return antiga ? antiga.toUpperCase() === hashAntigo(senha) : confere(e, senha);
+}
+
+export async function xmlSenhaDeModificar(senha: string, quem: string): Promise<string> {
+  const X = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  return `<fileSharing${quem ? ` userName="${X(quem)}"` : ""} ${await atributosDaSenha(senha)}/>`;
+}

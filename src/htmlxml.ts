@@ -80,7 +80,14 @@ export function formulaDeR1C1(f: string, l: number, c: number): string {
     .map((p, i) =>
       i % 2
         ? p
-        : p.replace(/(?<![A-Za-z_])R(\[-?\d+\]|\d+)?C(\[-?\d+\]|\d+)?(?![A-Za-z_(])/g, (_, r: string | undefined, k: string | undefined) => {
+        : p.replace(/(?<![A-Za-z_$\].\d])([RC])(\[-?\d+\]|\d+)(?::\1(\[-?\d+\]|\d+))?(?![A-Za-z_(\d[])/g, (_, qual: string, a: string, z: string | undefined) => {
+            // linha ou coluna inteira: R3, C[1], C1:C3
+            const um = (v: string): string => {
+              const n = v.startsWith("[") ? (qual === "R" ? l : c) + Number(v.slice(1, -1)) : Number(v) - 1;
+              return n < 0 ? "#REF!" : `${v.startsWith("[") ? "" : "$"}${qual === "R" ? n + 1 : indiceParaColuna(n)}`;
+            };
+            return `${um(a)}:${um(z ?? a)}`;
+          }).replace(/(?<![A-Za-z_$])R(\[-?\d+\]|\d+)?C(\[-?\d+\]|\d+)?(?![A-Za-z_(])/g, (_, r: string | undefined, k: string | undefined) => {
             const eixo = (v: string | undefined, base: number): [number, boolean] => (v === undefined ? [base, false] : v.startsWith("[") ? [base + Number(v.slice(1, -1)), false] : [Number(v) - 1, true]);
             const [ll, absL] = eixo(r, l);
             const [cc, absC] = eixo(k, c);

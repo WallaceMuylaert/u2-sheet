@@ -3429,6 +3429,97 @@ await secao("Inserir: caixa de seleção, símbolo, ícones e segmentação de t
   await p.close();
 });
 
+await secao("Arquivo e Exibir: página da Web, SYLK, senha para modificar, modos de exibição e nova janela", async () => {
+  const p = await abrir();
+  p.setDefaultTimeout(8000);
+  await comDados(p, "Item;Valor\na;1\nb;2\nc;3");
+  const botao = (n) => p.getByRole("button", { name: n, exact: true });
+  const estado = () => p.evaluate(() => { const a = window.__v.planilha.abas[0]; return [[...a.ocultaLinhas].join("|"), a.congelarLinhas, window.__v.zoom].join(); });
+
+  // modos de exibição
+  await p.evaluate(() => { const v = window.__v; v.definirZoom(1.5); v.adicionarModoDeExibicao("Grande"); v.definirZoom(1); });
+  await guia(p, "Exibir");
+  await p.evaluate(() => { const a = window.__v.planilha.abas[0]; a.ocultaLinhas = new Set([2]); });
+  await botao("Modos de exibição").click();
+  let c = caixaDe(p, "Modos de exibição");
+  await c.getByLabel("Nome do modo novo").fill("grande");
+  await c.getByRole("button", { name: "OK" }).click();
+  ok((await c.getByRole("alert").innerText()).includes("Já existe"), "não aceita nome repetido");
+  await c.getByLabel("Nome do modo novo").fill("Sem o b");
+  if (process.env.FOTOS) await p.screenshot({ path: `${process.env.FOTOS}/modos.png` });
+  await c.getByRole("button", { name: "OK" }).click();
+  ok((await p.evaluate(() => window.__v.planilha.vistas.map((x) => x.nome).join())) === "Grande,Sem o b", "guarda o modo pelo botão");
+  await botao("Modos de exibição").click();
+  c = caixaDe(p, "Modos de exibição");
+  await c.getByRole("button", { name: "Mostrar" }).first().click();
+  ok((await estado()) === ",0,1.5", `mostra o primeiro: tudo à vista e zoom de 150% (${await estado()})`);
+  await p.evaluate(() => window.__v.mostrarModoDeExibicao(window.__v.planilha.vistas[1].id));
+  ok((await estado()) === "2,0,1", `mostra o segundo: linha oculta e zoom de 100% (${await estado()})`);
+  await p.keyboard.press("Control+z");
+  ok((await estado()).startsWith(",0"), "Ctrl+Z desfaz o que o modo mudou");
+  await botao("Modos de exibição").click();
+  await caixaDe(p, "Modos de exibição").getByRole("button", { name: "Excluir" }).first().click();
+  ok((await p.evaluate(() => window.__v.planilha.vistas.map((x) => x.nome).join())) === "Sem o b", "exclui");
+
+  // nova janela
+  await botao("Nova janela").click();
+  const j2 = p.getByRole("region", { name: "Segunda janela" });
+  ok(await j2.isVisible(), "abre a segunda janela ao lado");
+  await clicar(p, 1, 1);
+  await p.keyboard.type("50");
+  await p.keyboard.press("Enter");
+  ok((await celula(p, 1, 1)).valor === 50, "a primeira janela continua editando");
+  const q = await j2.locator("canvas").first().boundingBox();
+  await p.mouse.click(q.x + 80, q.y + 120);
+  await p.keyboard.type("da segunda");
+  await p.keyboard.press("Enter");
+  const achar = () => p.evaluate(() => [...window.__v.planilha.abas[0].celulas.values()].some((x) => x.valor === "da segunda"));
+  ok(await achar(), "o que se digita na segunda vai para a mesma planilha");
+  if (process.env.FOTOS) await p.screenshot({ path: `${process.env.FOTOS}/janelas.png` });
+  await clicar(p, 1, 0);
+  await p.keyboard.press("Control+z");
+  ok(!(await achar()), "Ctrl+Z na primeira desfaz o que foi feito na segunda");
+  const abas2 = () => j2.locator("[data-u2-abas] button").count();
+  const antes = await abas2();
+  await p.evaluate(() => window.__v.novaAba());
+  ok(antes > 0 && (await abas2()) === antes + 1, `aba nova aparece nas duas (${antes} → ${await abas2()})`);
+  await p.keyboard.press("Control+z");
+  ok((await abas2()) === antes, "e some das duas ao desfazer");
+  await botao("Fechar a segunda janela").click();
+  ok((await j2.count()) === 0, "fecha pelo ✕");
+  await clicar(p, 2, 1);
+  ok((await endereco(p)) === "B3", "a grade que ficou volta a ocupar o lugar todo");
+
+  // arquivo
+  const html = await p.evaluate(() => new TextDecoder().decode(window.__v.exportar("html")));
+  ok(html.startsWith("<!DOCTYPE html>") && html.includes(">Item<"), "exporta a página da Web");
+  await p.evaluate(async () => window.__v.abrir(new TextEncoder().encode('ID;PWXL\r\nC;Y1;X1;K"oi"\r\nC;Y2;X1;K2;ER[1]C*2\r\nE'), "velho.slk"));
+  ok((await celula(p, 1, 0)).formula === "A3*2", "abre .slk com fórmula");
+  const [baixado] = await Promise.all([p.waitForEvent("download"), p.evaluate(() => window.__v.salvarComSenhaParaModificar("abc"))]);
+  ok(baixado.suggestedFilename() === "velho.xlsx", "salva a cópia com senha para modificar");
+  const { readFileSync } = await import("node:fs");
+  const bytes = [...readFileSync(await baixado.path())];
+  const reabrir = () => p.evaluate(async (b) => window.__v.abrir(new Uint8Array(b), "velho.xlsx"), bytes);
+  await reabrir();
+  await p.getByText("pede uma senha para modificar").first().waitFor();
+  await p.keyboard.type("x");
+  await p.keyboard.press("Enter");
+  await p.getByText("A senha está incorreta").first().waitFor();
+  await p.keyboard.type("abc");
+  await p.keyboard.press("Enter");
+  await p.waitForFunction(() => window.__v.editavel, null, { timeout: 8000 });
+  ok(true, "senha errada pergunta de novo; a certa libera a edição");
+  await reabrir();
+  await p.getByText("pede uma senha para modificar").first().waitFor();
+  await p.keyboard.press("Escape");
+  await p.waitForTimeout(200);
+  ok(!(await p.evaluate(() => window.__v.editavel)), "sem a senha, abre só para leitura");
+  await comDados(p, "a;b");
+  ok(await p.evaluate(() => window.__v.editavel), "o próximo arquivo volta a ser editável");
+  ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
+  await p.close();
+});
+
 await b.close();
 console.log(`\n${total - falhas}/${total} verificações ok`);
 process.exit(falhas ? 1 : 0);

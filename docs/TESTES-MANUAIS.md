@@ -39,6 +39,12 @@ Com o assistente: `http://localhost:5199/?ia=http://servidor:8000`.
 - [ ] **.xlsb do Excel com escalas de cor, barras e ícones:** abrir e ver as cores, barras e ícones iguais aos do Excel.
 - [ ] **Tabela dinâmica:** campo calculado com nome que tem espaço e acento; recolher/expandir com três campos nas linhas; segmentação com muitos valores (rolagem do painel) e em tema escuro; salvar, fechar e reabrir: tudo volta.
 
+### Novidades da 0.7.6 no Excel de verdade
+
+- [ ] Modos de exibição: criar dois no U2, salvar em `.xlsx` e mostrar cada um no Excel (Exibição → Modos de Exibição Personalizados); e o contrário.
+- [ ] Senha para modificar: salvar no U2 e abrir no Excel com e sem a senha; e o contrário.
+- [ ] Um `.slk` salvo pelo Excel.
+
 ### Novidades da 0.7.5 no Excel de verdade
 
 - [ ] Plano de fundo, texto alternativo e objeto oculto: salvar em `.xlsx` e conferir no Excel.

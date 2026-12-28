@@ -26,11 +26,13 @@ export interface AcoesEdicao {
   planoDeFundo(por: boolean): void;
   alinhar(como: Alinhamento): void;
   protegerPasta(): void;
+  /** Abre (ou fecha) uma segunda janela da mesma planilha, ao lado. */
+  novaJanela(): void;
   desfazer(): void;
   refazer(): void;
   salvar(): void;
   /** Salvar como: outro formato (.xls, .xlsb, .ods, .csv) ou com senha. */
-  salvarComo?: (formato: "xlsx" | "xls" | "xlsb" | "ods" | "csv" | "senha") => void;
+  salvarComo?: (formato: "xlsx" | "xls" | "xlsb" | "ods" | "csv" | "html" | "senha" | "modificar") => void;
   /** Texto do botão de salvar; sem isso, "Salvar .xlsx" (baixa o arquivo). */
   rotuloSalvar?: string;
   colar(): void;
@@ -882,6 +884,8 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
             ["Pasta de trabalho binária (.xlsb)", () => ed.salvarComo!("xlsb")],
             ["LibreOffice (.ods)", () => ed.salvarComo!("ods")],
             ["Texto separado (.csv, só esta aba)", () => ed.salvarComo!("csv")],
+            ["Página da Web (.html)", () => ed.salvarComo!("html")],
+            ["Com senha para modificar (.xlsx)", () => ed.salvarComo!("modificar")],
             ["Com senha para abrir (.xlsx)", () => ed.salvarComo!("senha")],
           ]), { icone: "salvar" })
       : null;
@@ -896,7 +900,11 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
   deOcultar?.prepend(bColunas, bLinhas);
   layout = [daPagina ?? grupo(bImprimir), grupo(bCongelar, bCongLinha, bCongColuna), deOcultar ?? grupo(bColunas, bLinhas), ...doTema];
   const bIdioma = a.idioma ? botao("Idioma", "Idioma da interface", (e) => menu(e.currentTarget as HTMLElement, NOMES_IDIOMAS.map(([i, nome]): ItemMenu => [nome, () => a.idioma!(i), i === idiomaAtual()])), { icone: "globo", grande: true, rotulo: "Idioma" }) : null;
-  const exibir = [grupo(bMenos, bZoom, bMais, bZoomSel), grupo(bPaginas, bDividir), grupo(bGrade, bCab, bBarra), grupo(bTema, ...(bIdioma ? [bIdioma] : []))];
+  const daEdicao = ed ? [
+    botao("Nova janela", "A mesma planilha em duas janelas lado a lado: cada uma na sua aba e no seu lugar (clique de novo para fechar)", () => ed.novaJanela(), { icone: "copiar", grande: true, rotulo: "Nova janela" }),
+    botao("Modos de exibição", "Guarda e mostra jeitos de ver a planilha: zoom, filtro, painéis, linhas e colunas ocultas", () => ed.ferramenta("modosDeExibicao"), { icone: "reexibir", grande: true, rotulo: "Modos de exibição" }),
+  ] : [];
+  const exibir = [grupo(bMenos, bZoom, bMais, bZoomSel), grupo(bPaginas, bDividir, ...daEdicao), grupo(bGrade, bCab, bBarra), grupo(bTema, ...(bIdioma ? [bIdioma] : []))];
 
   const nomes = ["Início", ...(ed ? ["Inserir", "Dados", "Fórmulas", "Revisão"] : []), "Layout", "Exibir"];
   const paineis = [inicio, ...(ed ? [inserir, dados, formulas, revisao] : []), layout, exibir];

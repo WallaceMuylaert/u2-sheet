@@ -612,6 +612,7 @@ interface FotoAba {
   preservado: Preservado | undefined;
   tabelasDeDados: Aba["tabelasDeDados"];
   cenarios: Aba["cenarios"];
+  vistas: Aba["vistas"];
   objetos: Array<[Flutuante, Partial<Pick<Grafico, "l" | "c" | "series" | "xmlOriginal">>]>;
 }
 
@@ -630,6 +631,7 @@ function foto(a: Aba): FotoAba {
     preservado: a.preservado,
     tabelasDeDados: a.tabelasDeDados,
     cenarios: a.cenarios,
+    vistas: a.vistas,
     objetos: [...(a.graficos ?? []), ...(a.imagens ?? [])].map((o) => [o, o.tipo === "imagem" ? { l: o.l, c: o.c } : { l: o.l, c: o.c, series: o.series, xmlOriginal: o.xmlOriginal }]),
   };
 }
@@ -645,6 +647,7 @@ function restaurar(a: Aba, f: FotoAba): void {
   a.nivelColunas = f.nivelColunas ? new Map(f.nivelColunas) : undefined;
   if (a.tabelasDeDados || f.tabelasDeDados) a.tabelasDeDados = f.tabelasDeDados;
   if (a.cenarios || f.cenarios) a.cenarios = f.cenarios;
+  if (a.vistas || f.vistas) a.vistas = f.vistas;
   a.congelarLinhas = f.congelarLinhas;
   a.congelarColunas = f.congelarColunas;
   a.linhas = f.linhas;
@@ -891,6 +894,13 @@ function deslocar(aba: Aba, eixo: "l" | "c", em: number, n: number, modo: "inser
   for (const o of [...(aba.graficos ?? []), ...(aba.imagens ?? [])]) {
     const i = o[eixo];
     o[eixo] = modo === "inserir" ? (i >= em ? i + n : i) : i < em ? i : Math.max(em, i - n);
+  }
+  if (aba.vistas) {
+    aba.vistas = aba.vistas.map((x) => ({
+      ...x,
+      ...(eixo === "l" ? { ocultaLinhas: remapSet(x.ocultaLinhas) } : { ocultaColunas: remapSet(x.ocultaColunas) }),
+      ...(x.filtro ? { filtro: deslocarFiltro(x.filtro, eixo, em, n, modo) } : {}),
+    }));
   }
   if (eixo === "l") {
     aba.alturasLinhas = remapMapa(aba.alturasLinhas);

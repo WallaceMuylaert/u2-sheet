@@ -7,7 +7,9 @@ import { escreverXlsx } from "./escrever";
 import { SessaoPlanilha } from "./automacao";
 import { escreverXls, perdasNoXls } from "./escreverXls";
 import { escreverXlsb, perdasNoXlsb } from "./escreverXlsb";
-import { definirIdioma, NOMES_IDIOMAS, t as tr, type Idioma } from "./idioma";
+import { escreverHtml } from "./exportarHtml";
+import { semVista, type VistaDaAba } from "./vistas";
+import { definirIdioma, idiomaAtual, NOMES_IDIOMAS, t as tr, type Idioma } from "./idioma";
 import { corDaPessoa, estiloLocal, novoIdDeSessao, paraRede, type CanalColaboracao, type MensagemColaboracao } from "./colaboracao";
 import { ArmazemIndexedDB, podar, quandoEmTexto, type ArmazemVersoes } from "./versoes";
 import { FONTES_DOCUMENTO, TEMAS_DOCUMENTO, trocaDeFontes, trocaDeTema } from "./temasDocumento";
@@ -27,7 +29,7 @@ import { acharNome, comandoDefinirNome, comandoExcluirNome, comandoRenomearNome,
 import { abasVisiveis, comandoOcultarAba, abaVazia, comandoDuplicarAba, comandoExcluirAba, comandoMoverAba, comandoNovaAba, comandoRenomearAba, corDaAba, erroDoNome, nomeLivre, nomeLivreComo } from "./abas";
 import { areaDaAlca, mudancasAutoPreencher, type Sentido } from "./autopreencher";
 import { criptografar, descriptografar, descriptografarSemPerguntar, estaCriptografado, SenhaNecessaria } from "./senha";
-import { celulaBloqueada, estruturaProtegida, intervalosDaCelula, intervalosEditaveis, protecaoDa, senhaConfere, senhaDaPastaConfere, senhaDoIntervaloConfere, xmlProtecao, xmlProtecaoDaPasta, type IntervaloEditavel, type Permissao } from "./protecao";
+import { celulaBloqueada, estruturaProtegida, intervalosDaCelula, intervalosEditaveis, protecaoDa, senhaConfere, senhaDaPastaConfere, senhaDoIntervaloConfere, xmlProtecao, xmlProtecaoDaPasta, restricaoDeModificar, senhaDeModificarConfere, xmlSenhaDeModificar, type IntervaloEditavel, type Permissao } from "./protecao";
 import { criarDialogoDinamica } from "./dialogoDinamica";
 import { calcularDinamica, compilarCalculado, DinamicaGrande, nomeDoCampo, origemAtual, preencherAba, rotulosDoCampo, type DefinicaoDinamica, type TipoDeLinha } from "./dinamica";
 import { alcanceDaSombra, desenharForma, ehLinha, lerFormas, retanguloDaForma, type Forma } from "./formas";
@@ -42,7 +44,7 @@ import { formatoDeGravacao } from "./arquivo";
 import { escreverOds, perdasNoOds } from "./escreverOds";
 import { lerEmSegundoPlano } from "./segundoPlano";
 import { escreverCsv } from "./csv";
-import { destinoLocal, urlSegura } from "./notas";
+import { destinoLocal, urlSegura, novoGuid } from "./notas";
 import { htmlDeImpressao, paginasDaAba, type ObjetoImpresso } from "./impressao";
 import { efeitoDaTabela, nomeDeTabelaLivre, nomesDasColunas, tabelaEm } from "./tabela";
 import { mensagemDeErro, opcoesDaLista, validacaoDaCelula, valorValido } from "./validacao";
@@ -330,7 +332,8 @@ export class VisualizadorPlanilha {
   #ultimoToque: { t: number; l: number; c: number; objeto?: Objeto } | null = null;
   #duploToqueEm = 0;
   #pinca: { dist: number; zoom: number } | null = null;
-  readonly #historico = new Historico();
+  /** As janelas da mesma planilha usam o mesmo histórico. */
+  #historico = new Historico();
   readonly #editor: HTMLInputElement;
   #editando: { l: number; c: number; inicial: string } | null = null;
   /**
@@ -795,6 +798,11 @@ export class VisualizadorPlanilha {
       }
     }
     if (nome) this.#nomeAberto = nome;
+    // o arquivo de antes tinha ficado só para leitura por causa da senha: este começa como o programa pediu
+    if (this.#soLeituraPor) {
+      this.#soLeituraPor = null;
+      this.definirEditavel(true);
+    }
     this.mostrarCarregando();
     try {
       // cede o quadro para a tela de carregamento aparecer antes da leitura (que trava a página)
@@ -803,7 +811,14 @@ export class VisualizadorPlanilha {
     } finally {
       this.ocultarCarregando();
     }
+    if (this.#editavel && this.#planilha && restricaoDeModificar(this.#planilha)) {
+      this.#soLeituraPor = this.#planilha;
+      void this.#perguntarSeModifica().then(() => this.#editavel && (this.#soLeituraPor = null));
+    }
   }
+
+  /** A planilha que está só para leitura porque a senha para modificar não foi dada. */
+  #soLeituraPor: Planilha | null = null;
 
   /** Mostra a tela de carregamento. `progresso`: 0 a 1, ou omitido para barra sem fim. */
   mostrarCarregando(rotulo?: string, progresso?: number | null): void {
@@ -838,6 +853,7 @@ export class VisualizadorPlanilha {
   }
 
   #definirPlanilha(p: Planilha): void {
+    this.fecharNovaJanela();
     this.#outras = [];
     this.#setas = [];
     this.#carregarFontes(["Calibri", ...p.estilos.map((e) => e.fonte)]);
@@ -896,6 +912,7 @@ export class VisualizadorPlanilha {
   }
 
   destruir(): void {
+    this.fecharNovaJanela();
     if (this.#opcoes.colaboracao) {
       this.#opcoes.colaboracao.canal.enviar({ tipo: "tchau", de: this.#idSessao });
       this.#opcoes.colaboracao.canal.fechar();
@@ -912,6 +929,7 @@ export class VisualizadorPlanilha {
   }
 
   #montarAbas(): void {
+    this.#abasNaBarra = this.#assinaturaDasAbas();
     this.#barraAbas.replaceChildren();
     const editar = !!this.#editavel;
     (this.#planilha?.abas ?? []).forEach((a, i) => {
@@ -1128,6 +1146,76 @@ export class VisualizadorPlanilha {
     if (!imagem && !antes) return false;
     this.#executar({ rotulo: "Plano de fundo", fazer: () => void (aba.fundoImagem = imagem ?? undefined), desfazer: () => void (aba.fundoImagem = antes) });
     return true;
+  }
+
+  // ---- modos de exibição personalizados
+
+  adicionarModoDeExibicao(nome: string): void {
+    const p = this.#planilha;
+    if (!p || !this.#editavel || !nome.trim()) return;
+    const id = novoGuid().replace(/[{}]/g, "").toUpperCase();
+    const antes = { vistas: p.vistas, abas: p.abas.map((a) => [a, a.vistas] as const) };
+    const novas = p.abas.map((a): [Aba, VistaDaAba] => [a, {
+      id, ...(a === this.#aba ? { ativa: true as const } : {}), zoom: this.#zoom, grade: this.#grade ?? a.mostrarGrade, cabecalhos: this.#cabecalhos,
+      congelarLinhas: a.congelarLinhas, congelarColunas: a.congelarColunas, ocultaLinhas: new Set(a.ocultaLinhas), ocultaColunas: new Set(a.ocultaColunas),
+      ...(a.filtro ? { filtro: a.filtro } : {}), ...(a === this.#aba && this.#sel ? { celula: { ...this.#sel } } : {}),
+    }]);
+    const depois = [...(p.vistas ?? []), { id, nome: nome.trim() }];
+    this.#executar({
+      rotulo: "Modo de exibição novo", afetadas: [],
+      fazer: () => {
+        p.vistas = depois;
+        for (const [a, x] of novas) a.vistas = [...(a.vistas ?? []), x];
+      },
+      desfazer: () => {
+        p.vistas = antes.vistas;
+        for (const [a, x] of antes.abas) a.vistas = x;
+      },
+    });
+  }
+
+  excluirModoDeExibicao(id: string): void {
+    const p = this.#planilha;
+    if (!p || !this.#editavel) return;
+    const antes = { vistas: p.vistas, abas: p.abas.map((a): [Aba, VistaDaAba[] | undefined] => [a, a.vistas]) };
+    const depois = semVista(p, id);
+    const por = (x: typeof antes): void => {
+      p.vistas = x.vistas?.length ? x.vistas : undefined;
+      for (const [a, y] of x.abas) a.vistas = y?.length ? y : undefined;
+    };
+    this.#executar({ rotulo: "Excluir modo de exibição", afetadas: [], fazer: () => por(depois), desfazer: () => por(antes) });
+  }
+
+  mostrarModoDeExibicao(id: string): void {
+    const p = this.#planilha;
+    if (!p) return;
+    type Estado = Pick<Aba, "mostrarGrade" | "congelarLinhas" | "congelarColunas" | "ocultaLinhas" | "ocultaColunas" | "filtro" | "dividir">;
+    const trocas = p.abas.flatMap((a): Array<[Aba, Estado, Estado]> => {
+      const x = a.vistas?.find((y) => y.id === id);
+      if (!x) return [];
+      const { mostrarGrade, congelarLinhas, congelarColunas, ocultaLinhas, ocultaColunas, filtro, dividir } = a;
+      const congela = x.congelarLinhas > 0 || x.congelarColunas > 0;
+      return [[a, { mostrarGrade, congelarLinhas, congelarColunas, ocultaLinhas, ocultaColunas, filtro, dividir },
+        { mostrarGrade: x.grade, congelarLinhas: x.congelarLinhas, congelarColunas: x.congelarColunas, ocultaLinhas: new Set(x.ocultaLinhas), ocultaColunas: new Set(x.ocultaColunas), filtro: x.filtro, dividir: congela ? undefined : dividir }]];
+    });
+    if (!trocas.length) return;
+    const ativa = p.abas.findIndex((a) => !a.oculta && a.vistas?.some((y) => y.id === id && y.ativa));
+    this.#executar({
+      rotulo: "Mostrar modo de exibição",
+      fazer: () => trocas.forEach(([a, , novo]) => Object.assign(a, novo)),
+      desfazer: () => trocas.forEach(([a, velho]) => Object.assign(a, velho)),
+    });
+    if (trocas[0]![0].ocultaLinhas === trocas[0]![1].ocultaLinhas) return; // a proteção barrou
+    if (ativa >= 0) this.#trocarAba(ativa);
+    const x = this.#aba?.vistas?.find((y) => y.id === id);
+    this.#grade = null;
+    if (x) {
+      if (x.cabecalhos !== this.#cabecalhos) this.alternarCabecalhos();
+      this.definirZoom(x.zoom);
+      if (x.celula) this.#irPara(x.celula, false);
+    }
+    this.#atualizarFaixa();
+    this.#agendar();
   }
 
   /** Recolhe ou expande o grupo cujo rótulo está na célula (tabela dinâmica da aba ativa). */
@@ -2741,6 +2829,7 @@ export class VisualizadorPlanilha {
     this.#setas = [];
     this.#abaAtual = i;
     const aba = this.#aba;
+    this.#mostrada = aba;
     this.#pintarAbas();
     this.#fecharMenu();
     this.#cancelarEdicao();
@@ -3766,6 +3855,7 @@ export class VisualizadorPlanilha {
         identificar: (refs, m) => this.#identificarObjetos(refs, m),
         alinhar: (como) => this.alinharObjetos(como),
       },
+      modos: { adicionar: (n) => this.adicionarModoDeExibicao(n), mostrar: (id) => this.mostrarModoDeExibicao(id), excluir: (id) => this.excluirModoDeExibicao(id) },
       comentar: () => this.comentar(),
       trocarComentario: (aba, k, novo, rotulo) => {
         const i = this.#planilha?.abas.indexOf(aba) ?? -1;
@@ -3989,6 +4079,98 @@ export class VisualizadorPlanilha {
     continuar();
   }
 
+  // ---- nova janela: a mesma planilha em dois lugares ao mesmo tempo
+
+  /** As outras janelas da mesma planilha (a principal conhece a segunda, e a segunda, a principal). */
+  #janelas: VisualizadorPlanilha[] = [];
+  #mostrada: Aba | null = null;
+  #segunda: { v: VisualizadorPlanilha; el: HTMLElement } | null = null;
+
+  /** Abre a mesma planilha numa segunda janela, ao lado (ou embaixo, na tela estreita). As duas editam o mesmo arquivo. */
+  novaJanela(): VisualizadorPlanilha | null {
+    const p = this.#planilha;
+    if (!p || this.#segunda) return this.#segunda?.v ?? null;
+    this.#confirmarEdicao();
+    this.#gravarBarra();
+    if (!this.#linhaDaArea) {
+      // tirar a grade do lugar zera a rolagem: guarda e repõe
+      const { scrollLeft, scrollTop } = this.#rolagem;
+      this.#linhaDaArea = document.createElement("div");
+      Object.assign(this.#linhaDaArea.style, { display: "flex", flex: "1", minHeight: "0" });
+      this.#area.replaceWith(this.#linhaDaArea);
+      this.#area.style.minWidth = "0";
+      this.#linhaDaArea.append(this.#area);
+      this.#rolagem.scrollTo(scrollLeft, scrollTop);
+    }
+    const el = document.createElement("section");
+    el.setAttribute("aria-label", tr("Segunda janela"));
+    Object.assign(el.style, { display: "flex", flexDirection: "column", flex: "1", minWidth: "0", minHeight: "0", borderLeft: `3px solid ${v("borda")}` });
+    const topo = document.createElement("div");
+    Object.assign(topo.style, { display: "flex", alignItems: "center", padding: "2px 8px", background: v("barraBg"), color: v("barraTexto"), borderBottom: `1px solid ${v("borda")}` });
+    const titulo = document.createElement("span");
+    titulo.textContent = `${this.#nomeDoArquivo} — 2`;
+    Object.assign(titulo.style, { flex: "1", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" });
+    const fechar = document.createElement("button");
+    fechar.type = "button";
+    fechar.textContent = "✕";
+    fechar.setAttribute("aria-label", tr("Fechar a segunda janela"));
+    Object.assign(fechar.style, { border: "none", background: "transparent", color: "inherit", cursor: "pointer", font: "inherit", padding: "2px 6px" });
+    fechar.addEventListener("click", () => this.fecharNovaJanela());
+    topo.append(titulo, fechar);
+    const corpo = document.createElement("div");
+    Object.assign(corpo.style, { flex: "1", minHeight: "0" });
+    el.append(topo, corpo);
+    this.#linhaDaArea.style.flexDirection = this.#compacto ? "column" : "row";
+    this.#area.after(el);
+    const { assistente: _a, colaboracao: _c, versoes: _v, ...resto } = this.#opcoes;
+    const outra = new VisualizadorPlanilha(corpo, { ...resto, faixa: false, carregando: false, editavel: this.#editavel, tema: this.#nomeTema, idioma: idiomaAtual() });
+    outra.#nomeAberto = this.#nomeAberto;
+    outra.#historico = this.#historico;
+    outra.#planilha = p;
+    outra.#janelas = [this];
+    this.#janelas = [outra];
+    this.#segunda = { v: outra, el };
+    outra.#montarAbas();
+    outra.#trocarAba(this.#abaAtual);
+    outra.definirZoom(this.#zoom);
+    this.#agendar();
+    return outra;
+  }
+
+  fecharNovaJanela(): void {
+    const s = this.#segunda;
+    if (!s) return;
+    s.v.#confirmarEdicao();
+    s.v.#gravarBarra();
+    this.#segunda = null;
+    this.#janelas = [];
+    s.v.#janelas = [];
+    s.v.destruir();
+    s.el.remove();
+    this.#rolagem.focus({ preventScroll: true });
+    this.#agendar();
+  }
+
+  /** Outra janela mudou a planilha: conta para quem precisa e redesenha (o cálculo já foi feito lá). */
+  #refletir(mudadas?: Array<{ aba: Aba; chaves: string[] }>): void {
+    this.#contarMudanca(mudadas);
+    this.#avaliador = null;
+    const aba = this.#mostrada;
+    if (aba !== this.#aba || aba?.oculta || this.#assinaturaDasAbas() !== this.#abasNaBarra) this.#sincronizarAbas(aba);
+    if (this.#aba) this.#montarGeometria(this.#aba);
+    if (this.#graficoSel?.tipo === "forma") this.#graficoSel = null; // o XML das formas é outro
+    this.#marcadas = [];
+    this.#pintarAbas();
+    this.#aoRecalcular?.();
+    if (!this.#editando && !this.#barraMexida) this.#atualizarBarra();
+    this.#agendar();
+  }
+
+  #abasNaBarra = "";
+  #assinaturaDasAbas(): string {
+    return (this.#planilha?.abas ?? []).map((a) => `${a.nome}${a.oculta ? "\u0001" : ""}`).join("\0");
+  }
+
   /** Executa algo que pode mexer nas abas e mantém a tela na aba certa. */
   #comAbas(acao: () => Comando | boolean | null): void {
     const mostrada = this.#aba;
@@ -4002,13 +4184,18 @@ export class VisualizadorPlanilha {
     this.#aposMudanca(!mudouAbas && typeof feito === "object" ? feito.afetadas : undefined);
   }
 
-  #aposMudanca(mudadas?: Array<{ aba: Aba; chaves: string[] }>): void {
-    this.#avaliador = null;
+  /** Tempo real e histórico de versões ficam sabendo da mudança. */
+  #contarMudanca(mudadas?: Array<{ aba: Aba; chaves: string[] }>): void {
     this.#contarAosOutros(mudadas);
     if (this.#opcoes.versoes) {
       this.#mudouDesdeVersao = true;
       if (Date.now() - this.#ultimaVersao >= this.#configVersoes().minutos * 60_000) void this.#guardarVersao("Automática");
     }
+  }
+
+  #aposMudanca(mudadas?: Array<{ aba: Aba; chaves: string[] }>): void {
+    this.#avaliador = null;
+    this.#contarMudanca(mudadas);
     if (this.#aba?.dinamica?.segmentacoes?.length || this.#aba?.tabelas?.some((t) => t.segmentacoes) || this.#painelSegmentacao) queueMicrotask(() => this.#atualizarSegmentacoes());
     const aba = this.#aba;
     // no cálculo manual só as fórmulas novas (sem valor) são calculadas; as outras esperam o F9
@@ -4028,6 +4215,7 @@ export class VisualizadorPlanilha {
     if (aba) this.#montarGeometria(aba);
     this.#pintarAbas();
     this.#aoRecalcular?.();
+    for (const j of this.#janelas) j.#refletir(mudadas);
     this.#atualizarBarra();
     this.#agendar();
     this.#opcoes.aoAlterar?.();
@@ -4036,7 +4224,7 @@ export class VisualizadorPlanilha {
   // ---- proteção da aba
 
   /** Comandos que não mexem no conteúdo da aba: valem mesmo com ela protegida. */
-  static readonly #LIVRES = new Set(["Renomear aba", "Nova aba", "Mover aba", "Excluir aba", "Duplicar aba", "Congelar painéis", "Linhas de grade", "Cabeçalhos", "Barra de fórmulas", "Tema escuro", "Imprimir", "Configurar página", "Cabeçalho e rodapé", "Definir nome", "Renomear nome", "Excluir nome", "Proteger planilha", "Desproteger planilha", "Nível", "Quebra de página", "Mostrar fórmulas", "Criar nomes da seleção", "Ocultar aba", "Reexibir aba", "Proteger pasta", "Desproteger pasta"]);
+  static readonly #LIVRES = new Set(["Renomear aba", "Nova aba", "Mover aba", "Excluir aba", "Duplicar aba", "Congelar painéis", "Linhas de grade", "Cabeçalhos", "Barra de fórmulas", "Tema escuro", "Imprimir", "Configurar página", "Cabeçalho e rodapé", "Definir nome", "Renomear nome", "Excluir nome", "Proteger planilha", "Desproteger planilha", "Nível", "Quebra de página", "Mostrar fórmulas", "Criar nomes da seleção", "Ocultar aba", "Reexibir aba", "Proteger pasta", "Desproteger pasta", "Modo de exibição novo", "Excluir modo de exibição"]);
   /** Comandos que chegam depois de a mudança já estar na tela (arrastar). */
   static readonly #AO_VIVO = new Set(["Largura da coluna", "Altura da linha", "Mover gráfico", "Redimensionar gráfico", "Mover forma", "Redimensionar forma"]);
   static readonly #PRECISA: Record<string, Permissao> = {
@@ -4998,11 +5186,15 @@ export class VisualizadorPlanilha {
 
   /** Gera os bytes de um .xlsx com o estado atual. */
   /** Bytes do arquivo: .xlsx, ou CSV/TSV da aba atual se `formato` pedir (ou se foi aberto um CSV/TSV). */
-  exportar(formato: "xlsx" | "csv" | "tsv" | "ods" | "xls" | "xlsb" = formatoDeGravacao(this.#nomeDoArquivo)): Uint8Array {
+  exportar(formato: "xlsx" | "csv" | "tsv" | "ods" | "xls" | "xlsb" | "html" = formatoDeGravacao(this.#nomeDoArquivo)): Uint8Array {
     if (!this.#planilha) throw new Error("Nenhuma planilha aberta.");
     this.#confirmarEdicao();
     this.#gravarBarra();
     if (formato === "ods") return escreverOds(this.#planilha);
+    if (formato === "html") {
+      const p = this.#planilha;
+      return new TextEncoder().encode(escreverHtml(p, this.#nomeDoArquivo.replace(/\.[^.\\/]*$/, ""), (aba) => ({ efeito: this.#criarEfeito(aba, p.estilos), objetos: this.#objetosParaImprimir(aba, p) }), idiomaAtual()));
+    }
     if (formato === "xls") return escreverXls(this.#planilha);
     if (formato === "xlsb") return escreverXlsb(this.#planilha);
     if (formato !== "xlsx" && this.#aba) return escreverCsv(this.#aba, this.#regiao, formato === "tsv" ? "\t" : undefined);
@@ -5022,10 +5214,11 @@ export class VisualizadorPlanilha {
    * Salvar como: grava uma cópia em outro formato (avisa antes o que aquele formato não guarda).
    * O nome do arquivo aberto não muda: o "Salvar" de sempre continua no formato de antes.
    */
-  async salvarComo(formato: "xlsx" | "xls" | "xlsb" | "ods" | "csv" | "senha"): Promise<boolean> {
+  async salvarComo(formato: "xlsx" | "xls" | "xlsb" | "ods" | "csv" | "html" | "senha" | "modificar"): Promise<boolean> {
     const p = this.#planilha;
     if (!p) return false;
     if (formato === "senha") return this.salvarComSenha();
+    if (formato === "modificar") return this.salvarComSenhaParaModificar();
     const perdas = formato === "xls" ? perdasNoXls(p) : formato === "xlsb" ? perdasNoXlsb(p) : formato === "ods" ? perdasNoOds(p) : [];
     if (perdas.length) {
       const r = await this.#escolher("Salvar como", `O formato .${formato} não guarda: ${perdas.join(", ")}. O arquivo de agora continua com tudo.`, [`Salvar .${formato} assim mesmo`, "Cancelar"]);
@@ -5083,12 +5276,60 @@ export class VisualizadorPlanilha {
     return true;
   }
 
+  /** Salva um .xlsx que qualquer um abre para ler, mas pede a senha para modificar (como o Excel: não é criptografia). */
+  async salvarComSenhaParaModificar(senha?: string): Promise<boolean> {
+    const p = this.#planilha;
+    if (!p) return false;
+    let s = senha;
+    if (s === undefined) {
+      const a = await this.#perguntar("Senha para modificar (sem ela, o arquivo abre só para leitura; o conteúdo não fica cifrado):", "", false, true);
+      if (!a) return false;
+      const b = await this.#perguntar("Digite a senha de novo:", "", false, true);
+      if (b === null) return false;
+      if (a !== b) {
+        void this.#escolher("Senha para modificar", "As senhas não são iguais. Nada foi salvo.", ["OK"]);
+        return false;
+      }
+      s = a;
+    }
+    const antes = p.compartilhamento;
+    p.compartilhamento = await xmlSenhaDeModificar(s, this.#opcoes.autor ?? "");
+    try {
+      this.#entregar(this.exportar("xlsx"), this.#nomeDoArquivo.replace(/\.[^.]+$/, "") + (p.macros ? ".xlsm" : ".xlsx"), "xlsx");
+    } finally {
+      p.compartilhamento = antes; // só a cópia salva tem a senha
+    }
+    return true;
+  }
+
+  /** Arquivo com senha para modificar (ou "somente leitura recomendado"): pergunta antes de deixar editar. */
+  async #perguntarSeModifica(): Promise<void> {
+    const p = this.#planilha;
+    const restricao = p && restricaoDeModificar(p);
+    if (!p || !restricao || !this.#editavel) return;
+    this.definirEditavel(false);
+    const ler = "Só ler";
+    if (!restricao.temSenha) {
+      const r = await this.#escolher("Somente leitura recomendado", "Quem salvou este arquivo recomenda abrir só para ler, a não ser que você precise mudar algo.", [ler, "Editar"]);
+      if (r === "Editar" && this.#planilha === p) this.definirEditavel(true);
+      return;
+    }
+    let pergunta = "Este arquivo pede uma senha para modificar. Senha (cancele para abrir só para leitura):";
+    for (;;) {
+      const senha = await this.#perguntar(pergunta, "", false, true);
+      if (senha === null || this.#planilha !== p) return;
+      if (await senhaDeModificarConfere(p, senha)) break;
+      pergunta = "A senha está incorreta. Tente de novo (maiúsculas e minúsculas contam):";
+    }
+    this.definirEditavel(true);
+  }
+
   #entregar(bytes: Uint8Array, nome: string, formato: string): void {
     if (this.#opcoes.aoSalvar) {
       this.#opcoes.aoSalvar(bytes, nome);
       return;
     }
-    const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: formato === "xls" ? "application/vnd.ms-excel" : formato === "xlsb" ? "application/vnd.ms-excel.sheet.binary.macroEnabled.12" : formato === "ods" ? "application/vnd.oasis.opendocument.spreadsheet" : formato === "xlsx" ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : formato === "csv" ? "text/csv" : "text/tab-separated-values" }));
+    const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: formato === "xls" ? "application/vnd.ms-excel" : formato === "xlsb" ? "application/vnd.ms-excel.sheet.binary.macroEnabled.12" : formato === "ods" ? "application/vnd.oasis.opendocument.spreadsheet" : formato === "xlsx" ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : formato === "html" ? "text/html" : formato === "csv" ? "text/csv" : "text/tab-separated-values" }));
     const a = document.createElement("a");
     a.href = url;
     a.download = nome;
@@ -5196,6 +5437,7 @@ export class VisualizadorPlanilha {
         const motivo = this.alinharObjetos(como);
         if (motivo) void this.#escolher("Alinhar", motivo, ["OK"]);
       },
+      novaJanela: () => void (this.#segunda ? this.fecharNovaJanela() : this.novaJanela()),
       protegerPasta: () => void this.alternarProtecaoDaPasta(),
       bloquearCelulas: () => {
         // com a aba protegida, liberar células seria um jeito de driblar a proteção
@@ -6637,7 +6879,7 @@ export class VisualizadorPlanilha {
         const cx = tela.getContext("2d");
         if (!cx) continue;
         cx.scale(k, k);
-        desenharGrafico(cx, g, dadosDoGrafico(p, this.#abaAtual, g), { x: 0, y: 0, w: g.largura, h: g.altura }, cores, fmt);
+        desenharGrafico(cx, g, dadosDoGrafico(p, p.abas.indexOf(aba), g), { x: 0, y: 0, w: g.largura, h: g.altura }, cores, fmt);
         saida.push({ l: g.l, c: g.c, dx: g.dx, dy: g.dy, largura: g.largura, altura: g.altura, src: tela.toDataURL("image/png") });
       } catch {
         // um gráfico que não desenha não impede a impressão do resto
@@ -6659,7 +6901,7 @@ export class VisualizadorPlanilha {
       return { l: x.l, c: x.c, dx: x.dx - folga, dy: x.dy - folga, largura: larg, altura: alt, src: tela.toDataURL("image/png") };
     };
     // formas por baixo das imagens e dos gráficos, como na tela
-    const formas = this.#formasDa(aba).flatMap((o) => {
+    const formas = this.#formasDa(aba).filter((o) => !o.forma.oculto).flatMap((o) => {
       const folga = (o.forma.geometria === "wedgeRectCallout" ? o.altura * 0.13 + 2 : ehLinha(o.forma) ? 4 + o.forma.espessura * 3 : o.forma.espessura + 1) + (o.forma.rotacao ? Math.max(o.largura, o.altura) / 2 : 0) + alcanceDaSombra(o.forma);
       return pintar(o, o.largura, o.altura, folga, (cx) => desenharForma(cx, o.forma, { x: 0, y: 0, w: o.largura, h: o.altura }, pilhaDeFonte("Calibri"))) ?? [];
     });

@@ -4,15 +4,16 @@ import { lerHtml, lerXml2003 } from "./htmlxml";
 import type { Planilha } from "./model";
 import { lerOds } from "./ods";
 import { ehOle, lerXls } from "./xls";
+import { lerSylk } from "./sylk";
 import { lerXlsb } from "./xlsb";
 import { lerXlsx, type OpcoesLeitura } from "./xlsx";
 import { descriptografar, estaCriptografado, SenhaNecessaria } from "./senha";
 
 /** Abre qualquer formato que o Excel abre (e que já sabemos ler): o conteúdo decide, a extensão só desempata. */
 
-export type Formato = "xlsx" | "xls" | "ods" | "csv" | "tsv" | "html" | "xml2003" | "xlsb";
+export type Formato = "xlsx" | "xls" | "ods" | "csv" | "tsv" | "html" | "xml2003" | "xlsb" | "sylk";
 
-export const EXTENSOES_DE_PLANILHA = ["xlsx", "xlsm", "xltx", "xltm", "xlsb", "xls", "xlt", "ods", "csv", "tsv", "tab", "txt", "prn", "htm", "html", "xml"];
+export const EXTENSOES_DE_PLANILHA = ["xlsx", "xlsm", "xltx", "xltm", "xlsb", "xls", "xlt", "ods", "csv", "tsv", "tab", "txt", "prn", "htm", "html", "xml", "slk"];
 
 const extensao = (nome?: string): string => (nome ?? "").toLowerCase().replace(/^.*\./, "");
 
@@ -51,6 +52,8 @@ export function detectarFormato(bytes: Uint8Array, nome?: string): Formato | nul
     return null;
   }
   if (/^<(!doctype html|html|table|head|body|meta)/.test(inicio)) return "html";
+  // ID;P é a primeira linha de todo SYLK (o Excel também decide por ela)
+  if (/^id;p/.test(inicio)) return "sylk";
   const ext = extensao(nome);
   return ext === "tsv" || ext === "tab" ? "tsv" : "csv";
 }
@@ -72,6 +75,7 @@ export function lerArquivo(bytes: Uint8Array, opcoes: OpcoesArquivo = {}): Plani
     case "csv": return lerCsv(bytes, opcoes);
     case "tsv": return lerCsv(bytes, { ...opcoes, separador: "\t" });
     case "xlsb": return lerXlsb(bytes, opcoes);
+    case "sylk": return lerSylk(decodificarTexto(bytes), opcoes);
     default: throw new Error("Este arquivo não parece ser uma planilha.");
   }
 }

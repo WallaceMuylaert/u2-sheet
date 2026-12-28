@@ -40,7 +40,7 @@ declaram 282 prontos. O programa não foi aberto. **O U2 não tem tudo o que ele
 | Exibir | dividir a janela em painéis que rolam separados | A | [x] |
 | Exibir | modos de exibição personalizados, nova janela, da direita para a esquerda | B | [ ] |
 | Automação | gravar, editar e rodar macros próprias | B | [ ] |
-| Arquivo | exportar HTML, abrir SYLK, senha para modificar | B | [ ] |
+| Arquivo | exportar HTML, abrir SYLK, senha para modificar | B | [x] |
 | Idiomas | mais de 20 idiomas (a maioria só em parte; o U2 tem 3, completos) | B | [ ] |
 
 Ressalva: histograma, Pareto, caixa, treemap, explosão solar e funil são gravados no `.xlsx` como o gráfico comum mais parecido (o U2 reabre o original). Os que o Excel cria nesses tipos abrem e, sem mudança, voltam ao arquivo como vieram (falta o de mapa).
@@ -222,6 +222,18 @@ Coisas que funcionam pela metade ou de um jeito diferente do Excel. Cada uma vir
 | `.xls` com senha | abre (RC4, CryptoAPI e XOR) | [x] |
 | Minigráficos | acompanham copiar, recortar, colar e preencher | [x] |
 | `PIVOTBY` | subtotais por nível nas linhas e nas colunas, e ordem pelos valores | [x] |
+| Tabela dinâmica vinda do Excel | com algo que o U2 não reproduz (outros resumos, grupos de números, várias na mesma aba ou a aba com outras coisas), abre só com os valores | [ ] |
+| Segmentação, linha do tempo, vínculos com outros arquivos, controles e objetos incorporados, conexões de dados e gráficos desconhecidos | **não são gravados** ao salvar; o U2 avisa ao editar um arquivo que tem algum deles (guarde o original) | [ ] |
+| Análise | o problema do Solver não vai para o arquivo; previsão, resumo de cenários e análise de dados são valores, que não se atualizam sozinhos | [ ] |
+| Gráficos modernos | histograma, Pareto, caixa, treemap, explosão solar e funil são salvos como o gráfico comum mais parecido (no U2 voltam iguais); os que vêm do Excel, sem mudança, voltam como vieram | [ ] |
+| Gráfico de mapa | falta | [ ] |
+| Gráfico dinâmico | no Excel, é um gráfico comum | [ ] |
+| Ortografia e sinônimos | são listas pequenas; a opção `dicionario` liga um dicionário completo | [ ] |
+| Formatos antigos | não abre Excel 4 e anteriores; não grava `.xls` com senha; matrizes literais dos `.xls` e `.xlsb` não são lidas | [ ] |
+| `.ods` | formas e minigráficos não são gravados | [ ] |
+| Fontes no Linux | sem a Calibri, usa a Carlito (de mesma medida), se houver acesso ao Google Fonts | [ ] |
+| Página da Web | é uma cópia para ver: o U2 não a lê de volta com fórmulas nem gráficos | [ ] |
+| Senha para modificar | como no Excel, é um pedido de senha, não criptografia: quem tem o arquivo consegue ler tudo | [ ] |
 | Arquivos gravados pelo U2 | nada conferido ainda no Excel 365 de verdade (lista em [TESTES-MANUAIS.md](TESTES-MANUAIS.md)) | [ ] |
 
 ## Plano para os 100% (e além)

@@ -176,6 +176,8 @@ export interface Grafico {
 
 export interface Aba {
   nome: string;
+  /** Como a aba fica em cada modo de exibição personalizado (`Planilha.vistas`). Lista trocada por inteiro. */
+  vistas?: VistaDaAba[] | undefined;
   /** Plano de fundo: a imagem se repete atrás das células; não é impressa (como no Excel). */
   fundoImagem?: { mime: string; dados: Uint8Array } | undefined;
   /** Aba oculta: não aparece na barra de abas, mas os dados continuam (e são gravados). */
@@ -294,6 +296,7 @@ export interface NomeDefinido {
 }
 
 import type { Papel } from "./papel";
+import type { VistaDaAba } from "./vistas";
 
 export interface ConfigImpressao {
   paisagem?: boolean | undefined;
@@ -338,6 +341,10 @@ export interface Planilha {
   temaXml?: string | undefined;
   /** Proteção da estrutura da pasta (`workbookProtection`), devolvida ao salvar. */
   protecao?: string | undefined;
+  /** `<fileSharing …/>`: senha para modificar, ou "somente leitura recomendado". */
+  compartilhamento?: string | undefined;
+  /** Modos de exibição personalizados; o que cada aba mostra em cada um fica em `Aba.vistas`. */
+  vistas?: Array<{ id: string; nome: string }> | undefined;
   /** Cálculo manual (Fórmulas → Opções de cálculo): as fórmulas só são refeitas com F9. */
   calculoManual?: true | undefined;
   /** O que o arquivo tinha e que o U2 não grava, em palavras (ex.: "tabela dinâmica"). */
