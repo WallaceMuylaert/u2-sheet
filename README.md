@@ -192,7 +192,7 @@ Um gráfico na divisa de duas páginas pode ser cortado pelo navegador.
 - **.csv / .tsv / .txt**: separador e codificação (UTF-8, UTF-16, Windows-1252) descobertos sozinhos; linha `sep=`; zero à esquerda e números longos (CPF, processo) ficam como texto.
 - **HTML com tabela** e **Planilha XML 2003** (o "xls" que muitos sistemas exportam).
 
-Salvar: CSV/TSV voltam como CSV/TSV (UTF-8 com BOM, para o Excel ler os acentos); os demais formatos são salvos como `.xlsx` (Início → Salvar como também grava `.xls`, `.xlsb` e `.ods`, avisando o que o formato não guarda). Arquivos abertos como `.ods` voltam como `.ods`. Arquivos com senha para abrir (`.xlsx` e `.xls`) pedem a senha; ao salvar, a senha vale para o `.xlsx`.
+Salvar: CSV/TSV voltam como CSV/TSV (UTF-8 com BOM, para o Excel ler os acentos); os demais formatos são salvos como `.xlsx` (**Salvar como**, ou Ctrl+Shift+S, escolhe o nome e também grava `.xls`, `.xlsb` e `.ods`, avisando o que o formato não guarda). Arquivos abertos como `.ods` voltam como `.ods`. Arquivos com senha para abrir (`.xlsx` e `.xls`) pedem a senha; ao salvar, a senha vale para o `.xlsx`.
 
 ## Arquivos grandes e desempenho
 
@@ -212,11 +212,11 @@ Se o arquivo passar de `maxCelulas`, só uma parte é carregada e aparece um avi
 - **Tela estreita:** abaixo de 640 px de largura do componente (não da página), ou com o celular deitado, a faixa vira uma linha com os comandos mais usados e um botão para os outros, os menus sobem de baixo, os diálogos ocupam a largura toda e, com o teclado aberto, a célula em edição continua à vista. `compacto: true | false | "auto"` força ou desliga. Para respeitar o recorte da câmera, use `viewport-fit=cover` na página: `<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">`.
 - Testado em celular simulado; falta conferir em aparelhos de verdade ([lista](docs/CELULAR.md)).
 - **Leitor de tela:** como a grade é um canvas, uma região invisível anuncia a célula ativa (endereço, valor, fórmula, nota, link, lista suspensa e intervalo selecionado). Testado pelo texto anunciado; falta testar com NVDA ou VoiceOver.
-- Tudo funciona pelo teclado. **Teclas de acesso** da faixa: Alt (ou F10) mostra a letra de cada guia (C Início, T Inserir, S Dados, U Fórmulas, R Revisão, P Layout, K Exibir); a letra abre a guia e mostra a de cada botão; Esc volta.
+- Tudo funciona pelo teclado. **Teclas de acesso** da faixa: Alt (ou F10) mostra a letra de cada guia (C Início, T Inserir, S Dados, U Fórmulas, R Revisão, P Layout, K Exibir, V Desenvolvedor); a letra abre a guia e mostra a de cada botão; Esc volta.
 
 ## Faixa de ferramentas, tema e tela de carregamento
 
-Com `faixa: true` aparece a faixa de opções: **Início**, **Inserir** (gráficos, imagem, formas, caixa de texto, minigráficos, tabela, link, nota), **Dados** (classificar, filtro, validação, localizar, subtotal, relâmpago), **Fórmulas** (AutoSoma, nomes, precedentes e dependentes), **Revisão** (notas, comentários, proteção), **Layout** (impressão, congelar, ocultar) e **Exibir** (zoom de 25% a 400%, grade, cabeçalhos, barra de fórmulas, tema, idioma).
+Com `faixa: true` aparece a faixa de opções. **Desfazer, Refazer, Salvar e Salvar como** ficam ao lado das guias, à mão em qualquer uma: **Início** (fonte, alinhamento, número, formatação condicional, tabela, estilos, classificar e localizar), **Inserir** (gráficos, imagem, formas, equação, WordArt, desenho, minigráficos, tabela, link), **Dados** (classificar, filtro, validação, subtotal, relâmpago, hipóteses, previsão, Solver), **Fórmulas** (AutoSoma, nomes, precedentes e dependentes), **Revisão** (notas, comentários, proteção, ortografia, acessibilidade), **Layout** (impressão, congelar, ocultar, cores e fontes do tema), **Exibir** (zoom de 25% a 400%, grade, cabeçalhos, barra de fórmulas, tema, idioma) e **Desenvolvedor** (macros e controles). Os botões encolhem conforme a largura, sem sair da tela.
 
 ![Faixa de ferramentas, aba Exibir](docs/faixa-exibir.png)
 

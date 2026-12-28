@@ -11,6 +11,8 @@ Segue [Versionamento Semântico](https://semver.org/lang/pt-BR/). Enquanto a ver
 
 ### Mudou
 
+- **Faixa reorganizada:** ícones com cor, todos os grupos na mesma altura e nomes em até duas linhas. Formatação condicional, Formatar como tabela, Estilos de célula e Localizar viraram botões grandes no Início, e o recuo ganhou botões próprios.
+- **Desfazer, Refazer, Salvar e Salvar como** ficam ao lado das guias, visíveis em qualquer uma.
 - A demonstração abre com uma planilha nova: painel de vendas e um simulador de financiamento com barras de rolagem, equação e gráfico.
 - README e página do npm com imagens novas e o que entrou desde a 0.7.0.
 

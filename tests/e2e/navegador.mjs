@@ -934,14 +934,12 @@ await secao("Recuo e orientação do texto", async () => {
   await p.evaluate(() => window.__v.definirCelula(21, 9, "texto"));
   await clicar(p, 21, 9);
   const est = () => p.evaluate(() => { const c = window.__v.planilha.abas[0].celulas.get("21,9"); const e = window.__v.planilha.estilos[c.estilo]; return { recuo: e.recuo, rotacao: e.rotacao, h: e.alinhamentoH }; });
-  await p.getByRole("button", { name: "Orientação e recuo do texto" }).click();
   await p.getByRole("button", { name: "Aumentar recuo", exact: true }).click();
   const a = await est();
   ok(a.recuo === 1 && a.h === "left", `aumentar o recuo alinha à esquerda (${JSON.stringify(a)})`);
-  await p.getByRole("button", { name: "Orientação e recuo do texto" }).click();
   await p.getByRole("button", { name: "Diminuir recuo", exact: true }).click();
   ok((await est()).recuo === undefined, "diminuir o recuo até zero tira o recuo");
-  await p.getByRole("button", { name: "Orientação e recuo do texto" }).click();
+  await p.getByRole("button", { name: "Orientação do texto" }).click();
   await p.getByRole("button", { name: "Girar texto para cima", exact: true }).click();
   ok((await est()).rotacao === 90, "girar o texto para cima");
   await p.keyboard.press("Control+z");
@@ -949,6 +947,32 @@ await secao("Recuo e orientação do texto", async () => {
   // a faixa continua cabendo em 1200 px com o botão novo
   const larg = await p.evaluate(() => { const f = document.querySelector("[role=application]").closest("div").parentElement; return [document.documentElement.scrollWidth, innerWidth]; });
   ok(larg[0] <= larg[1], `a página não ganha rolagem lateral (${larg})`);
+  ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
+  await p.close();
+});
+
+await secao("Faixa organizada", async () => {
+  const p = await abrir();
+  await p.setViewportSize({ width: 1400, height: 800 });
+  await p.waitForTimeout(150);
+  const alturas = new Set();
+  for (const g of await p.locator("[data-u2-guias] button").all()) {
+    await g.click();
+    alturas.add((await p.locator("[data-u2-cartao]").boundingBox()).height);
+    ok(await p.getByRole("button", { name: "Salvar como", exact: true }).isVisible(), `Salvar como à mão em ${await g.textContent()}`);
+  }
+  ok(alturas.size === 1, `todas as guias têm a mesma altura (${[...alturas]})`);
+  await p.locator("[data-u2-guias] button").first().click();
+  const caixas = await Promise.all(["Formatação condicional", "Formatar como tabela", "Estilos de célula", "Classificar e filtrar", "Localizar e selecionar"].map((name) => p.getByRole("button", { name, exact: true }).boundingBox()));
+  ok(caixas.every((c) => c.y === caixas[0].y && c.height === caixas[0].height), "os botões grandes do Início ficam na mesma linha");
+  await p.setViewportSize({ width: 390, height: 800 });
+  await p.waitForTimeout(200);
+  await p.getByRole("button", { name: "Mais comandos" }).click();
+  ok(await p.locator("[data-u2-folha]").getByRole("button", { name: "Salvar como", exact: true }).isVisible(), "no celular, Salvar como fica no Início da folha");
+  if (process.env.FOTOS) await p.screenshot({ path: `${process.env.FOTOS}/faixa-celular.png` });
+  await p.setViewportSize({ width: 1200, height: 800 });
+  await p.waitForTimeout(200);
+  ok((await p.getByRole("button", { name: "Salvar como", exact: true }).count()) === 1, "e volta para o lado das guias na tela larga");
   ok(p.erros.length === 0, `sem erros no console ${p.erros.join(" | ")}`);
   await p.close();
 });
@@ -1180,8 +1204,7 @@ await secao("Estilos de célula", async () => {
   const p = await abrir();
   await p.evaluate(() => window.__v.definirCelula(22, 4, "ok"));
   await clicar(p, 22, 4);
-  await p.getByRole("button", { name: "Formatar", exact: true }).click();
-  await p.getByRole("button", { name: "Estilos de célula…" }).click();
+  await p.getByRole("button", { name: "Estilos de célula", exact: true }).click();
   await p.getByRole("button", { name: "Bom", exact: true }).click();
   const e = await celula(p, 22, 4);
   ok(e?.estilo?.fundo?.toUpperCase() === "#C6EFCE" && e?.estilo?.cor?.toUpperCase() === "#006100", "o estilo Bom pinta a célula");
@@ -2285,9 +2308,10 @@ await secao("Vitrine da demonstração", async () => {
   const antes = await parcela();
   ok(Math.abs(antes - 2934.93) < 0.01, `a parcela é a do PGTO (${antes})`);
   ok((await p.evaluate(() => window.__v.planilha.abas[1].controles?.length)) === 3, "as três barras de rolagem vieram do arquivo");
-  await p.mouse.move(518, 309);
+  const y = (await p.locator("[data-u2-area]").boundingBox()).y + 141;
+  await p.mouse.move(518, y);
   await p.mouse.down();
-  await p.mouse.move(620, 309, { steps: 4 });
+  await p.mouse.move(620, y, { steps: 4 });
   await p.mouse.up();
   await p.waitForTimeout(100);
   ok((await parcela()) > antes * 1.5, "arrastar a barra do valor aumenta a parcela");
@@ -2819,7 +2843,7 @@ await secao("Início: inserir células, série, ir para especial, regras e mescl
   await c.getByRole("button", { name: "OK" }).click();
   ok((await celula(p, 3, 0)).valor === 16 && !(await celula(p, 4, 0)), "Série vai de 5 em 5 até o limite");
   await p.keyboard.press("Control+z");
-  await p.getByRole("button", { name: "Classificar e filtrar" }).click();
+  await p.getByRole("button", { name: "Localizar e selecionar" }).click();
   await p.getByText("Ir para especial…", { exact: true }).click();
   c = caixaDe(p, "Ir para especial");
   await c.getByLabel("Selecionar").selectOption("textos");

@@ -36,7 +36,7 @@ ${C} [data-u2-guias]{overflow-x:auto;padding:0!important;flex:none;scrollbar-wid
 ${C} [data-u2-guias] button{min-height:44px;padding:0 14px!important;font-size:15px!important;flex:none}
 ${C} [data-u2-cartao]{flex-wrap:wrap;gap:0;overflow:hidden auto!important;border-width:1px 0 0!important;border-radius:0!important;padding:0 8px!important;min-height:0!important;align-content:flex-start}
 ${C} [data-u2-cartao]>div{flex-wrap:wrap;width:100%;border-right:none!important;border-bottom:1px solid var(--pl-borda);padding:4px 0!important}
-${C} [data-u2-cartao]>div div{flex-direction:row!important;flex-wrap:wrap}
+${C} [data-u2-cartao]>div div{flex-direction:row!important;justify-content:flex-start!important;flex-wrap:wrap}
 ${C} [data-u2-cartao] button{min-width:44px!important;min-height:44px;font-size:14px!important}
 ${C} [data-u2-cartao] button [data-rotulo]{font-size:13px!important}
 
