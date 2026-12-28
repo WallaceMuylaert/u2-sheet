@@ -341,6 +341,8 @@ export function perdasNoOds(p: Planilha): string[] {
     if (a.condicionais?.some((x) => !["cellIs", "expression", "colorScale", "dataBar", "iconSet"].includes(x.tipo))) r.add("algumas regras de formatação condicional (texto, datas, acima da média, 10 maiores…)");
     if (a.preservado?.formas?.length) r.add("formas e caixas de texto");
     if (a.preservado?.sparklines?.length) r.add("minigráficos");
+    if (a.cenarios) r.add("cenários");
+    if (a.tabelasDeDados?.length) r.add("tabelas de dados (ficam os resultados)");
     if (a.preservado?.protecao) r.add("proteção");
   }
   return [...r];

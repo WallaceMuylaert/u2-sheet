@@ -184,6 +184,9 @@ export interface Aba {
   congelarColunas: number;
   /** Janela dividida em painéis que rolam separados (não vale junto com os congelados). */
   dividir?: Divisao | undefined;
+  /** Listas trocadas por inteiro, nunca mexidas no lugar. */
+  tabelasDeDados?: TabelaDeDados[] | undefined;
+  cenarios?: Cenario[] | undefined;
   ocultaLinhas: Set<number>;
   ocultaColunas: Set<number>;
   /** Nível de agrupamento de cada linha e coluna (1 a 7); o que não está no mapa está fora de grupos. */
@@ -220,6 +223,22 @@ export interface FaixaDeEstilo {
 }
 
 /** Partes do arquivo guardadas para não se perderem ao salvar. Os textos são XML do próprio arquivo. */
+/** Tabela de dados: os resultados (`ref`) são refeitos trocando as células de entrada. Endereços desta aba. */
+export interface TabelaDeDados {
+  ref: string;
+  /** Recebe os valores da linha de cima. */
+  linha?: string | undefined;
+  /** Recebe os valores da coluna da esquerda. */
+  coluna?: string | undefined;
+}
+
+export interface Cenario {
+  nome: string;
+  comentario?: string | undefined;
+  /** `valor` como fica no arquivo: ponto decimal. */
+  celulas: Array<{ ref: string; valor: string }>;
+}
+
 /** Medidas em px sem zoom. */
 export interface Divisao {
   /** Largura do painel da esquerda e altura do de cima (0 = sem divisão naquele sentido). */

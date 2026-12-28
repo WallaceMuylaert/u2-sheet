@@ -21,6 +21,7 @@ import { comandoSubtotais } from "./subtotais";
 import { aprenderPadrao, preencherComPadrao } from "./relampago";
 import { cabeReferencia, referenciasDaFormula, textoDaReferencia } from "./apontar";
 import { carregarFonte, fontesDoComputador, permissaoDeFontesConcedida, pilhaDeFonte, podeLerFontesDoComputador } from "./fontes";
+import { excluirTabelaDeDados, tabelaDeDadosEm } from "./hipoteses";
 import { dividirCabecalho, juntarCabecalho, type PartesDoTexto } from "./cabecalho";
 import { acharNome, comandoDefinirNome, comandoExcluirNome, comandoRenomearNome, erroDeRenomear, destinoDoNome, erroDoNomeDefinido, refDoIntervalo } from "./nomes";
 import { abasVisiveis, comandoOcultarAba, abaVazia, comandoDuplicarAba, comandoExcluirAba, comandoMoverAba, comandoNovaAba, comandoRenomearAba, corDaAba, erroDoNome, nomeLivre, nomeLivreComo } from "./abas";
@@ -3861,6 +3862,18 @@ export class VisualizadorPlanilha {
   #matrizPermite(c: Comando): boolean {
     if (!c.afetadas?.length || c.rotulo === "Fórmula matricial") return true;
     for (const { aba, chaves } of c.afetadas) {
+      const p = this.#planilha!;
+      if (aba.tabelasDeDados && !c.soEstilo) {
+        for (const k of chaves) {
+          const v = k.indexOf(",");
+          const t = tabelaDeDadosEm(p, aba, +k.slice(0, v), +k.slice(v + 1));
+          if (!t) continue;
+          void this.#escolher("Tabela de dados", "Estes resultados são refeitos pela tabela de dados e não podem ser mudados à mão.", ["Excluir tabela de dados", "Cancelar"]).then((r) => {
+            if (r === "Excluir tabela de dados" && aba.tabelasDeDados?.includes(t)) this.#executar(excluirTabelaDeDados(p, aba, t));
+          });
+          return false;
+        }
+      }
       const tocadas = new Set(chaves);
       for (const k of chaves) {
         const v = k.indexOf(",");

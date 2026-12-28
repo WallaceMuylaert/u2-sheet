@@ -290,7 +290,7 @@ O `e2e` precisa do `npm run dev -- --port 5199` ligado e de `PLAYWRIGHT_CHROMIUM
 
 ## O que ainda não tem
 
-- **Análise:** cenários, Solver, tabela de dados e previsão.
+- **Análise:** o problema do Solver não vai para o arquivo; previsão, resumo de cenários e análise de dados são valores, que não se atualizam sozinhos.
 - **Gráficos:** histograma, Pareto, caixa, treemap, explosão solar e funil são salvos no `.xlsx` como o gráfico comum mais parecido (no U2 voltam iguais). Os que o Excel cria nesses tipos abrem e, sem mudança, voltam como vieram. Falta o gráfico de mapa. O gráfico dinâmico, no Excel, é um gráfico comum.
 - **Objetos:** equação, WordArt, ícones, desenho à mão e caixas de seleção.
 - **Revisão e exibição:** ortografia, verificar acessibilidade e gravar macros.

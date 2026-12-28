@@ -338,6 +338,17 @@ function lerAba(nome: string, xmlCompleto: string, { compartilhadas, estilos, re
           if (filas >= 1 && cols >= 1 && filas * cols > 1 && filas * cols <= 1_000_000) derrameLido = { filas, cols };
         }
       }
+      if (attr(ef, "t") === "dataTable") {
+        // tabela de dados do Excel: uma célula traz a definição; as outras, só o valor
+        const [ref, r1, r2] = [attr(ef, "ref"), attr(ef, "r1"), attr(ef, "r2")];
+        const duas = /^(1|true)$/.test(attr(ef, "dt2D") ?? "");
+        const naLinha = /^(1|true)$/.test(attr(ef, "dtr") ?? "");
+        const celula = /^[A-Z]{1,3}\d{1,7}$/;
+        if (ref && /^[A-Z]{1,3}\d{1,7}(:[A-Z]{1,3}\d{1,7})?$/.test(ref) && r1 && celula.test(r1) && (!duas || (r2 && celula.test(r2)))) {
+          (aba.tabelasDeDados ??= []).push({ ref, linha: duas || naLinha ? r1 : undefined, coluna: duas ? r2! : naLinha ? undefined : r1 });
+        }
+        f = undefined;
+      }
       if (attr(ef, "t") === "shared") {
         const si = attr(ef, "si") ?? "";
         const m = mestres.get(si);
@@ -402,6 +413,16 @@ function lerAba(nome: string, xmlCompleto: string, { compartilhadas, estilos, re
     }
   }
 
+  const cenarios = els(primeiro(xml, "scenarios")?.miolo ?? "", "scenario").flatMap((s) => {
+    const celulas = els(s.miolo, "inputCells").flatMap((x) => {
+      const ref = attr(x, "r");
+      return ref && /^[A-Z]{1,3}\d{1,7}$/.test(ref) ? [{ ref, valor: decodificar(attr(x, "val") ?? "") }] : [];
+    });
+    const nome = decodificar(attr(s, "name") ?? "");
+    const comentario = decodificar(attr(s, "comment") ?? "");
+    return nome && celulas.length ? [{ nome, celulas, ...(comentario ? { comentario } : {}) }] : [];
+  });
+  if (cenarios.length) aba.cenarios = cenarios;
   guardarPreservado(aba, preservado);
   if (dinamica) aba.dinamica = dinamica;
   for (const m of els(xml, "mergeCell")) {

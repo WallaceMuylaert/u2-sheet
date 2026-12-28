@@ -29,7 +29,7 @@ declaram 282 prontos. O programa não foi aberto. **O U2 não tem tudo o que ele
 | Fórmulas | janela Inserir função, mostrar fórmulas, verificação de erros, cálculo manual, criar nomes a partir da seleção | A | [x] |
 | Fórmulas | avaliar fórmula, janela de inspeção | M | [x] |
 | Dados | Atingir meta, filtro avançado, consolidar, circular dados inválidos | A | [x] |
-| Dados | cenários, tabela de dados, planilha de previsão, Solver, análise de dados | M | [ ] |
+| Dados | cenários, tabela de dados, planilha de previsão, Solver, análise de dados | M | [x] |
 | Inserir | criar rosca, histograma, Pareto, caixa, treemap, explosão solar, funil e ações; gráficos recomendados e gráfico dinâmico | A | [x] |
 | Inserir | caixa de seleção na célula, símbolo, ícones, segmentação de tabela | M | [ ] |
 | Inserir | equação, WordArt, desenho à mão, botão, controle giratório e barra de rolagem | B | [ ] |

@@ -54,6 +54,8 @@ export function perdasNoXlsb(p: Planilha): string[] {
     if (a.comentarios?.size) r.add("notas");
     if (a.links?.size) r.add("links");
     if (a.preservado?.sparklines?.length) r.add("minigráficos");
+    if (a.cenarios) r.add("cenários");
+    if (a.tabelasDeDados?.length) r.add("tabelas de dados (ficam os resultados)");
   }
   if (p.macros) r.add("macros");
   return [...r];

@@ -105,3 +105,28 @@ export function marcador(rotulo: string, ligado: boolean): { el: HTMLLabelElemen
   el.append(campo, rotulo);
   return { el, campo };
 }
+
+export const nota = (t: string): HTMLElement => {
+  const d = document.createElement("div");
+  d.textContent = tr(t);
+  d.style.opacity = "0.8";
+  return d;
+};
+export const campoDe = (rotulo: string, valor: string, dica = ""): { el: HTMLElement; campo: HTMLInputElement } => {
+  const campo = texto(valor);
+  campo.placeholder = dica;
+  return { el: comRotulo(tr(rotulo), campo), campo };
+};
+export const listaDe = (rotulo: string, opcoes: Array<[string, string]>, valor: string): { el: HTMLElement; campo: HTMLSelectElement } => {
+  const campo = lista(opcoes.map(([v, t]) => [v, tr(t)]), valor);
+  return { el: comRotulo(tr(rotulo), campo), campo };
+};
+export const botaoSimples = (rotulo: string, f: () => void): HTMLButtonElement => {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = tr(rotulo);
+  Object.assign(b.style, ESTILO_CAMPO, { cursor: "pointer", padding: "4px 12px" });
+  b.addEventListener("click", f);
+  return b;
+};
+export const marca = (rotulo: string, ligado: boolean): ReturnType<typeof marcador> => marcador(tr(rotulo), ligado);

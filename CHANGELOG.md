@@ -2,6 +2,16 @@
 
 Segue [Versionamento Semântico](https://semver.org/lang/pt-BR/). Enquanto a versão começa com `0.`, a API pode mudar entre versões.
 
+## [0.7.3] - 2026-12-28
+
+### Novo
+
+- **Cenários** (Dados → Hipóteses): guarda conjuntos de valores com nome, troca de um para outro e monta um resumo com uma coluna por cenário. Vão e voltam no `.xlsx`.
+- **Tabela de dados** com uma ou duas entradas: mostra o resultado de uma fórmula para vários valores e se refaz sozinha. Vai e volta no `.xlsx` como a do Excel.
+- **Planilha de previsão:** continua uma série de datas e valores, acha a sazonalidade e mostra a faixa de confiança, com gráfico.
+- **Solver** (Dados → Análise): maior, menor ou um valor certo, com restrições (≤, ≥, =, inteiro, binário). Em problema linear, a solução é a melhor que existe; nos outros, é uma boa solução, e a janela diz isso.
+- **Análise de dados:** estatística descritiva, correlação, covariância, regressão, anova de um fator, testes t e F, média móvel, suavização, ordem e percentil, amostragem e números aleatórios. Contas conferidas com o SciPy.
+
 ## [0.7.2] - 2026-12-28
 
 ### Novo

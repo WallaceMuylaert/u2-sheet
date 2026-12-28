@@ -12,7 +12,7 @@ function recolhidaAbaixo(aba: Aba, eixo: Eixo, k: number): boolean {
 }
 import { indiceParaColuna } from "./xlsx";
 import { ancoraDePosicao, CABECALHO_X, CABECALHO_Y } from "./grafico";
-import type { Aba, Borda, Celula, Divisao, Estilo, Planilha } from "./model";
+import type { Aba, Borda, Celula, Divisao, Estilo, Planilha, TabelaDeDados } from "./model";
 import { precisaDeMarcaDinamica } from "./formulas";
 import { FORMATOS_EMBUTIDOS } from "./numfmt";
 import { xmlCondicionais } from "./condicionalXlsx";
@@ -137,13 +137,16 @@ function xmlAba(aba: Aba, compartilhadas: Map<string, number>, lista: string[], 
   // o resumo (a linha depois do grupo) também precisa existir: é nela que o Excel guarda `collapsed`
   for (const l of aba.nivelLinhas?.keys() ?? []) for (const k of [l, l + 1]) if (!porLinha.has(k)) porLinha.set(k, []);
 
+  const dados = new Map((aba.tabelasDeDados ?? []).map((t) => [t.ref.split(":")[0]!, t]));
   const linhas = [...porLinha.keys()].sort((a, b) => a - b).map((l) => {
     const ht = aba.alturasLinhas.get(l);
     const cels = porLinha.get(l)!.sort((a, b) => a[0] - b[0]).map(([c, cel]) => {
       const ref = `${indiceParaColuna(c)}${l + 1}`;
       const dinamica = ehDinamica(cel);
       const s = `${cel.estilo ? ` s="${cel.estilo}"` : ""}${dinamica ? ' cm="1"' : ""}`;
-      const f = cel.formula !== undefined
+      const f = dados.has(ref)
+        ? xmlTabelaDeDados(dados.get(ref)!)
+        : cel.formula !== undefined
         ? (dinamica || cel.matriz) && (cel.derrame ?? cel.matriz ?? UMA).filas * (cel.derrame ?? cel.matriz ?? UMA).cols === 1
           ? `<f t="array" ref="${ref}">${escaparXml(cel.formula)}</f>`
           : (cel.derrame ?? cel.matriz)
@@ -192,7 +195,18 @@ function xmlAba(aba: Aba, compartilhadas: Map<string, number>, lista: string[], 
   const mesclas = aba.mesclagens.map((m) => `<mergeCell ref="${indiceParaColuna(m.c1)}${m.l1 + 1}:${indiceParaColuna(m.c2)}${m.l2 + 1}"/>`);
 
   const ajuste = ajusteDePagina(aba);
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet ${NS} ${NS_R}>${guardado?.corAba || ajuste || aba.codigoVba ? `<sheetPr${aba.codigoVba ? ` codeName="${escaparXml(aba.codigoVba)}"` : ""}>${guardado?.corAba ?? ""}${ajuste ? '<pageSetUpPr fitToPage="1"/>' : ""}</sheetPr>` : ""}<sheetViews><sheetView workbookViewId="0"${aba.mostrarGrade ? "" : ' showGridLines="0"'}${aba.dividir && !congelado ? ` topLeftCell="${cantoDaDivisao(aba, aba.dividir).cima}"` : ""}${guardado?.vista ?? ""}>${painel}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="${aba.alturaPadrao * 0.75}" defaultColWidth="${larguraEmCaracteres(aba.larguraPadrao)}"${nivelMaximo(aba, "linhas") ? ` outlineLevelRow="${nivelMaximo(aba, "linhas")}"` : ""}${nivelMaximo(aba, "colunas") ? ` outlineLevelCol="${nivelMaximo(aba, "colunas")}"` : ""}/>${cols.length ? `<cols>${cols.join("")}</cols>` : ""}<sheetData>${linhas.join("")}</sheetData>${guardado?.protecao ?? ""}${xmlFiltro(aba)}${mesclas.length ? `<mergeCells count="${mesclas.length}">${mesclas.join("")}</mergeCells>` : ""}${condicionais}${xmlValidacoes(aba.validacoes ?? [], (m) => `${indiceParaColuna(m.c1)}${m.l1 + 1}:${indiceParaColuna(m.c2)}${m.l2 + 1}`)}${links}${xmlPagina(aba)}${temDesenho ? '<drawing r:id="rId1"/>' : ""}${vml ? `<legacyDrawing r:id="${vml}"/>` : ""}${tabelas.length ? `<tableParts count="${tabelas.length}">${tabelas.map((id) => `<tablePart r:id="${id}"/>`).join("")}</tableParts>` : ""}${xmlExtensoes(guardado, xmlDinamica(aba))}</worksheet>`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet ${NS} ${NS_R}>${guardado?.corAba || ajuste || aba.codigoVba ? `<sheetPr${aba.codigoVba ? ` codeName="${escaparXml(aba.codigoVba)}"` : ""}>${guardado?.corAba ?? ""}${ajuste ? '<pageSetUpPr fitToPage="1"/>' : ""}</sheetPr>` : ""}<sheetViews><sheetView workbookViewId="0"${aba.mostrarGrade ? "" : ' showGridLines="0"'}${aba.dividir && !congelado ? ` topLeftCell="${cantoDaDivisao(aba, aba.dividir).cima}"` : ""}${guardado?.vista ?? ""}>${painel}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="${aba.alturaPadrao * 0.75}" defaultColWidth="${larguraEmCaracteres(aba.larguraPadrao)}"${nivelMaximo(aba, "linhas") ? ` outlineLevelRow="${nivelMaximo(aba, "linhas")}"` : ""}${nivelMaximo(aba, "colunas") ? ` outlineLevelCol="${nivelMaximo(aba, "colunas")}"` : ""}/>${cols.length ? `<cols>${cols.join("")}</cols>` : ""}<sheetData>${linhas.join("")}</sheetData>${guardado?.protecao ?? ""}${xmlCenarios(aba)}${xmlFiltro(aba)}${mesclas.length ? `<mergeCells count="${mesclas.length}">${mesclas.join("")}</mergeCells>` : ""}${condicionais}${xmlValidacoes(aba.validacoes ?? [], (m) => `${indiceParaColuna(m.c1)}${m.l1 + 1}:${indiceParaColuna(m.c2)}${m.l2 + 1}`)}${links}${xmlPagina(aba)}${temDesenho ? '<drawing r:id="rId1"/>' : ""}${vml ? `<legacyDrawing r:id="${vml}"/>` : ""}${tabelas.length ? `<tableParts count="${tabelas.length}">${tabelas.map((id) => `<tablePart r:id="${id}"/>`).join("")}</tableParts>` : ""}${xmlExtensoes(guardado, xmlDinamica(aba))}</worksheet>`;
+}
+
+function xmlCenarios(aba: Aba): string {
+  if (!aba.cenarios?.length) return "";
+  return `<scenarios current="0">${aba.cenarios.map((c) => `<scenario name="${escaparXml(c.nome.slice(0, 255))}" locked="1" count="${c.celulas.length}"${c.comentario ? ` comment="${escaparXml(c.comentario.slice(0, 255))}"` : ""}>${c.celulas.map((x) => `<inputCells r="${x.ref}" val="${escaparXml(x.valor)}"/>`).join("")}</scenario>`).join("")}</scenarios>`;
+}
+
+/** Marca da tabela de dados, na primeira célula dos resultados. */
+function xmlTabelaDeDados(t: TabelaDeDados): string {
+  const duas = !!t.linha && !!t.coluna;
+  return `<f t="dataTable" ref="${t.ref}" dt2D="${duas ? 1 : 0}" dtr="${t.linha ? 1 : 0}" r1="${t.linha ?? t.coluna}"${duas ? ` r2="${t.coluna}"` : ""}/>`;
 }
 
 /** Células do canto de cima de cada lado da divisão. */

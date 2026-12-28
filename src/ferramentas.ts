@@ -4,9 +4,10 @@ import {
   mudancasConsolidar, mudancasSerie, nomesDaSelecao, TIPOS_ESPECIAIS, type FuncaoConsolidar, type OpcoesSerie, type TipoEspecial,
 } from "./analise";
 import { comandoCorDaAba, corDaAba } from "./abas";
-import { comRotulo, cor, criarCaixa, ESTILO_CAMPO, linha, lista, marcador, texto } from "./caixa";
+import { botaoSimples, campoDe, comRotulo, cor, criarCaixa, ESTILO_CAMPO, linha, lista, listaDe, marca, nota, texto } from "./caixa";
 import { empurrarCelulas, mesclar, type Comando, type Mudanca } from "./edicao";
 import { analisar, formulaDeTela, formulaParaTela } from "./formulas";
+import { criarAnalise, type FerramentaDeAnalise } from "./ferramentasDados";
 import { dadosDoGrafico, desenharGrafico, graficoDaSelecao } from "./grafico";
 import { t as tr } from "./idioma";
 import { chave, type Aba, type Grafico, type Intervalo, type Planilha, type RegraCondicional, type TipoGrafico } from "./model";
@@ -23,7 +24,7 @@ export type Ferramenta =
   | "inserirCelulas" | "excluirCelulas" | "mesclarAtraves" | "regras" | "irParaEspecial" | "serie"
   | "inserirFuncao" | "verificarErros" | "nomesDaSelecao"
   | "atingirMeta" | "filtroAvancado" | "consolidar" | "circularInvalidos" | "limparCirculos"
-  | "graficosRecomendados" | "corDaAba" | "avaliarFormula" | "inspecao";
+  | "graficosRecomendados" | "corDaAba" | "avaliarFormula" | "inspecao" | FerramentaDeAnalise;
 
 export interface Anfitriao {
   readonly planilha: Planilha | null;
@@ -59,31 +60,6 @@ const deIntervalo = (i: Intervalo): string => (i.l1 === i.l2 && i.c1 === i.c2 ? 
 export function comandoJunto(rotulo: string, cs: Comando[]): Comando {
   return { rotulo, fazer: () => cs.forEach((c) => c.fazer()), desfazer: () => [...cs].reverse().forEach((c) => c.desfazer()) };
 }
-
-const nota = (t: string): HTMLElement => {
-  const d = document.createElement("div");
-  d.textContent = tr(t);
-  d.style.opacity = "0.8";
-  return d;
-};
-const campoDe = (rotulo: string, valor: string, dica = ""): { el: HTMLElement; campo: HTMLInputElement } => {
-  const campo = texto(valor);
-  campo.placeholder = dica;
-  return { el: comRotulo(tr(rotulo), campo), campo };
-};
-const listaDe = (rotulo: string, opcoes: Array<[string, string]>, valor: string): { el: HTMLElement; campo: HTMLSelectElement } => {
-  const campo = lista(opcoes.map(([v, t]) => [v, tr(t)]), valor);
-  return { el: comRotulo(tr(rotulo), campo), campo };
-};
-const botaoSimples = (rotulo: string, f: () => void): HTMLButtonElement => {
-  const b = document.createElement("button");
-  b.type = "button";
-  b.textContent = tr(rotulo);
-  Object.assign(b.style, ESTILO_CAMPO, { cursor: "pointer", padding: "4px 12px" });
-  b.addEventListener("click", f);
-  return b;
-};
-const marca = (rotulo: string, ligado: boolean): ReturnType<typeof marcador> => marcador(tr(rotulo), ligado);
 
 export function criarFerramentas(h: Anfitriao): (f: Ferramenta) => void {
   /** Abre uma caixa; `ok` roda no OK (erro lançado aparece na caixa, que continua aberta). */
@@ -695,6 +671,7 @@ export function criarFerramentas(h: Anfitriao): (f: Ferramenta) => void {
     inserirFuncao, verificarErros, nomesDaSelecao: criarNomes,
     atingirMeta: meta, filtroAvancado, consolidar, circularInvalidos: circular, limparCirculos: () => h.circular([]), corDaAba: corAba, avaliarFormula, inspecao,
     graficosRecomendados,
+    ...criarAnalise(h, { caixa, erro, lerNumero, lerArea, areaDeDados }),
   };
   return (f) => acoes[f]();
 }

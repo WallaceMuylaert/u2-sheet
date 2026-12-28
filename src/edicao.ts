@@ -577,6 +577,8 @@ interface FotoAba {
   links: Map<string, Link> | undefined;
   filtro: Filtro | undefined;
   preservado: Preservado | undefined;
+  tabelasDeDados: Aba["tabelasDeDados"];
+  cenarios: Aba["cenarios"];
   objetos: Array<[Flutuante, Partial<Pick<Grafico, "l" | "c" | "series" | "xmlOriginal">>]>;
 }
 
@@ -593,6 +595,8 @@ function foto(a: Aba): FotoAba {
     links: a.links ? new Map(a.links) : undefined,
     filtro: a.filtro,
     preservado: a.preservado,
+    tabelasDeDados: a.tabelasDeDados,
+    cenarios: a.cenarios,
     objetos: [...(a.graficos ?? []), ...(a.imagens ?? [])].map((o) => [o, o.tipo === "imagem" ? { l: o.l, c: o.c } : { l: o.l, c: o.c, series: o.series, xmlOriginal: o.xmlOriginal }]),
   };
 }
@@ -606,6 +610,8 @@ function restaurar(a: Aba, f: FotoAba): void {
   a.ocultaColunas = new Set(f.ocultaColunas);
   a.nivelLinhas = f.nivelLinhas ? new Map(f.nivelLinhas) : undefined;
   a.nivelColunas = f.nivelColunas ? new Map(f.nivelColunas) : undefined;
+  if (a.tabelasDeDados || f.tabelasDeDados) a.tabelasDeDados = f.tabelasDeDados;
+  if (a.cenarios || f.cenarios) a.cenarios = f.cenarios;
   a.congelarLinhas = f.congelarLinhas;
   a.congelarColunas = f.congelarColunas;
   a.linhas = f.linhas;
@@ -719,6 +725,13 @@ function ajustarFormulas(planilha: Planilha | undefined, aba: Aba, eixo: "l" | "
   }
   if (!banda) for (const a of planilha.abas) if (a.preservado) a.preservado = deslocarFormulasPreservadas(a.preservado, a.nome, aba.nome, eixo, em, n, modo);
   if (!banda) for (const a of planilha.abas) if (a.dinamica && a.dinamica.origem.toLowerCase() === aba.nome.toLowerCase()) a.dinamica = deslocarDinamica(a.dinamica, eixo, em, n, modo);
+  // cenários e tabelas de dados guardam endereços da própria aba
+  const andar = (r: string): string => deslocarReferencias(r, aba.nome, aba.nome, eixo, em, n, modo, banda);
+  const valido = (r: string | undefined): boolean => !r?.includes("#REF!");
+  if (aba.tabelasDeDados) {
+    aba.tabelasDeDados = aba.tabelasDeDados.map((t) => ({ ref: andar(t.ref), linha: t.linha && andar(t.linha), coluna: t.coluna && andar(t.coluna) })).filter((t) => valido(t.ref) && valido(t.linha) && valido(t.coluna));
+  }
+  if (aba.cenarios) aba.cenarios = aba.cenarios.map((c) => ({ ...c, celulas: c.celulas.map((x) => ({ ...x, ref: andar(x.ref) })).filter((x) => valido(x.ref)) })).filter((c) => c.celulas.length);
   // nomes definidos também apontam para células
   const ajustar = (dono: { nomes?: NomeDefinido[] | undefined }, abaDoNome: string): void => {
     if (dono.nomes) dono.nomes = dono.nomes.map((x) => ({ ...x, ref: deslocarReferencias(x.ref, abaDoNome, aba.nome, eixo, em, n, modo, banda) }));

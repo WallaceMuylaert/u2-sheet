@@ -1,4 +1,5 @@
 import { dataDeSerial, serialDeAgora, serialDeData } from "./datas";
+import { atualizarTabelasDeDados } from "./hipoteses";
 import { chave, PLANILHAS_COM_DERRAME, type Aba, type Celula, type Planilha, type Tabela } from "./model";
 import { nomesDasColunas } from "./tabela";
 import { esquecerDependencias, formulasAfetadas, type Mudadas } from "./dependencias";
@@ -4932,6 +4933,12 @@ function varrerOrfas(aba: Aba): void {
 }
 
 export function recalcular(p: Planilha, o: OpcoesRecalculo = {}): number {
+  const n = calcularFormulas(p, o);
+  if (!o.somenteSemValor && p.abas.some((a) => a.tabelasDeDados)) atualizarTabelasDeDados(p, o.regiao ?? PT_BR);
+  return n;
+}
+
+function calcularFormulas(p: Planilha, o: OpcoesRecalculo): number {
   const regiao = o.regiao ?? PT_BR;
   const tinhaDerrame = PLANILHAS_COM_DERRAME.has(p);
   if (tinhaDerrame && !o.somenteSemValor) for (const aba of p.abas) varrerOrfas(aba);
@@ -5048,7 +5055,7 @@ export function recalcular(p: Planilha, o: OpcoesRecalculo = {}): number {
     }
   }
   // o primeiro derrame da pasta: as vizinhas já calculadas podem ter lido antes de ele chegar
-  if (afetadas && !tinhaDerrame && PLANILHAS_COM_DERRAME.has(p)) return mudou + recalcular(p, { ...o, mudadas: undefined });
+  if (afetadas && !tinhaDerrame && PLANILHAS_COM_DERRAME.has(p)) return mudou + calcularFormulas(p, { ...o, mudadas: undefined });
   return mudou;
 }
 

@@ -39,6 +39,11 @@ Com o assistente: `http://localhost:5199/?ia=http://servidor:8000`.
 - [ ] **.xlsb do Excel com escalas de cor, barras e ícones:** abrir e ver as cores, barras e ícones iguais aos do Excel.
 - [ ] **Tabela dinâmica:** campo calculado com nome que tem espaço e acento; recolher/expandir com três campos nas linhas; segmentação com muitos valores (rolagem do painel) e em tema escuro; salvar, fechar e reabrir: tudo volta.
 
+### Novidades da 0.7.3 no Excel de verdade
+
+- [ ] Cenários e tabela de dados (uma e duas entradas): salvar em `.xlsx` e abrir no Excel, sem pedir reparo, com os cenários no Gerenciador e a tabela mostrando `{=TABELA(…)}`.
+- [ ] O contrário: abrir no U2 um arquivo do Excel com os dois.
+
 ### Novidades da 0.7.2 no Excel de verdade
 
 - [ ] Sublinhado duplo, sobrescrito, subscrito e cor da aba: salvar em `.xlsx` e abrir no Excel.
