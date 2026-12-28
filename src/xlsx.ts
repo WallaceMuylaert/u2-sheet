@@ -133,6 +133,7 @@ function lerEstilos(xml: string | null, tema: string[]): Estilo[] {
     const prot = primeiro(xf.miolo, "protection");
     if (["0", "false"].includes(attr(prot, "locked") ?? "")) est.bloqueada = false;
     if (["1", "true"].includes(attr(prot, "hidden") ?? "")) est.formulaOculta = true;
+    if (/<(?:\w+:)?xfComplement[\s/>]/.test(xf.miolo)) est.caixa = true;
     return est;
   });
 }

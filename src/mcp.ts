@@ -228,7 +228,7 @@ export class ServidorMcp {
           return ok({
             protocolVersion: typeof msg.params?.["protocolVersion"] === "string" ? msg.params["protocolVersion"] : "2025-06-18",
             capabilities: { tools: {} },
-            serverInfo: { name: "u2-sheet", version: "0.7.3" },
+            serverInfo: { name: "u2-sheet", version: "0.7.4" },
           });
         case "notifications/initialized":
         case "notifications/cancelled":

@@ -2,7 +2,7 @@ import { chave, type Aba, type Celula, type Estilo, type Flutuante, type Grafico
 import { ajusteDoEstiloPronto } from "./estilosPadrao";
 import { comandoAgrupar, comandoAlternarGrupo, comandoDesagrupar, comandoMostrarNivel, grupoDoResumo, nivelDe, nivelMaximo, recolhido } from "./grupos";
 import { MARGENS_PRONTAS, PAPEIS, PAPEL_PADRAO, POLEGADA_EM_CM, type Papel } from "./papel";
-import { interpretar, matrizDaCelula, mudancasMatriz, mudancasOrdenarPor, mudancasRemoverDuplicados, mudancasTextoParaColunas, type NivelOrdem, mudancaRemover, mudancasAutoSoma, mudancasLimparFormato, Historico, alternarEstilo, celulasDoIntervalo, comandoCelulas, desmesclar, estiloDerivado, excluirColunas, excluirLinhas, inserirColunas, inserirLinhas, mesclar, mudancaEstilo, mudancaLimpar, mudancaTexto, mudancasBordas, mudancasOrdenar, mudancasPreencher, mudancasColar, mudancasColarEspecial, copiarCelulas, type OperacaoColar, type CopiaInterna, type ModoDeColar, ocultarReexibir, type AjusteEstilo, type Comando, type Mudanca } from "./edicao";
+import { interpretar, matrizDaCelula, mudancasMatriz, mudancasOrdenarPor, mudancasRemoverDuplicados, mudancasTextoParaColunas, type NivelOrdem, mudancaRemover, mudancasApagarCaixas, mudancasMarcarCaixas, mudancasPorCaixas, mudancasAutoSoma, mudancasLimparFormato, Historico, alternarEstilo, celulasDoIntervalo, comandoCelulas, desmesclar, estiloDerivado, excluirColunas, excluirLinhas, inserirColunas, inserirLinhas, mesclar, mudancaEstilo, mudancaLimpar, mudancaTexto, mudancasBordas, mudancasOrdenar, mudancasPreencher, mudancasColar, mudancasColarEspecial, copiarCelulas, type OperacaoColar, type CopiaInterna, type ModoDeColar, ocultarReexibir, type AjusteEstilo, type Comando, type Mudanca } from "./edicao";
 import { escreverXlsx } from "./escrever";
 import { SessaoPlanilha } from "./automacao";
 import { escreverXls, perdasNoXls } from "./escreverXls";
@@ -44,7 +44,7 @@ import { lerEmSegundoPlano } from "./segundoPlano";
 import { escreverCsv } from "./csv";
 import { destinoLocal, urlSegura } from "./notas";
 import { htmlDeImpressao, paginasDaAba, type ObjetoImpresso } from "./impressao";
-import { efeitoDaTabela, nomeDeTabelaLivre, tabelaEm } from "./tabela";
+import { efeitoDaTabela, nomeDeTabelaLivre, nomesDasColunas, tabelaEm } from "./tabela";
 import { mensagemDeErro, opcoesDaLista, validacaoDaCelula, valorValido } from "./validacao";
 import { criarAvaliador, type Avaliador, type Efeito } from "./condicional";
 import { PERGUNTAS, regraRapida, type TipoRapido } from "./regrasRapidas";
@@ -1156,7 +1156,8 @@ export class VisualizadorPlanilha {
   async inserirSegmentacao(): Promise<void> {
     const p = this.#planilha;
     const aba = this.#aba;
-    if (!p || !aba?.dinamica || !this.#editavel) return;
+    if (!p || !aba || !this.#editavel) return;
+    if (!aba.dinamica) return this.#segmentarTabela(aba);
     const o = origemAtual(p, aba.dinamica);
     if (!o) return;
     const ja = new Set(aba.dinamica.segmentacoes ?? []);
@@ -1169,78 +1170,153 @@ export class VisualizadorPlanilha {
     this.#refazerDinamica(aba, { ...aba.dinamica, segmentacoes: [...ja, campos[k]!] }, "Inserir segmentação de dados");
   }
 
+  async #segmentarTabela(aba: Aba): Promise<void> {
+    const a = this.#sel;
+    const t = (a && tabelaEm(aba, a.l, a.c)) ?? (aba.tabelas?.length === 1 ? aba.tabelas[0]! : null);
+    if (!t?.cabecalho) return void this.#escolher("Segmentação de dados", "Clique numa tabela (Inserir → Tabela) ou numa tabela dinâmica antes.", ["OK"]);
+    const ja = t.segmentacoes ?? [];
+    const campos = nomesDasColunas(aba, t).filter((n) => !ja.includes(n));
+    if (!campos.length) return;
+    const qual = await this.#escolher("Segmentação de dados", "Filtrar a tabela por qual campo?", [...campos, "Cancelar"]);
+    if (qual && campos.includes(qual)) this.#trocarSegmentacoes(aba, t, [...ja, qual], "Inserir segmentação de dados");
+  }
+
+  /** Troca os painéis da tabela e, se vier, o filtro de uma coluna (null: sem filtro), num passo só. */
+  #trocarSegmentacoes(aba: Aba, t: Tabela, segmentacoes: string[], rotulo: string, filtrar?: { c: number; textos: string[] | null }): void {
+    const antes = t.segmentacoes;
+    const filtroAntes = aba.filtro;
+    const ocultas = new Set(aba.ocultaLinhas);
+    let novo = filtroAntes;
+    if (filtrar) {
+      const base = filtroAntes?.tabela === t.nome ? filtroAntes : { intervalo: { ...t.intervalo, l2: t.intervalo.l2 - (t.totais ? 1 : 0) }, colunas: new Map<number, Set<string>>(), tabela: t.nome };
+      const colunas = new Map(base.colunas);
+      const condicoes = new Map((base as Filtro).condicoes);
+      condicoes.delete(filtrar.c);
+      if (filtrar.textos) colunas.set(filtrar.c, new Set(filtrar.textos));
+      else colunas.delete(filtrar.c);
+      novo = { ...base, colunas, condicoes: condicoes.size ? condicoes : undefined };
+    }
+    // a tabela é procurada pelo nome: desfazer uma linha inserida troca o objeto dela
+    const por = (x: string[] | undefined): void => {
+      const atual = aba.tabelas?.find((y) => y.nome === t.nome);
+      if (atual) atual.segmentacoes = x;
+    };
+    this.#executar({
+      rotulo,
+      fazer: () => {
+        por(segmentacoes.length ? segmentacoes : undefined);
+        if (!novo || novo === filtroAntes) return;
+        // a aba tem um filtro só: o de outro lugar sai
+        if (filtroAntes && filtroAntes.tabela !== t.nome) mostrarTudo(aba, filtroAntes);
+        aba.filtro = novo;
+        aplicarFiltro(aba, novo);
+      },
+      desfazer: () => {
+        por(antes);
+        aba.filtro = filtroAntes;
+        aba.ocultaLinhas = new Set(ocultas);
+      },
+    });
+    this.#rolagem.focus({ preventScroll: true });
+  }
+
   /** Mostra os painéis de segmentação da aba ativa (some nas outras). */
   #atualizarSegmentacoes(): void {
+    const rolado = this.#painelSegmentacao?.scrollTop ?? 0;
     this.#painelSegmentacao?.remove();
     this.#painelSegmentacao = null;
     const p = this.#planilha;
     const aba = this.#aba;
-    const def = aba?.dinamica;
-    if (!p || !aba || !def?.segmentacoes?.length) return;
-    const o = origemAtual(p, def);
-    if (!o) return;
+    if (!p || !aba) return;
     const raiz = document.createElement("div");
     raiz.dataset.u2Segmentacao = "";
     Object.assign(raiz.style, { position: "absolute", top: "8px", right: "16px", zIndex: "4", display: "flex", flexDirection: "column", gap: "8px", maxHeight: "calc(100% - 16px)", overflowY: "auto", font: "12px system-ui, sans-serif" });
-    for (const coluna of def.segmentacoes) {
-      const campo = { coluna: coluna + (o.area.c1 - def.intervalo.c1) };
-      const nome = nomeDoCampo(o.aba, o.area.l1, campo);
-      const rotulos = rotulosDoCampo(o.aba, o.area, campo, this.#regiao);
-      const ocultos = new Set(def.filtros?.find((f) => f.coluna === coluna && !f.agrupar)?.ocultos ?? []);
-      const caixa = document.createElement("section");
-      caixa.setAttribute("aria-label", `Segmentação: ${nome}`);
-      Object.assign(caixa.style, { width: "180px", background: v("fundo"), color: v("barraTexto"), border: `1px solid ${v("faixaBorda")}`, borderRadius: "6px", boxShadow: "0 2px 8px rgba(0,0,0,.15)", padding: "6px" });
-      const topo = document.createElement("div");
-      Object.assign(topo.style, { display: "flex", alignItems: "center", gap: "4px", marginBottom: "4px" });
-      const t = document.createElement("strong");
-      t.textContent = nome;
-      t.style.flex = "1";
-      const limpar = document.createElement("button");
-      limpar.type = "button";
-      limpar.textContent = "⨯";
-      limpar.title = "Limpar o filtro";
-      limpar.setAttribute("aria-label", `Limpar o filtro de ${nome}`);
-      limpar.disabled = !ocultos.size;
-      const fechar = document.createElement("button");
-      fechar.type = "button";
-      fechar.textContent = "✕";
-      fechar.title = "Tirar esta segmentação (o filtro sai junto)";
-      fechar.setAttribute("aria-label", `Tirar a segmentação de ${nome}`);
-      for (const b of [limpar, fechar]) Object.assign(b.style, { border: "none", background: "transparent", color: "inherit", cursor: "pointer", font: "inherit", padding: "2px 4px" });
-      topo.append(t, limpar, fechar);
-      caixa.append(topo);
-      const mudar = (ocultosNovos: string[], rotulo: string, semSegmentacao = false): void => {
-        const resto = (def.filtros ?? []).filter((f) => !(f.coluna === coluna && !f.agrupar));
-        const filtros = ocultosNovos.length ? [...resto, { coluna, ocultos: ocultosNovos }] : resto;
-        const segmentacoes = semSegmentacao ? def.segmentacoes!.filter((x) => x !== coluna) : def.segmentacoes;
-        this.#refazerDinamica(aba, { ...def, filtros, segmentacoes }, rotulo);
-        // o painel é refeito: o foco volta para a grade (Ctrl+Z e as setas continuam valendo)
-        this.#rolagem.focus({ preventScroll: true });
-      };
-      limpar.addEventListener("click", () => mudar([], "Limpar filtro da segmentação"));
-      fechar.addEventListener("click", () => mudar([], "Tirar segmentação de dados", true));
-      for (const x of rotulos) {
-        const b = document.createElement("button");
-        b.type = "button";
-        b.textContent = x.texto;
-        const marcado = !ocultos.has(x.chave);
-        b.setAttribute("aria-pressed", String(marcado && ocultos.size > 0));
-        Object.assign(b.style, { display: "block", width: "100%", textAlign: "left", margin: "2px 0", padding: "4px 8px", borderRadius: "4px", cursor: "pointer", font: "inherit", border: `1px solid ${v("faixaBorda")}`, background: marcado ? v("marcado") : v("fundo"), color: marcado ? v("barraTexto") : v("rotulo") });
-        // clique: só este (como no Excel); Ctrl+clique: junta ou tira este da seleção
-        b.addEventListener("click", (e) => {
-          const todos = rotulos.map((y) => y.chave);
-          let fora: string[];
-          if (e.ctrlKey || e.metaKey) fora = ocultos.has(x.chave) ? [...ocultos].filter((k) => k !== x.chave) : [...ocultos, x.chave];
-          else fora = ocultos.size && !ocultos.has(x.chave) && todos.filter((k) => !ocultos.has(k)).length === 1 ? [] : todos.filter((k) => k !== x.chave);
-          if (fora.length >= todos.length) return; // nada escolhido: não deixa a tabela vazia
-          mudar(fora, "Filtrar pela segmentação");
-        });
-        caixa.append(b);
+    const def = aba.dinamica;
+    const o = def?.segmentacoes?.length ? origemAtual(p, def) : null;
+    if (def && o) {
+      for (const coluna of def.segmentacoes!) {
+        const campo = { coluna: coluna + (o.area.c1 - def.intervalo.c1) };
+        const ocultos = new Set(def.filtros?.find((f) => f.coluna === coluna && !f.agrupar)?.ocultos ?? []);
+        const mudar = (ocultosNovos: string[], rotulo: string, semSegmentacao = false): void => {
+          const resto = (def.filtros ?? []).filter((f) => !(f.coluna === coluna && !f.agrupar));
+          const filtros = ocultosNovos.length ? [...resto, { coluna, ocultos: ocultosNovos }] : resto;
+          const segmentacoes = semSegmentacao ? def.segmentacoes!.filter((x) => x !== coluna) : def.segmentacoes;
+          this.#refazerDinamica(aba, { ...def, filtros, segmentacoes }, rotulo);
+          // o painel é refeito: o foco volta para a grade (Ctrl+Z e as setas continuam valendo)
+          this.#rolagem.focus({ preventScroll: true });
+        };
+        raiz.append(this.#painelDeValores(nomeDoCampo(o.aba, o.area.l1, campo), rotulosDoCampo(o.aba, o.area, campo, this.#regiao), ocultos, (fora) => mudar(fora, "Filtrar pela segmentação"), () => mudar([], "Limpar filtro da segmentação"), () => mudar([], "Tirar segmentação de dados", true)));
       }
-      raiz.append(caixa);
     }
+    for (const t of this.#editavel ? (aba.tabelas ?? []) : []) {
+      if (!t.segmentacoes || !t.cabecalho) continue;
+      const nomes = nomesDasColunas(aba, t);
+      const area: Filtro = { intervalo: { ...t.intervalo, l2: t.intervalo.l2 - (t.totais ? 1 : 0) }, colunas: new Map() };
+      for (const nome of t.segmentacoes) {
+        const k = nomes.indexOf(nome);
+        if (k < 0) continue; // a coluna foi excluída ou mudou de nome
+        const c = t.intervalo.c1 + k;
+        const textos = valoresDaColuna(aba, area, c);
+        const marcados = aba.filtro?.tabela === t.nome ? valoresMarcados(aba, aba.filtro, c) : null;
+        const ocultos = new Set(marcados ? textos.filter((x) => !marcados.has(x)) : []);
+        raiz.append(this.#painelDeValores(nome, textos.map((x) => ({ chave: x, texto: x || tr("(vazio)") })), ocultos,
+          (fora) => this.#trocarSegmentacoes(aba, t, t.segmentacoes!, "Filtrar pela segmentação", { c, textos: fora.length ? textos.filter((x) => !fora.includes(x)) : null }),
+          () => this.#trocarSegmentacoes(aba, t, t.segmentacoes!, "Limpar filtro da segmentação", { c, textos: null }),
+          () => this.#trocarSegmentacoes(aba, t, t.segmentacoes!.filter((x) => x !== nome), "Tirar segmentação de dados", { c, textos: null })));
+      }
+    }
+    if (!raiz.childElementCount) return;
     this.#area.append(raiz);
+    raiz.scrollTop = rolado;
     this.#painelSegmentacao = raiz;
+  }
+
+  #painelDeValores(nome: string, rotulos: Array<{ chave: string; texto: string }>, ocultos: Set<string>, esconder: (fora: string[]) => void, aoLimpar: () => void, aoTirar: () => void): HTMLElement {
+    const caixa = document.createElement("section");
+    caixa.setAttribute("aria-label", tr(`Segmentação: ${nome}`));
+    Object.assign(caixa.style, { width: "180px", flex: "none", background: v("fundo"), color: v("barraTexto"), border: `1px solid ${v("faixaBorda")}`, borderRadius: "6px", boxShadow: "0 2px 8px rgba(0,0,0,.15)", padding: "6px" });
+    const topo = document.createElement("div");
+    Object.assign(topo.style, { display: "flex", alignItems: "center", gap: "4px", marginBottom: "4px" });
+    const t = document.createElement("strong");
+    t.textContent = nome;
+    t.style.flex = "1";
+    const limpar = document.createElement("button");
+    limpar.type = "button";
+    limpar.textContent = "⨯";
+    limpar.title = tr("Limpar o filtro");
+    limpar.setAttribute("aria-label", tr(`Limpar o filtro de ${nome}`));
+    limpar.disabled = !ocultos.size;
+    const fechar = document.createElement("button");
+    fechar.type = "button";
+    fechar.textContent = "✕";
+    fechar.title = tr("Tirar esta segmentação (o filtro sai junto)");
+    fechar.setAttribute("aria-label", tr(`Tirar a segmentação de ${nome}`));
+    for (const b of [limpar, fechar]) Object.assign(b.style, { border: "none", background: "transparent", color: "inherit", cursor: "pointer", font: "inherit", padding: "2px 4px" });
+    topo.append(t, limpar, fechar);
+    limpar.addEventListener("click", aoLimpar);
+    fechar.addEventListener("click", aoTirar);
+    const valores = document.createElement("div");
+    Object.assign(valores.style, { maxHeight: "240px", overflowY: "auto" });
+    const todos = rotulos.map((y) => y.chave);
+    for (const x of rotulos.slice(0, 500)) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = x.texto;
+      const marcado = !ocultos.has(x.chave);
+      b.setAttribute("aria-pressed", String(marcado && ocultos.size > 0));
+      Object.assign(b.style, { display: "block", width: "100%", textAlign: "left", margin: "2px 0", padding: "4px 8px", borderRadius: "4px", cursor: "pointer", font: "inherit", border: `1px solid ${v("faixaBorda")}`, background: marcado ? v("marcado") : v("fundo"), color: marcado ? v("barraTexto") : v("rotulo") });
+      // clique: só este (como no Excel); Ctrl+clique: junta ou tira este da seleção
+      b.addEventListener("click", (e) => {
+        let fora: string[];
+        if (e.ctrlKey || e.metaKey) fora = ocultos.has(x.chave) ? [...ocultos].filter((k) => k !== x.chave) : [...ocultos, x.chave];
+        else fora = ocultos.size && !ocultos.has(x.chave) && todos.filter((k) => !ocultos.has(k)).length === 1 ? [] : todos.filter((k) => k !== x.chave);
+        if (fora.length >= todos.length) return; // nada escolhido: não deixa a tabela vazia
+        esconder(fora);
+      });
+      valores.append(b);
+    }
+    caixa.append(topo, valores);
+    return caixa;
   }
 
   /** Calcula e preenche a aba; false (com aviso) se não deu. */
@@ -2839,6 +2915,12 @@ export class VisualizadorPlanilha {
       this.abrirLista();
       return;
     }
+    const caixa = aba && e.button === 0 && !d && !e.shiftKey && !e.ctrlKey && !e.metaKey && !this.#sobGrafico(e, aba) ? this.#caixaSob(e) : null;
+    if (caixa) {
+      e.preventDefault();
+      this.#clicarNaCaixa(caixa.l, caixa.c);
+      return;
+    }
     if (aba && e.button === 0 && !d) {
       const coluna = this.#botaoSob(e, aba);
       if (coluna !== null) {
@@ -2903,7 +2985,9 @@ export class VisualizadorPlanilha {
     const toque: ToqueAtivo = { id: e.pointerId, x: e.clientX, y: e.clientY, rolou: false, evento: e, timer: null };
     this.#toque = toque;
     const coluna = this.#botaoSob(e, aba);
+    const caixa = objeto ? null : this.#caixaSob(e);
     if (objeto) toque.aoTocar = () => this.#tocarObjeto(objeto);
+    else if (caixa) toque.aoTocar = () => this.#clicarNaCaixa(caixa.l, caixa.c);
     else if (this.#sobSetaLista(e)) toque.aoTocar = () => { this.#confirmarEdicao(); this.abrirLista(); };
     else if (coluna !== null) toque.aoTocar = () => { this.#confirmarEdicao(); this.#abrirFiltro(coluna, e.clientX, e.clientY + 8); };
     if (objeto) {
@@ -3577,7 +3661,7 @@ export class VisualizadorPlanilha {
   /** Abre um comando com janela (Atingir meta, Inserir função, Consolidar, Filtro avançado…). */
   ferramenta(qual: Ferramenta): void {
     if (!this.#editavel || !this.#aba) return;
-    if (qual !== "inserirFuncao") {
+    if (qual !== "inserirFuncao" && qual !== "simbolo") {
       this.#confirmarEdicao();
       this.#gravarBarra();
     }
@@ -3638,6 +3722,7 @@ export class VisualizadorPlanilha {
         this.#circulos = celulas.length ? celulas : null;
         this.#agendar();
       },
+      inserirImagem: (png, nome, lado) => void this.inserirImagem(png, "image/png", nome, lado),
       inserirGrafico: (g) => this.#aba && this.#porGrafico(this.#aba, g),
     });
     this.#abrirFerramenta(qual);
@@ -3795,7 +3880,7 @@ export class VisualizadorPlanilha {
       this.#mudouDesdeVersao = true;
       if (Date.now() - this.#ultimaVersao >= this.#configVersoes().minutos * 60_000) void this.#guardarVersao("Automática");
     }
-    if (this.#aba?.dinamica?.segmentacoes?.length || this.#painelSegmentacao) queueMicrotask(() => this.#atualizarSegmentacoes());
+    if (this.#aba?.dinamica?.segmentacoes?.length || this.#aba?.tabelas?.some((t) => t.segmentacoes) || this.#painelSegmentacao) queueMicrotask(() => this.#atualizarSegmentacoes());
     const aba = this.#aba;
     // no cálculo manual só as fórmulas novas (sem valor) são calculadas; as outras esperam o F9
     if (this.#planilha?.calculoManual) recalcular(this.#planilha, { regiao: this.#regiao, somenteSemValor: true });
@@ -4272,7 +4357,63 @@ export class VisualizadorPlanilha {
     const aba = this.#aba;
     const r = this.#intervaloUtil();
     if (!this.#editavel || !aba || !r) return;
-    this.#aplicar("Limpar", this.#mudancasDeLimpar(aba));
+    this.#aplicar("Limpar", mudancasApagarCaixas(this.#planilha!, aba, this.#celulasDasFaixas(), this.#regiao) ?? this.#mudancasDeLimpar(aba));
+  }
+
+  /** Inserir → Caixa de seleção, nas células selecionadas. */
+  inserirCaixas(): void {
+    const aba = this.#aba;
+    if (!this.#editavel || !aba || !this.#sel || !this.#planilha) return;
+    this.#aplicar("Caixa de seleção", mudancasPorCaixas(this.#planilha, aba, this.#celulasDasFaixas(), this.#regiao));
+  }
+
+  /** Onde fica o quadradinho da caixa de seleção dentro da célula. */
+  #quadradoDaCaixa(est: Estilo, r: { x: number; y: number; w: number; h: number }): { x: number; y: number; lado: number } {
+    const lado = Math.max(6, Math.min(est.tamanho * PX * 0.95, r.h - 4, r.w - 4));
+    const x = est.alinhamentoH === "left" ? r.x + 3 : est.alinhamentoH === "right" ? r.x + r.w - lado - 3 : r.x + (r.w - lado) / 2;
+    const y = est.alinhamentoV === "top" ? r.y + 2 : est.alinhamentoV === "center" ? r.y + (r.h - lado) / 2 : r.y + r.h - lado - 2;
+    return { x, y, lado };
+  }
+
+  /** A célula cuja caixa de seleção está sob o ponteiro. */
+  #caixaSob(e: MouseEvent): { l: number; c: number } | null {
+    const aba = this.#aba;
+    const p = this.#planilha;
+    const alvo = this.#editavel && aba && p ? this.#alvo(e as PointerEvent) : null;
+    if (!aba || !p || !alvo || alvo.zona !== "celula") return null;
+    const m = expandirMesclagens(aba, { l1: alvo.l, c1: alvo.c, l2: alvo.l, c2: alvo.c });
+    const cel = aba.celulas.get(chave(m.l1, m.c1));
+    const est = cel && p.estilos[cel.estilo];
+    if (!est?.caixa || typeof cel?.valor !== "boolean") return null;
+    const { x, y } = this.#geo;
+    if (m.c2 + 1 >= x.length || m.l2 + 1 >= y.length) return null;
+    const q = this.#quadradoDaCaixa(est, {
+      x: this.#lc + x[m.c1]! - (m.c1 < aba.congelarColunas ? 0 : this.#sx), y: this.#ac + y[m.l1]! - (m.l1 < aba.congelarLinhas ? 0 : this.#sy),
+      w: x[m.c2 + 1]! - x[m.c1]!, h: y[m.l2 + 1]! - y[m.l1]!,
+    });
+    const { px, py } = this.#pontoDe(e);
+    const f = this.#dedo ? 8 : 1;
+    return px >= q.x - f && px <= q.x + q.lado + f && py >= q.y - f && py <= q.y + q.lado + f ? { l: m.l1, c: m.c1 } : null;
+  }
+
+  #marcarCaixas(onde: Array<[number, number]>): boolean {
+    const aba = this.#aba;
+    if (!this.#editavel || !aba || !this.#planilha) return false;
+    const m = mudancasMarcarCaixas(this.#planilha, aba, onde, this.#regiao);
+    if (m.length) this.#aplicar(m[0]!.depois!.valor ? "Marcar" : "Desmarcar", m);
+    return m.length > 0;
+  }
+
+  /** Clique no quadradinho: seleciona a célula e troca. */
+  #clicarNaCaixa(l: number, c: number): void {
+    this.#confirmarEdicao();
+    this.#rolagem.focus({ preventScroll: true });
+    this.#outras = [];
+    this.#sel = { l, c };
+    this.#foco = { l, c };
+    this.#graficoSel = null;
+    this.#aoMudarSelecao();
+    this.#marcarCaixas([[l, c]]);
   }
 
   #mudancasDeLimpar(aba: Aba): Mudanca[] {
@@ -4930,6 +5071,8 @@ export class VisualizadorPlanilha {
       localizar: (substituir) => this.abrirLocalizar(substituir),
       imagem: () => this.#escolherImagem(),
       imagemNaCelula: () => this.#escolherImagem(true),
+      caixasDeSelecao: () => this.inserirCaixas(),
+      segmentacao: () => void this.inserirSegmentacao(),
       forma: (tipo) => void this.inserirForma(tipo),
       formatarForma: () => void this.formatarForma(),
       minigrafico: (acao) => {
@@ -5179,6 +5322,8 @@ export class VisualizadorPlanilha {
       e.preventDefault();
       if (this.#graficoSel) this.#apagarGrafico();
       else this.#limparSelecao();
+    } else if (ed && k === " " && !ctrl && !e.altKey && !e.shiftKey && this.#estiloAtivo()?.caixa && this.#marcarCaixas(this.#celulasDasFaixas())) {
+      e.preventDefault();
     } else if (ed && k.length === 1 && !ctrl && !e.altKey) {
       e.preventDefault();
       this.#iniciarEdicao(k);
@@ -7011,6 +7156,28 @@ export class VisualizadorPlanilha {
     fx: (c: number) => number, ultimaColuna: number,
   ): void {
     const tam = est.tamanho * PX;
+    if (est.caixa && typeof cel.valor === "boolean") {
+      const q = this.#quadradoDaCaixa(est, r);
+      ctx.save();
+      const tinta = this.#corDoTexto(est);
+      ctx.lineWidth = Math.max(1, q.lado / 12);
+      ctx.strokeStyle = tinta;
+      ctx.beginPath();
+      ctx.roundRect(q.x, q.y, q.lado, q.lado, q.lado * 0.15);
+      if (cel.valor) {
+        ctx.fillStyle = tinta;
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(q.x + q.lado * 0.22, q.y + q.lado * 0.52);
+        ctx.lineTo(q.x + q.lado * 0.43, q.y + q.lado * 0.72);
+        ctx.lineTo(q.x + q.lado * 0.8, q.y + q.lado * 0.28);
+        ctx.strokeStyle = est.fundo ?? this.#t.fundo;
+        ctx.lineWidth = Math.max(1.5, q.lado / 7);
+      }
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
     ctx.font = fonteCss(est.posicao ? { ...est, tamanho: est.tamanho * 0.65 } : est);
     /** Quanto a letra sobe (negativo) ou desce em relação à linha do texto. */
     const desvio = est.posicao === "sobrescrito" ? -tam * 0.35 : est.posicao ? tam * 0.12 : 0;
@@ -7798,7 +7965,7 @@ export class VisualizadorPlanilha {
   }
 
   /** Coloca uma imagem na célula ativa, no tamanho natural (limitado a 480 px de largura). */
-  async inserirImagem(dados: Uint8Array, mime: string, nome?: string): Promise<Imagem | null> {
+  async inserirImagem(dados: Uint8Array, mime: string, nome?: string, lado?: number): Promise<Imagem | null> {
     const aba = this.#aba;
     if (!aba || !this.#editavel) return null;
     let bitmap: ImageBitmap;
@@ -7808,7 +7975,7 @@ export class VisualizadorPlanilha {
       return null;
     }
     if (this.#aba !== aba) return null;
-    const escala = Math.min(1, 480 / bitmap.width, 360 / bitmap.height);
+    const escala = lado ? lado / Math.max(bitmap.width, bitmap.height) : Math.min(1, 480 / bitmap.width, 360 / bitmap.height);
     const img: Imagem = { tipo: "imagem", mime, dados, nome, l: this.#sel?.l ?? 0, c: this.#sel?.c ?? 0, dx: 0, dy: 0, largura: Math.round(bitmap.width * escala), altura: Math.round(bitmap.height * escala) };
     this.#imagens.set(dados, bitmap);
     const lista = (aba.imagens ??= []);

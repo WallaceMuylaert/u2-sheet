@@ -2,6 +2,19 @@
 
 Segue [Versionamento Semântico](https://semver.org/lang/pt-BR/). Enquanto a versão começa com `0.`, a API pode mudar entre versões.
 
+## [0.7.4] - 2026-12-28
+
+### Novo
+
+- **Caixa de seleção na célula** (Inserir → Caixa de seleção): marca com um clique, com o toque ou com Espaço, e vale VERDADEIRO ou FALSO nas fórmulas. Vai e volta no `.xlsx` no formato do Excel 365.
+- **Segmentação de tabela:** o painel de botões, que só existia na tabela dinâmica, agora filtra também as tabelas comuns. O filtro vai no arquivo; o painel é do U2.
+- **Símbolo:** moedas, matemática, letras gregas, setas, marcas e letras com acento, no ponto em que você está digitando.
+- **Ícones:** 52 desenhos prontos, na cor que você escolher. Entram como imagem.
+
+### Mudou
+
+- Os botões de Inserir foram reagrupados para tudo caber em 1200 px; Gráfico dinâmico ficou junto dos gráficos.
+
 ## [0.7.3] - 2026-12-28
 
 ### Novo

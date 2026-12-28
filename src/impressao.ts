@@ -210,7 +210,7 @@ thead{display:table-header-group}
         const b = cssBorda(ef?.bordas?.[lado] ?? est?.bordas[lado]);
         if (b) css.push(`border-${lados[lado]}:${b}`);
       }
-      const texto = ef?.esconderValor ? "" : (cel?.texto ?? "");
+      const texto = ef?.esconderValor ? "" : est?.caixa && typeof cel?.valor === "boolean" ? (cel.valor ? "☑" : "☐") : (cel?.texto ?? "");
       // no papel só ficam o texto de lado (±90°) e o empilhado; os ângulos intermediários saem na horizontal.
       // A rotação vai num <span>, para não girar também o fundo e as bordas da célula.
       const r = est?.rotacao;

@@ -292,7 +292,7 @@ O `e2e` precisa do `npm run dev -- --port 5199` ligado e de `PLAYWRIGHT_CHROMIUM
 
 - **Análise:** o problema do Solver não vai para o arquivo; previsão, resumo de cenários e análise de dados são valores, que não se atualizam sozinhos.
 - **Gráficos:** histograma, Pareto, caixa, treemap, explosão solar e funil são salvos no `.xlsx` como o gráfico comum mais parecido (no U2 voltam iguais). Os que o Excel cria nesses tipos abrem e, sem mudança, voltam como vieram. Falta o gráfico de mapa. O gráfico dinâmico, no Excel, é um gráfico comum.
-- **Objetos:** equação, WordArt, ícones, desenho à mão e caixas de seleção.
+- **Objetos:** equação, WordArt e desenho à mão.
 - **Revisão e exibição:** ortografia, verificar acessibilidade e gravar macros.
 - **Conferência no Excel 365:** os arquivos salvos foram conferidos com LibreOffice e leitores independentes; a conferência no Excel de verdade está [em andamento](docs/TESTES-MANUAIS.md).
 - Excel 4 e anteriores; gravar `.xls` com senha (abrir funciona). Nos `.xls` e `.xlsb`, as matrizes literais (o `.xlsx` lê).

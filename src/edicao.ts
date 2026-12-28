@@ -198,6 +198,39 @@ export function mudancaLimpar(aba: Aba, l: number, c: number): Mudanca {
   return mudanca(aba, l, c, { valor: null, texto: "", estilo: antes.estilo });
 }
 
+const ehCaixa = (p: Planilha, cel: Celula | undefined): boolean => !!cel && !!p.estilos[cel.estilo]?.caixa;
+
+/** Inserir → Caixa de seleção: as vazias viram FALSO; onde já há texto ou número, só aparece se o valor for lógico. */
+export function mudancasPorCaixas(p: Planilha, aba: Aba, onde: Array<[number, number]>, regiao: Regiao = PT_BR): Mudanca[] {
+  return onde.map(([l, c]) => {
+    const m = mudancaEstilo(p, aba, l, c, { caixa: true }, regiao);
+    if (m.depois!.valor === null && m.depois!.formula === undefined) Object.assign(m.depois!, { valor: false, texto: formatarValor(false, "General", regiao) });
+    return m;
+  });
+}
+
+/** Marca ou desmarca. Vão todas para o contrário da primeira; as de fórmula ficam. */
+export function mudancasMarcarCaixas(p: Planilha, aba: Aba, onde: Array<[number, number]>, regiao: Regiao = PT_BR, para?: boolean): Mudanca[] {
+  const alvos = onde.filter(([l, c]) => {
+    const cel = aba.celulas.get(chave(l, c));
+    return ehCaixa(p, cel) && cel!.formula === undefined && (typeof cel!.valor === "boolean" || cel!.valor === null);
+  });
+  if (!alvos.length) return [];
+  const novo = para ?? aba.celulas.get(chave(...alvos[0]!))!.valor !== true;
+  return alvos.map(([l, c]) => mudanca(aba, l, c, { ...aba.celulas.get(chave(l, c))!, valor: novo, texto: formatarValor(novo, "General", regiao) }));
+}
+
+/** Delete: primeiro desmarca; se já estão todas desmarcadas, tira as caixas (como o Excel). null: a seleção não é só de caixas. */
+export function mudancasApagarCaixas(p: Planilha, aba: Aba, onde: Array<[number, number]>, regiao: Regiao = PT_BR): Mudanca[] | null {
+  const cheias = onde.filter(([l, c]) => aba.celulas.has(chave(l, c)));
+  if (!cheias.length || !cheias.every(([l, c]) => ehCaixa(p, aba.celulas.get(chave(l, c))))) return null;
+  if (cheias.some(([l, c]) => aba.celulas.get(chave(l, c))!.valor === true)) return mudancasMarcarCaixas(p, aba, cheias, regiao, false);
+  return cheias.map(([l, c]) => {
+    const m = mudancaEstilo(p, aba, l, c, { caixa: undefined }, regiao);
+    return { ...m, depois: { valor: null, texto: "", estilo: m.depois!.estilo } };
+  });
+}
+
 /** Troca o estilo de uma célula (cria a célula vazia se preciso). */
 export function mudancaEstilo(planilha: Planilha, aba: Aba, l: number, c: number, ajuste: AjusteEstilo, regiao: Regiao = PT_BR): Mudanca {
   const antes = aba.celulas.get(chave(l, c));

@@ -115,6 +115,10 @@ export interface AcoesEdicao {
   ferramenta(qual: Ferramenta): void;
   /** Gráfico com os dados da tabela dinâmica da aba; muda junto com ela. */
   graficoDinamico(): void;
+  /** Põe caixas de seleção nas células selecionadas. */
+  caixasDeSelecao(): void;
+  /** Painel de botões que filtra a tabela (ou a tabela dinâmica). */
+  segmentacao(): void;
   /** Fórmulas → Mostrar fórmulas (Ctrl+`). */
   mostrarFormulas(): void;
   /** Refaz todas as fórmulas agora (F9). */
@@ -296,6 +300,9 @@ const ICONES: Record<string, string> = {
   preencherBaixo: "M12 4v14 M7 13l5 5 5-5 M5 21h14",
   direita: "M4 12h14 M13 7l5 5-5 5 M21 5v14",
   congelar: "M3 4h18v16H3z M3 10h18 M9 10v10",
+  caixaMarcada: "M4 4h16v16H4z M8 12l3 3 5-6",
+  omega: "M4 20h6v-3a7 7 0 1 1 4 0v3h6",
+  icones: "M12 3l2.5 5 5.5.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.5-.8z",
   dividir: "M3 4h18v6H3z M3 14h18v6H3z",
   ocultar: "M3 12s4-7 9-7 9 7 9 7-4 7-9 7-9-7-9-7z M4 4l16 16",
   reexibir: "M3 12s4-7 9-7 9 7 9 7-4 7-9 7-9-7-9-7z M12 9a3 3 0 100 6 3 3 0 000-6",
@@ -412,6 +419,13 @@ function apertarBotao(b: HTMLElement, sim: boolean): void {
   const desenho = b.querySelector<SVGElement>("svg");
   if (desenho && b.childElementCount > 1) Object.assign(desenho.style, sim ? { width: "15px", height: "15px", flex: "none" } : { width: "", height: "" });
 }
+
+/** Trocar de guia ou abrir uma janela que escreve no que está sendo digitado não encerra a edição da célula. */
+const ficarNaEdicao = (e: Event): void => e.preventDefault();
+const semTirarOFoco = (b: HTMLElement): HTMLElement => {
+  b.addEventListener("mousedown", ficarNaEdicao);
+  return b;
+};
 
 function apertarGrupo(g: HTMLElement, sim: boolean): void {
   if ((g.dataset.u2Apertado === "1") === sim) return;
@@ -753,19 +767,25 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
       grupo(grandes("Para baixo", "Repete a primeira linha da seleção nas outras (Ctrl+D)", "preencherBaixo", () => ed.preencher("baixo")), grandes("À direita", "Repete a primeira coluna da seleção nas outras (Ctrl+R)", "direita", () => ed.preencher("direita")), grandes("Relâmpago", "Preenchimento relâmpago (Ctrl+E): digite um ou dois exemplos e o resto da coluna segue o padrão (ex.: o sobrenome a partir do nome completo)", "preencherBaixo", () => ed.relampago())),
     ];
     inserir = [
-      grupo(grandes("Tabela dinâmica", "Resume os dados selecionados numa aba nova: campos nas linhas e colunas, valores e filtros. Numa tabela dinâmica, edita os campos", "tabela", () => ed.dinamica()), grandes("Gráfico dinâmico", "Gráfico com os dados da tabela dinâmica desta aba; muda junto com ela", "gColuna", () => ed.graficoDinamico()), grandes("Tabela", "Transforma a seleção em tabela, com cabeçalho e filtro (Ctrl+T)", "tabela", () => ed.tabela("criar")), grandes("Imagem", "Insere uma imagem do computador na célula ativa", "imagem", () => ed.imagem()), grandes("Colocar na célula", "Imagem dentro da célula ativa, como conteúdo: acompanha a célula ao classificar, filtrar, inserir e excluir", "imagem", () => ed.imagemNaCelula())),
+      grupo(grandes("Tabela dinâmica", "Resume os dados selecionados numa aba nova: campos nas linhas e colunas, valores e filtros. Numa tabela dinâmica, edita os campos", "tabela", () => ed.dinamica()), grandes("Tabela", "Transforma a seleção em tabela, com cabeçalho e filtro (Ctrl+T)", "tabela", () => ed.tabela("criar")), grandes("Segmentação", "Um painel de botões que filtra a tabela ou a tabela dinâmica", "funil", () => ed.segmentacao())),
       grupo(
+        grandes("Imagem", "Insere uma imagem do computador na célula ativa", "imagem", () => ed.imagem()),
+        grandes("Colocar na célula", "Imagem dentro da célula ativa, como conteúdo: acompanha a célula ao classificar, filtrar, inserir e excluir", "imagem", () => ed.imagemNaCelula()),
+        grandes("Ícones", "Desenhos prontos (pessoas, setas, avisos…) na cor que você escolher", "icones", () => ed.ferramenta("icones")),
         g(botao("Formas", "Retângulos, elipses, setas, linhas… na célula ativa", (e) => menu(e.currentTarget as HTMLElement, [...FORMAS.map(([t, n]) => [n, () => ed.forma(t)] as [string, () => void]), "-", ...LINHAS.map(([t, n]) => [n, () => ed.forma(t)] as [string, () => void])]), { icone: "formas", grande: true, rotulo: "Formas", seta: true })),
         grandes("Caixa de texto", "Um quadro de texto solto sobre a planilha; já abre para escrever", "caixaTexto", () => ed.forma("caixa")),
         grandes("Formatar forma", "Texto, letra, preenchimento e contorno da forma selecionada", "formatar", () => ed.formatarForma()),
-      ),
-      grupo(g(botao("Minigráfico", "Um gráfico pequeno dentro da célula, com os dados de uma linha ou coluna", (e) => menu(e.currentTarget as HTMLElement, [
+        g(botao("Minigráfico", "Um gráfico pequeno dentro da célula, com os dados de uma linha ou coluna", (e) => menu(e.currentTarget as HTMLElement, [
         ["Linha", () => ed.minigrafico("line")], ["Colunas", () => ed.minigrafico("column")], ["Ganhos/perdas", () => ed.minigrafico("stacked")], "-",
         ["Editar minigráfico…", () => ed.minigrafico("editar")], ["Limpar minigráficos da seleção", () => ed.minigrafico("limpar")],
-      ]), { icone: "mini", grande: true, rotulo: "Minigráfico", seta: true }))),
+      ]), { icone: "mini", grande: true, rotulo: "Minigráfico", seta: true })),
+        semTirarOFoco(grandes("Símbolo", "Insere um símbolo no texto: moedas, setas, letras gregas, matemática…", "omega", () => ed.ferramenta("simbolo"))),
+        grandes("Caixa de seleção", "Uma caixa para marcar em cada célula selecionada: vale VERDADEIRO ou FALSO nas fórmulas", "caixaMarcada", () => ed.caixasDeSelecao()),
+      ),
       grupo(grandes("Link", "Liga a célula a um site, e-mail ou outra parte da planilha (Ctrl+K)", "link", () => ed.link()), grandes("Nota", "Escreve uma nota na célula; o triângulo vermelho mostra que ela tem nota (Shift+F2)", "nota", () => ed.comentario()), grandes("Comentário", "Começa uma conversa na célula, ou responde à que já existe (como os comentários do Excel 365)", "nota", () => ed.comentar())),
       grupo(
         grandes("Recomendados", "Mostra os gráficos que combinam com os dados selecionados, já prontos", "gCombo", () => ed.ferramenta("graficosRecomendados")),
+        grandes("Gráfico dinâmico", "Gráfico com os dados da tabela dinâmica desta aba; muda junto com ela", "gColuna", () => ed.graficoDinamico()),
         grandes("Colunas", "Gráfico de colunas com os dados selecionados", "gColuna", () => ed.grafico("coluna")),
         grandes("Barras", "Gráfico de barras com os dados selecionados", "gBarra", () => ed.grafico("barra")),
         grandes("Linhas", "Gráfico de linhas com os dados selecionados", "gLinha", () => ed.grafico("linha")),
@@ -801,7 +821,7 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
     // Guias Fórmulas e Revisão (como no Excel): os mesmos comandos, reunidos onde se espera achá-los.
     ctl.verFormulas = g(botao("Mostrar fórmulas", "Mostra as fórmulas no lugar dos resultados (Ctrl+`)", depois(ed.mostrarFormulas), { texto: "=fx", grande: true, rotulo: "Mostrar fórmulas" }));
     formulas = [
-      grupo(grandes("Inserir função", "Procura uma função e ajuda a preencher (Shift+F3)", "funcao", () => ed.ferramenta("inserirFuncao"))),
+      grupo(semTirarOFoco(grandes("Inserir função", "Procura uma função e ajuda a preencher (Shift+F3)", "funcao", () => ed.ferramenta("inserirFuncao")))),
       grupo(grandes("AutoSoma", "Soma os números acima (ou à esquerda) da célula ativa (Alt+=)", "tabela", () => ed.autoSoma())),
       grupo(grandes("Nomes", "Dá nome a células e intervalos e gerencia os nomes definidos", "nomes", () => ed.nomes()), grandes("Criar da seleção", "Usa os rótulos da borda da seleção como nomes das células ao lado", "nomes", () => ed.ferramenta("nomesDaSelecao"))),
       grupo(
@@ -860,6 +880,7 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
     b.type = "button";
     b.textContent = t(nome);
     Object.assign(b.style, { border: "none", background: "transparent", padding: "4px 10px", font: "inherit", cursor: "pointer", borderBottom: "2px solid transparent", borderRadius: "0" });
+    b.addEventListener("mousedown", ficarNaEdicao);
     b.addEventListener("click", () => mostrar(i));
     return b;
   });

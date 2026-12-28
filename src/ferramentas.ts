@@ -8,6 +8,7 @@ import { botaoSimples, campoDe, comRotulo, cor, criarCaixa, ESTILO_CAMPO, linha,
 import { empurrarCelulas, mesclar, type Comando, type Mudanca } from "./edicao";
 import { analisar, formulaDeTela, formulaParaTela } from "./formulas";
 import { criarAnalise, type FerramentaDeAnalise } from "./ferramentasDados";
+import { criarInserir, type FerramentaDeInserir } from "./ferramentasInserir";
 import { dadosDoGrafico, desenharGrafico, graficoDaSelecao } from "./grafico";
 import { t as tr } from "./idioma";
 import { chave, type Aba, type Grafico, type Intervalo, type Planilha, type RegraCondicional, type TipoGrafico } from "./model";
@@ -24,7 +25,7 @@ export type Ferramenta =
   | "inserirCelulas" | "excluirCelulas" | "mesclarAtraves" | "regras" | "irParaEspecial" | "serie"
   | "inserirFuncao" | "verificarErros" | "nomesDaSelecao"
   | "atingirMeta" | "filtroAvancado" | "consolidar" | "circularInvalidos" | "limparCirculos"
-  | "graficosRecomendados" | "corDaAba" | "avaliarFormula" | "inspecao" | FerramentaDeAnalise;
+  | "graficosRecomendados" | "corDaAba" | "avaliarFormula" | "inspecao" | FerramentaDeAnalise | FerramentaDeInserir;
 
 export interface Anfitriao {
   readonly planilha: Planilha | null;
@@ -51,6 +52,7 @@ export interface Anfitriao {
   /** Chamado depois de cada mudança ou recálculo (null: para de avisar). */
   aoMudar(f: (() => void) | null): void;
   inserirGrafico(g: Grafico): void;
+  inserirImagem(png: Uint8Array, nome: string, lado: number): void;
 }
 
 export const enderecoDe = (l: number, c: number): string => `${indiceParaColuna(c)}${l + 1}`;
@@ -666,12 +668,14 @@ export function criarFerramentas(h: Anfitriao): (f: Ferramenta) => void {
     botoes[0]!.focus();
   };
 
+  const pecas = { caixa, erro, lerNumero, lerArea, areaDeDados };
   const acoes: Record<Ferramenta, () => void> = {
     inserirCelulas: () => celulas(true), excluirCelulas: () => celulas(false), mesclarAtraves, regras, irParaEspecial, serie,
     inserirFuncao, verificarErros, nomesDaSelecao: criarNomes,
     atingirMeta: meta, filtroAvancado, consolidar, circularInvalidos: circular, limparCirculos: () => h.circular([]), corDaAba: corAba, avaliarFormula, inspecao,
     graficosRecomendados,
-    ...criarAnalise(h, { caixa, erro, lerNumero, lerArea, areaDeDados }),
+    ...criarAnalise(h, pecas),
+    ...criarInserir(h, pecas),
   };
   return (f) => acoes[f]();
 }

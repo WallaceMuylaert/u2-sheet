@@ -342,6 +342,7 @@ export function perdasNoOds(p: Planilha): string[] {
     if (a.preservado?.formas?.length) r.add("formas e caixas de texto");
     if (a.preservado?.sparklines?.length) r.add("minigráficos");
     if (a.cenarios) r.add("cenários");
+    if (p.estilos.some((e) => e.caixa)) r.add("caixas de seleção (ficam VERDADEIRO e FALSO)");
     if (a.tabelasDeDados?.length) r.add("tabelas de dados (ficam os resultados)");
     if (a.preservado?.protecao) r.add("proteção");
   }

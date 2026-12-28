@@ -1,7 +1,7 @@
 import { dadosDoGrafico } from "./grafico";
 import { GravadorDeImagens, RELS_DO_WORKBOOK } from "./imagemNaCelula";
 import { IDS_DOS_PRONTOS } from "./estilosPadrao";
-import { strToU8, zipSync } from "fflate";
+import { strFromU8, strToU8, zipSync } from "fflate";
 import { PAPEIS, PAPEL_PADRAO } from "./papel";
 import { grupoDoResumo, nivelMaximo, recolhido, type Eixo } from "./grupos";
 
@@ -65,6 +65,10 @@ function xmlBorda(b: Estilo["bordas"]): string {
   return `<border>${lado("left", b.esq)}${lado("right", b.dir)}${lado("top", b.cima)}${lado("bottom", b.baixo)}<diagonal/></border>`;
 }
 
+// caixa de seleção do Excel 365: o estilo aponta para o "saco de propriedades" que diz que a célula é uma caixa
+const NS_CAIXA = "http://schemas.microsoft.com/office/spreadsheetml/2022/featurepropertybag";
+const XML_CAIXA = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><FeaturePropertyBags xmlns="${NS_CAIXA}"><bag type="Checkbox"/><bag type="XFControls"><bagId k="CellControl">0</bagId></bag><bag type="XFComplement"><bagId k="XFControls">1</bagId></bag><bag type="XFComplements" extRef="XFComplementsMapperExtRef"><a k="MappedFeaturePropertyBags"><bagId>2</bagId></a></bag></FeaturePropertyBags>`;
+
 function xmlEstilos(estilos: Estilo[], dxfs: string[] = []): string {
   const fontes = new Pool();
   const fundos = new Pool();
@@ -93,7 +97,7 @@ function xmlEstilos(estilos: Estilo[], dxfs: string[] = []): string {
     const rot = e.rotacao === 255 ? 255 : e.rotacao ? (e.rotacao > 0 ? e.rotacao : 90 - e.rotacao) : 0; // abaixo da horizontal: 90 + graus
     const al = alinha ? `<alignment${e.alinhamentoH !== "general" ? ` horizontal="${e.alinhamentoH}"` : ""}${e.alinhamentoV !== "bottom" ? ` vertical="${e.alinhamentoV}"` : ""}${rot ? ` textRotation="${rot}"` : ""}${e.quebra ? ' wrapText="1"' : ""}${e.recuo ? ` indent="${e.recuo}"` : ""}/>` : "";
     const prot = `${e.bloqueada === false ? ' locked="0"' : ""}${e.formulaOculta ? ' hidden="1"' : ""}`;
-    const miolo = al + (prot ? `<protection${prot}/>` : "");
+    const miolo = al + (prot ? `<protection${prot}/>` : "") + (e.caixa ? `<extLst><ext uri="{C7286773-470A-42A8-94C5-96B5CB345126}" xmlns:xfpb="${NS_CAIXA}"><xfpb:xfComplement i="0"/></ext></extLst>` : "");
     const attrs = `numFmtId="${nf}" fontId="${f}" fillId="${fu}" borderId="${b}" xfId="${(e.nomeEstilo && nomeados.get(e.nomeEstilo)?.xf) || 0}" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"${alinha ? ' applyAlignment="1"' : ""}${prot ? ' applyProtection="1"' : ""}`;
     return miolo ? `<xf ${attrs}>${miolo}</xf>` : `<xf ${attrs}/>`;
   });
@@ -383,6 +387,12 @@ export function escreverXlsx(p: Planilha): Uint8Array {
   if (comDinamicas || comImagens) extras.push('<Override PartName="/xl/metadata.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheetMetadata+xml"/>');
   arquivos["xl/workbook.xml"] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook ${NS} ${NS_R}>${p.macros?.codigoPasta ? `<workbookPr codeName="${escaparXml(p.macros.codigoPasta)}"/>` : ""}${p.protecao ?? ""}<bookViews><workbookView/></bookViews><sheets>${abas.map((a, i) => `<sheet name="${escaparXml(a.nome.slice(0, 31))}" sheetId="${i + 1}"${a.oculta ? ` state="${a.oculta}"` : ""} r:id="rId${i + 1}"/>`).join("")}</sheets>${xmlNomesDefinidos(p, abas)}${p.calculoManual ? '<calcPr calcId="191029" calcMode="manual"/>' : ""}${caches.length ? `<pivotCaches>${caches.map((n) => `<pivotCache cacheId="${n}" r:id="rId${abas.length + 20 + n}"/>`).join("")}</pivotCaches>` : ""}</workbook>`);
   arquivos["xl/_rels/workbook.xml.rels"] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${abas.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}<Relationship Id="rId${abas.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId${abas.length + 2}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/>${p.temaXml ? `<Relationship Id="rId${abas.length + 3}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/theme1.xml"/>` : ""}${pessoas.size ? `<Relationship Id="rId${abas.length + 4}" Type="http://schemas.microsoft.com/office/2017/10/relationships/person" Target="persons/person.xml"/>` : ""}${comDinamicas || comImagens ? `<Relationship Id="rId${abas.length + 5}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sheetMetadata" Target="metadata.xml"/>` : ""}${comImagens ? RELS_DO_WORKBOOK.map(([t, alvo], k) => `<Relationship Id="rId${abas.length + 6 + k}" Type="${t}" Target="${alvo}"/>`).join("") : ""}${p.macros ? `<Relationship Id="rId${abas.length + 10}" Type="http://schemas.microsoft.com/office/2006/relationships/vbaProject" Target="vbaProject.bin"/>` : ""}${caches.map((n) => `<Relationship Id="rId${abas.length + 20 + n}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotCacheDefinition" Target="pivotCache/pivotCacheDefinition${n}.xml"/>`).join("")}</Relationships>`);
+  if (p.estilos.some((e) => e.caixa)) {
+    arquivos["xl/featurePropertyBag/featurePropertyBag.xml"] = strToU8(XML_CAIXA);
+    extras.push('<Override PartName="/xl/featurePropertyBag/featurePropertyBag.xml" ContentType="application/vnd.ms-excel.featurepropertybag+xml"/>');
+    const rels = "xl/_rels/workbook.xml.rels";
+    arquivos[rels] = strToU8(strFromU8(arquivos[rels]!).replace("</Relationships>", '<Relationship Id="rIdCaixa" Type="http://schemas.microsoft.com/office/2022/11/relationships/FeaturePropertyBag" Target="featurePropertyBag/featurePropertyBag.xml"/></Relationships>'));
+  }
   // macros: o arquivo de VBA volta intacto (e a assinatura digital, se havia), e a pasta vira "habilitada para macro"
   if (p.macros) {
     arquivos["xl/vbaProject.bin"] = p.macros.vba;

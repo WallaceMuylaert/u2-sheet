@@ -25,6 +25,8 @@ export interface Estilo {
   quebra: boolean;
   /** Recuo do texto (níveis do Excel, de 1 a 15), à esquerda ou à direita. */
   recuo?: number | undefined;
+  /** Caixa de seleção (Excel 365): VERDADEIRO e FALSO aparecem como um quadradinho que se marca com um clique. */
+  caixa?: true | undefined;
   /** Orientação do texto em graus: de -90 a 90 (positivo sobe); 255 = letras empilhadas. */
   rotacao?: number | undefined;
   formato: string; // código de formato numérico
@@ -443,6 +445,8 @@ export interface Tabela {
   primeiraColuna: boolean;
   ultimaColuna: boolean;
   /** Na linha de totais: função (sum, average...) ou rótulo, por coluna. */
+  /** Colunas (pelo título) com um painel de segmentação aberto. É do U2: não vai para o arquivo. */
+  segmentacoes?: string[] | undefined;
   totaisColunas?: Array<{ funcao?: string | undefined; rotulo?: string | undefined }> | undefined;
 }
 

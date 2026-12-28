@@ -58,6 +58,7 @@ export function perdasNoXlsb(p: Planilha): string[] {
     if (a.tabelasDeDados?.length) r.add("tabelas de dados (ficam os resultados)");
   }
   if (p.macros) r.add("macros");
+  if (p.estilos.some((e) => e.caixa)) r.add("caixas de seleção (ficam VERDADEIRO e FALSO)");
   return [...r];
 }
 
