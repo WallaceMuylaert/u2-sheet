@@ -1,12 +1,13 @@
 import { girarSha512 } from "./sha512";
 import { lerFluxoOle, ehOle } from "./xls";
 import { escreverOle, type EntradaOle } from "./ole";
+import { descriptografarXls, xlsComSenha } from "./senhaXls";
 import { attr, primeiro } from "./xml";
 
 /**
  * Arquivo do Office protegido por senha para abrir (Arquivo → Proteger pasta de trabalho → Criptografar com senha).
  * O .xlsx fica dentro de um arquivo composto (OLE), cifrado com AES. Aqui: o formato "Agile" (Office 2010 em diante)
- * e o "Standard" (Office 2007), com a WebCrypto do navegador ou do Node 18+.
+ * e o "Standard" (Office 2007), com a WebCrypto do navegador ou do Node 18+. O .xls (Excel 5 a 2003) está em `senhaXls.ts`.
  */
 
 /** Erro de quem precisa pedir a senha (ou dizer que ela está errada). */
@@ -17,11 +18,17 @@ export class SenhaNecessaria extends Error {
   }
 }
 
-/** O arquivo é um pacote do Office cifrado com senha? */
+/**
+ * A senha que o Excel usa por conta própria quando a pessoa só protege a estrutura da pasta ou marca "somente leitura":
+ * o arquivo sai cifrado, mas o Excel abre sem perguntar nada.
+ */
+export const SENHA_DO_EXCEL = "VelvetSweatshop";
+
+/** O arquivo (pacote do Office ou .xls) está cifrado com senha? */
 export function estaCriptografado(bytes: Uint8Array): boolean {
   if (!ehOle(bytes)) return false;
   try {
-    return lerFluxoOle(bytes, ["EncryptionInfo"]) !== null && lerFluxoOle(bytes, ["EncryptedPackage"]) !== null;
+    return (lerFluxoOle(bytes, ["EncryptionInfo"]) !== null && lerFluxoOle(bytes, ["EncryptedPackage"]) !== null) || xlsComSenha(bytes);
   } catch {
     return false;
   }
@@ -164,16 +171,30 @@ async function standard(info: Uint8Array, pacote: Uint8Array, senha: string): Pr
   return (await aesEcb(chave, dados)).subarray(0, tamanho);
 }
 
-/** Decifra e devolve o pacote (o .xlsx de dentro). Senha errada: `SenhaNecessaria(true)`. */
+/** Decifra e devolve o arquivo de dentro (.xlsx, .xlsb) ou o .xls sem a senha. Senha errada: `SenhaNecessaria(true)`. */
 export async function descriptografar(bytes: Uint8Array, senha: string): Promise<Uint8Array> {
   const info = lerFluxoOle(bytes, ["EncryptionInfo"]);
   const pacote = lerFluxoOle(bytes, ["EncryptedPackage"]);
-  if (!info || !pacote) throw new Error("Este arquivo não está criptografado.");
+  if (!info || !pacote) {
+    const claro = await descriptografarXls(bytes, senha);
+    if (!claro) throw new SenhaNecessaria(true);
+    return claro;
+  }
   const maior = info[0]! | (info[1]! << 8);
   const menor = info[2]! | (info[3]! << 8);
   if (maior === 4 && menor === 4) return agile(info, pacote, senha);
   if ((maior === 3 || maior === 4) && menor === 2) return standard(info, pacote, senha);
-  throw new Error("Este tipo de criptografia (RC4, do Office 97–2003) não é suportado.");
+  throw new Error("Este tipo de criptografia não é suportado.");
+}
+
+/** Abre sem perguntar o que o Excel também abre sem perguntar (`SENHA_DO_EXCEL`); null = precisa mesmo da senha da pessoa. */
+export async function descriptografarSemPerguntar(bytes: Uint8Array): Promise<Uint8Array | null> {
+  try {
+    return await descriptografar(bytes, SENHA_DO_EXCEL);
+  } catch (e) {
+    if (e instanceof SenhaNecessaria) return null;
+    throw e;
+  }
 }
 
 // ------------------------------------------------------------------ gravar com senha (Agile, como o Excel 365)

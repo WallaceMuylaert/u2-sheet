@@ -368,8 +368,8 @@ export function lerXls(bytes: Uint8Array, opcoes: OpcoesXls = {}): Planilha {
   if (!bof || bof.tipo !== 0x0809 || (versao !== 0x0600 && versao !== 0x0500)) {
     throw new Error("Esta versão do .xls (Excel 4 ou anterior) não é suportada. Abra no Excel e salve como .xlsx.");
   }
-  // Excel 5 e 95 (BIFF5): textos de 8 bits na página de código do arquivo, sem tabela de textos, e fórmulas em
-  // outro formato (vêm só com o resultado salvo)
+  // Excel 5 e 95 (BIFF5): textos de 8 bits na página de código do arquivo, sem tabela de textos, e referências menores
+  // nas fórmulas
   const b5 = versao === 0x0500;
   let decodificador = new TextDecoder("windows-1252");
   /** Texto do BIFF5: tamanho (1 ou 2 bytes) e os bytes na página de código. */
@@ -487,8 +487,17 @@ export function lerXls(bytes: Uint8Array, opcoes: OpcoesXls = {}): Planilha {
         for (let i = 0; i < n && !c.fim; i++) sst.push(c.texto());
         break;
       }
-      case 0x0018: if (b5) break; // nomes do BIFF5: outro formato de fórmula
-      else if (r.dados.length < 16 || r.continuacoes.length) nomesBrutos.push({ nome: "", rgce: new Uint8Array(0), itab: 0, embutido: true }); // ilegível: ocupa o número, mas não vira nome
+      case 0x0018: if (b5) { // NAME do BIFF5: o nome em bytes logo depois dos 14 do começo
+        const inteiro = r.dados.length >= 14 && !r.continuacoes.length;
+        const cch = inteiro ? r.dados[3]! : 0;
+        const cce = inteiro ? d.getUint16(4, true) : 0;
+        const ok = cch > 0 && 14 + cch + cce <= r.dados.length;
+        nomesBrutos.push({
+          nome: ok ? decodificador.decode(r.dados.subarray(14, 14 + cch)) : "", rgce: r.dados.subarray(14 + cch, 14 + cch + cce),
+          itab: ok ? d.getUint16(8, true) : 0, embutido: !ok || (d.getUint16(0, true) & 0x20) !== 0,
+        });
+        break;
+      } else if (r.dados.length < 16 || r.continuacoes.length) nomesBrutos.push({ nome: "", rgce: new Uint8Array(0), itab: 0, embutido: true }); // ilegível: ocupa o número, mas não vira nome
       else { // NAME: bandeiras, tamanhos, aba (1 = primeira, 0 = todas), nome e fórmula
         const flags = d.getUint16(0, true);
         const cch = r.dados[3]!;
@@ -536,12 +545,19 @@ export function lerXls(bytes: Uint8Array, opcoes: OpcoesXls = {}): Planilha {
     if (!x || !supInterna[x.sup] || x.a !== x.b) return null;
     return todasAbas[x.a] ?? null;
   };
+  /** Decifra uma fórmula do arquivo, na versão dele. */
+  const decodificarAqui = (rgce: Uint8Array, l: number, c: number): string | null =>
+    decodificarFormula(rgce, {
+      aba: nomeDaRef, nome: nomeDeFormula, l, c, b8: true,
+      // no BIFF5 a referência diz as abas pelo número; negativa = desta pasta de trabalho
+      ...(b5 ? { b5: { texto: (x) => decodificador.decode(x), aba: (ext, de, ate) => (ext < 0 && de === ate ? (todasAbas[de] ?? null) : null) } } : {}),
+    });
   const textoDoNome: Array<string | null> = nomesBrutos.map((x) => (x.embutido || !x.nome ? null : x.nome));
   const nomeDeFormula = (i: number): string | null => textoDoNome[i - 1] ?? null;
   const nomesDefinidos: Array<{ nome: string; ref: string; aba: string | null }> = [];
   nomesBrutos.forEach((x, i) => {
     if (!textoDoNome[i]) return;
-    const ref = x.rgce.length ? decodificarFormula(x.rgce, { aba: nomeDaRef, nome: nomeDeFormula, l: 0, c: 0, b8: true }) : null;
+    const ref = x.rgce.length ? decodificarAqui(x.rgce, 0, 0) : null;
     if (ref) nomesDefinidos.push({ nome: x.nome, ref, aba: x.itab === 0 ? null : (todasAbas[x.itab - 1] ?? null) });
     else textoDoNome[i] = null; // sem decifrar a definição, quem usa o nome fica só com o valor salvo
   });
@@ -568,7 +584,7 @@ export function lerXls(bytes: Uint8Array, opcoes: OpcoesXls = {}): Planilha {
       if (!cel || !rgce || !rgce.length) return;
       if (rgce[0] === 0x01) pendentes.push({ l, c, cel });
       else {
-        const f = decodificarFormula(rgce, { aba: nomeDaRef, nome: nomeDeFormula, l, c, b8: true });
+        const f = decodificarAqui(rgce, l, c);
         if (f) cel.formula = f;
       }
     };
@@ -584,7 +600,7 @@ export function lerXls(bytes: Uint8Array, opcoes: OpcoesXls = {}): Planilha {
     for (let k2 = inicio + 1; k2 < regs.length; k2++) {
       const r = regs[k2]!;
       if (r.tipo === 0x0809) { // gráfico (ou outra sub-sequência) dentro da aba: lê até o EOF dele e segue a aba
-        const x = lerGraficoXls(regs, k2, (rgce) => decodificarFormula(rgce, { aba: nomeDaRef, nome: nomeDeFormula, l: 0, c: 0, b8: true }));
+        const x = lerGraficoXls(regs, k2, (rgce) => decodificarAqui(rgce, 0, 0));
         if (x.grafico && ancora && !b5) graficos.push({ g: x.grafico, a: ancora });
         ancora = null;
         k2 = x.fim;
@@ -618,7 +634,7 @@ export function lerXls(bytes: Uint8Array, opcoes: OpcoesXls = {}): Planilha {
         }
         case 0x0006: { // fórmula: valor salvo (8 bytes), bandeiras, tamanho (2) e a fórmula; emendada em CONTINUE = ignorada
           const cce = r.dados.length >= 22 ? d.getUint16(20, true) : 0;
-          const rgce = !b5 && !r.continuacoes.length && 22 + cce <= r.dados.length ? r.dados.subarray(22, 22 + cce) : null;
+          const rgce = !r.continuacoes.length && 22 + cce <= r.dados.length ? r.dados.subarray(22, 22 + cce) : null;
           if (d.getUint16(12, true) === 0xffff) {
             const t = r.dados[6]!;
             if (t === 0) formulaPendente = { l, c, xf, rgce };
@@ -628,7 +644,7 @@ export function lerXls(bytes: Uint8Array, opcoes: OpcoesXls = {}): Planilha {
           } else comFormula(pôr(l, c, xf, d.getFloat64(6, true)), l, c, rgce);
           break;
         }
-        case 0x04bc: if (!b5 && r.dados.length >= 10) { // fórmula compartilhada: intervalo (6), 2 de uso e a fórmula
+        case 0x04bc: if (r.dados.length >= 10) { // fórmula compartilhada: intervalo (6), 2 de uso e a fórmula
           const cce = d.getUint16(8, true);
           if (!r.continuacoes.length && 10 + cce <= r.dados.length) compartilhadas.push({ l1: d.getUint16(0, true), l2: d.getUint16(2, true), c1: r.dados[4]!, c2: r.dados[5]!, rgce: r.dados.subarray(10, 10 + cce) });
           break;
@@ -689,12 +705,12 @@ export function lerXls(bytes: Uint8Array, opcoes: OpcoesXls = {}): Planilha {
         case 0x0041: painel = [d.getUint16(2, true), d.getUint16(0, true)]; break;
         case 0x01b0: intervalosCf = b5 ? null : sqrefDe(r.dados, 12); break; // CONDFMT: os intervalos das regras CF a seguir
         case 0x01b1: if (intervalosCf?.length) { // CF: valor da célula ou fórmula
-          const regra = regraCondicionalBiff8(r.dados, intervalosCf, cor, (rgce, ll, cc) => decodificarFormula(rgce, { aba: nomeDaRef, nome: nomeDeFormula, l: ll, c: cc, b8: true }), ++prioridadeCf);
+          const regra = regraCondicionalBiff8(r.dados, intervalosCf, cor, (rgce, ll, cc) => decodificarAqui(rgce, ll, cc), ++prioridadeCf);
           if (regra) (aba.condicionais ??= []).push(regra);
           break;
         }
         case 0x01be: if (!b5) { // DV: validação de dados
-          const v = validacaoBiff8(r.dados, (rgce, ll, cc) => decodificarFormula(rgce, { aba: nomeDaRef, nome: nomeDeFormula, l: ll, c: cc, b8: true }));
+          const v = validacaoBiff8(r.dados, (rgce, ll, cc) => decodificarAqui(rgce, ll, cc));
           if (v) (aba.validacoes ??= []).push(v);
           break;
         }
@@ -704,7 +720,7 @@ export function lerXls(bytes: Uint8Array, opcoes: OpcoesXls = {}): Planilha {
     for (const p of pendentes) {
       const m = compartilhadas.find((x) => p.l >= x.l1 && p.l <= x.l2 && p.c >= x.c1 && p.c <= x.c2);
       if (!m) continue;
-      const f = decodificarFormula(m.rgce, { aba: nomeDaRef, nome: nomeDeFormula, l: p.l, c: p.c, b8: true });
+      const f = decodificarAqui(m.rgce, p.l, p.c);
       if (f) p.cel.formula = f;
     }
     if (congelado) [aba.congelarLinhas, aba.congelarColunas] = painel;

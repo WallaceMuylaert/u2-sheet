@@ -1887,6 +1887,30 @@ await secao("Minigráficos", async () => {
   ok((await xml())[0].match(/<x14:sparkline>/g).length === 2, "limpar tira só o da seleção");
   await p.keyboard.press("Control+z");
   ok((await xml())[0].match(/<x14:sparkline>/g).length === 3, "Ctrl+Z traz de volta");
+  // copiar, colar, recortar e preencher levam o minigráfico (a célula não tem texto nenhum)
+  const lugares = async () => (await xml()).map((x) => [...x.matchAll(/<xm:f>([^<]*)<\/xm:f><xm:sqref>([^<]*)</g)].map((m) => `${m[2]}=${m[1].replace(/^.*!/, "")}`).join(" "));
+  await clicar(p, 1, 5);
+  await p.keyboard.press("Control+c");
+  await clicar(p, 5, 5);
+  await p.keyboard.press("Control+v");
+  ok((await lugares())[1] === "F6=B6:E6", `Ctrl+C e Ctrl+V: a cópia lê os dados da linha dela (${await lugares()})`);
+  await p.keyboard.press("Control+z");
+  ok((await lugares()).length === 1, "Ctrl+Z tira a cópia");
+  await clicar(p, 1, 5);
+  await p.keyboard.press("Control+x");
+  ok((await lugares())[0] === "F3=B3:E3 F4=B4:E4", "Ctrl+X tira da origem");
+  await clicar(p, 1, 6);
+  await p.keyboard.press("Control+v");
+  ok((await lugares())[1] === "G2=B2:E2", `recortar move sem trocar os dados (${await lugares()})`);
+  await p.keyboard.press("Control+z");
+  await p.keyboard.press("Control+z");
+  await clicar(p, 3, 5);
+  await p.keyboard.press("Shift+ArrowDown");
+  await p.keyboard.press("Shift+ArrowDown");
+  await p.keyboard.press("Control+d");
+  ok((await lugares()).join() === "F2=B2:E2 F3=B3:E3 F4=B4:E4 F5=B5:E5 F6=B6:E6", `Ctrl+D preenche no mesmo grupo (${await lugares()})`);
+  await p.keyboard.press("Control+z");
+  ok((await lugares())[0] === "F2=B2:E2 F3=B3:E3 F4=B4:E4", "um Ctrl+Z desfaz o preencher");
   await p.evaluate(() => {
     window.__impressoes = [];
     new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n instanceof HTMLIFrameElement && n.title === "Impressão") n.contentWindow.print = () => window.__impressoes.push(n.contentDocument.documentElement.outerHTML); }).observe(document.body, { childList: true, subtree: true });
@@ -2243,7 +2267,10 @@ await secao("Idiomas: inglês, espanhol e região espanhola", async () => {
   const guias = await p.locator("[data-u2-guias] button").allTextContents();
   ok(JSON.stringify(guias) === JSON.stringify(["Home", "Insert", "Data", "Formulas", "Review", "Page Layout", "View"]), `com idioma inglês, as guias aparecem em inglês (${guias})`);
   await p.getByRole("button", { name: "View", exact: true }).click();
-  await p.getByRole("button", { name: "Language", exact: true }).click();
+  const bIdioma = p.getByRole("button", { name: "Language", exact: true });
+  ok((await bIdioma.locator("svg path").first().getAttribute("d"))?.length > 10, "o botão Idioma tem ícone");
+  await bIdioma.click();
+  ok((await p.locator('[data-u2-item][aria-current="true"]').textContent())?.includes("English"), "o menu marca o idioma em uso");
   await p.getByRole("button", { name: "Español", exact: true }).click();
   ok((await p.getByRole("button", { name: "Inicio", exact: true }).count()) === 1, "Exibir → Idioma → Español troca a tela na hora");
   await clicar(p, 18, 4, { button: "right" });
@@ -2442,6 +2469,7 @@ await secao("Tabela dinâmica: campo calculado, recolher e segmentação", async
 
 await secao("Agrupar e desagrupar formas", async () => {
   const p = await abrir();
+  p.setDefaultTimeout(8000);
   const formas = () => p.evaluate(() => window.__v.planilha.abas[0].preservado?.formas ?? []);
   const inicio = (await formas()).length;
   /** Centro, na tela, de um retângulo da planilha (px, sem cabeçalhos). */
@@ -2460,6 +2488,29 @@ await secao("Agrupar e desagrupar formas", async () => {
   await p.keyboard.up("Control");
   await p.mouse.click(...(await tela(bx + 75, by + 45)), { button: "right" });
   await p.getByRole("menuitem", { name: /^Agrupar \(2 formas\)$/ }).click();
+  const corEm = async (x, y) => { await p.waitForTimeout(100); return p.evaluate(([x, y]) => { const cv = document.querySelector("canvas"); const k = cv.width / cv.getBoundingClientRect().width; return [...cv.getContext("2d").getImageData((46 + x) * k, (24 + y) * k, 1, 1).data.slice(0, 3)].join(); }, [x, y]); };
+  ok((await corEm(ax + 40, ay + 45)) === (await corEm(bx + 40, by + 45)) && (await corEm(ax + 200, ay + 45)) !== (await corEm(ax + 40, ay + 45)), "cada forma do grupo continua desenhada no lugar dela");
+  // com o grupo selecionado, outro clique escolhe a forma de dentro: dá para escrever e formatar sem desagrupar
+  const escolhida = () => p.evaluate(() => { const f = window.__v.formaSelecionada; return f && { g: f.geometria, grupo: !!f.grupo, texto: f.paragrafos.map((x) => x.texto).join("|") }; });
+  await p.mouse.click(...(await tela(bx + 75, by + 45)));
+  ok((await escolhida())?.g === "ellipse" && !(await escolhida()).grupo, "clicar de novo no grupo escolhe a forma de dentro");
+  await p.keyboard.type("Oi");
+  await p.keyboard.press("Escape");
+  ok((await escolhida())?.texto === "Oi" && (await formas()).length === inicio + 1, `escrever muda só ela, e o grupo continua (${JSON.stringify(await escolhida())})`);
+  await p.mouse.click(...(await tela(bx + 75, by + 45)), { button: "right" });
+  await p.getByRole("menuitem", { name: "Formatar forma…" }).click();
+  await p.getByRole("dialog", { name: "Formatar forma" }).getByLabel("Cor do preenchimento").fill("#ff0000");
+  await p.getByRole("dialog", { name: "Formatar forma" }).getByRole("button", { name: "OK" }).click();
+  ok(((await formas()).at(-1).match(/FF0000/g) ?? []).length === 1, "formatar pinta só a forma escolhida");
+  await p.keyboard.press("Delete");
+  ok(((await formas()).at(-1).match(/<xdr:sp /g) ?? []).length === 1, "Delete tira só a forma escolhida");
+  await p.keyboard.press("Control+z");
+  await p.mouse.dblclick(...(await tela(ax + 75, ay + 45)));
+  ok(await p.evaluate(() => document.activeElement?.getAttribute("aria-label") === "Texto da forma"), "dois cliques numa forma do grupo abrem o texto dela");
+  await p.keyboard.press("Escape");
+  await p.keyboard.press("Escape");
+  ok((await escolhida())?.grupo === true, "Esc volta da forma para o grupo");
+  for (let i = 0; i < 2; i++) await p.keyboard.press("Control+z");
   let lista = await formas();
   ok(lista.length === inicio + 1 && /grpSp/.test(lista.at(-1)), "Ctrl+clique em duas formas e Agrupar viram um grupo só");
   ok((await p.evaluate(() => window.__v.formaSelecionada?.grupo)) === true, "o grupo fica selecionado");
@@ -2467,6 +2518,7 @@ await secao("Agrupar e desagrupar formas", async () => {
   await p.mouse.move(...(await tela(ax + 75, ay + 45)));
   await p.mouse.down();
   await p.mouse.move(...(await tela(ax + 75, ay + 105)), { steps: 4 });
+  ok((await corEm(bx + 40, by + 105)) === (await corEm(ax + 40, ay + 105)) && (await corEm(bx + 40, by + 20)) !== (await corEm(bx + 40, by + 105)), "ao arrastar, as formas acompanham o grupo");
   await p.mouse.up();
   const ys = await p.evaluate(() => { const a = window.__v.planilha.abas[0]; return [...a.preservado.formas.at(-1).matchAll(/<a:off x="\d+" y="(\d+)"/g)].map((m) => Math.round(Number(m[1]) / 9525)); });
   // o grupo desce 60 px; as partes ficam com as mesmas coordenadas de dentro (chOff), então descem junto

@@ -1,3 +1,4 @@
+import { diagramaComoGrupo } from "./formasEditar";
 import { URI_CASCATA } from "./model";
 import { attr, decodificar, els, primeiro } from "./xml";
 import { autossuficiente } from "./preservar";
@@ -181,8 +182,10 @@ export function lerDesenhosDaAba(caminhoDaAba: string, ler: (p: string) => strin
       if (!blip) {
         const antes = desenho.slice(0, m.index);
         const dentroDeAlternativa = (antes.match(/<(?:\w+:)?AlternateContent[\s>]/g)?.length ?? 0) > (antes.match(/<\/(?:\w+:)?AlternateContent>/g)?.length ?? 0);
-        const forma = lerForma(a, /<(?![?!])[^>]*>/.exec(desenho)?.[0] ?? "", dentroDeAlternativa, avisos);
+        const diagrama = lerSmartArt(a, relsDes, ler);
+        const forma = lerForma(diagrama ?? a, /<(?![?!])[^>]*>/.exec(desenho)?.[0] ?? "", dentroDeAlternativa, avisos);
         if (forma) formas.push(forma);
+        if (forma && diagrama) avisos.push("SmartArt (fica o desenho, como um grupo de formas)");
         continue;
       }
       if (/<(?:\w+:)?grpSp[\s>]/.test(a)) avisos.push("grupos de formas com imagens");
@@ -196,6 +199,21 @@ export function lerDesenhosDaAba(caminhoDaAba: string, ler: (p: string) => strin
   }
   return { graficos, imagens, formas, avisos };
 }
+
+/** SmartArt: a âncora com um grupo de formas no lugar do diagrama (declarações de namespace incluídas), ou null. */
+function lerSmartArt(ancora: string, rels: ReturnType<typeof relacoes>, ler: (p: string) => string | null): string | null {
+  const ids = primeiro(ancora, "relIds");
+  if (!ids) return null;
+  // os dados do diagrama dizem qual é o desenho pronto dele; sem isso, só se for o único da aba
+  const dados = ler(rels.get(attr(ids, "r:dm") ?? "")?.alvo ?? "") ?? "";
+  const doDesenho = attr(primeiro(dados, "dataModelExt"), "relId");
+  const desenhos = [...rels.values()].filter((r) => r.tipo.endsWith("/diagramDrawing"));
+  const alvo = (doDesenho ? rels.get(doDesenho) : undefined) ?? (desenhos.length === 1 ? desenhos[0] : undefined);
+  const xml = alvo ? ler(alvo.alvo) : null;
+  const grupo = xml && diagramaComoGrupo(ancora, xml);
+  return grupo ? autossuficiente(grupo, `${XMLNS_DESENHO} ${/<dsp:drawing[^>]*>/.exec(xml)?.[0] ?? ""}`) : null;
+}
+const XMLNS_DESENHO = '<x xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">';
 
 /** Forma, caixa de texto, conector ou grupo: a âncora inteira, para devolver ao salvar (o U2 não desenha). */
 function lerForma(ancora: string, raiz: string, dentroDeAlternativa: boolean, avisos: string[]): string | null {

@@ -1791,6 +1791,45 @@ function linhasQueEntram(total: number, inicio: number, filtro: V | undefined): 
   return idx;
 }
 
+interface BlocoDeGrupo {
+  /** Um valor por campo; nos subtotais e no total, o resto vem vazio. */
+  chave: Escalar[];
+  linhas: number[];
+  /** O total geral: entram todas as linhas. */
+  geral?: boolean;
+}
+
+/**
+ * Os grupos na ordem em que aparecem, com subtotais por nível e o total geral. `total` como no Excel: 0 = nenhum,
+ * 1 = só o geral, 2 ou mais = também os subtotais dos primeiros níveis; negativo = antes dos itens em vez de depois.
+ * `ordem`: a coluna do resultado (campos e depois valores, a partir de 1); negativo = decrescente.
+ */
+function blocosDe(campos: Escalar[][], idx: number[], total: number, ordem: number, resumo: (is: number[], v: number) => Escalar): BlocoDeGrupo[] {
+  const nk = campos[0]?.length ?? 0;
+  const completa = (chave: Escalar[]): Escalar[] => [...chave, ...Array.from({ length: nk - chave.length }, () => "")];
+  const subniveis = Math.min(Math.abs(total) - 1, nk - 1);
+  const noTopo = total < 0;
+  const col = Math.abs(ordem) - 1;
+  const sinal = ordem < 0 ? -1 : 1;
+  const out: BlocoDeGrupo[] = [];
+  const nivel = (is: number[], prof: number, prefixo: Escalar[]): void => {
+    const grupos = agrupar(is.map((i) => [campos[i]![prof] ?? null]), is.map((_, j) => j)).map((g) => ({ chave: g.chave, linhas: g.linhas.map((j) => is[j]!) }));
+    const resumos = new Map(grupos.map((g) => [g, col >= nk ? resumo(g.linhas, col - nk) : null]));
+    grupos.sort((x, y) => (col >= nk ? sinal * comparar(resumos.get(x)!, resumos.get(y)!) : (col === prof ? sinal : 1) * compararChaves(x.chave, y.chave)));
+    for (const g of grupos) {
+      const chave = [...prefixo, g.chave[0] ?? null];
+      const sub = prof < subniveis ? { chave: completa(chave), linhas: g.linhas } : null;
+      if (sub && noTopo) out.push(sub);
+      if (prof + 1 < nk) nivel(g.linhas, prof + 1, chave);
+      else out.push({ chave, linhas: g.linhas });
+      if (sub && !noTopo) out.push(sub);
+    }
+  };
+  nivel(idx, 0, []);
+  if (total !== 0) out[noTopo ? "unshift" : "push"]({ chave: completa(["Total"]), linhas: idx, geral: true });
+  return out;
+}
+
 /** GROUPBY(campos de linha; valores; função; [cabeçalhos]; [totais]; [ordem]; [filtro]) do Excel 365. */
 function agruparPor(a: Nodo[], c: Contexto): V {
   if (a.length < 3) return E.VALUE;
@@ -1809,39 +1848,8 @@ function agruparPor(a: Nodo[], c: Contexto): V {
   if (ehErro(idx)) return idx;
   const nk = linhas[0]?.length ?? 0;
   const nv = valores[0]?.length ?? 0;
-  const resumo = (is: number[]): Escalar[] =>
-    Array.from({ length: nv }, (_, k) => umValor(aplicarValores(f, [is.map((i) => [valores[i]![k] ?? null])], c)));
-  const vazios = (n: number): Escalar[] => Array.from({ length: n }, () => "");
-  const subniveis = Math.min(Math.abs(totais) - 1, nk - 1);
-  const noTopo = totais < 0;
-  const out: Escalar[][] = [];
-
-  // ordem: pela coluna |ordem| do resultado (campos e depois valores); negativo = decrescente
-  const col = Math.abs(ordem) - 1;
-  const sinal = ordem < 0 ? -1 : 1;
-  const nivel = (is: number[], prof: number, prefixo: Escalar[]): void => {
-    const grupos = agrupar(is.map((i) => [linhas[i]![prof] ?? null]) as Escalar[][], is.map((_, j) => j)).map((g) => ({
-      chave: g.chave,
-      linhas: g.linhas.map((j) => is[j]!),
-    }));
-    const resumos = new Map(grupos.map((g) => [g, col >= nk ? resumo(g.linhas) : []]));
-    grupos.sort((x, y) => {
-      if (col >= nk) return sinal * comparar(resumos.get(x)![col - nk] ?? null, resumos.get(y)![col - nk] ?? null);
-      return (col === prof ? sinal : 1) * compararChaves(x.chave, y.chave);
-    });
-    for (const g of grupos) {
-      const chave = [...prefixo, g.chave[0] ?? null];
-      const sub = prof < subniveis ? [...chave, ...vazios(nk - chave.length), ...resumo(g.linhas)] : null;
-      if (sub && noTopo) out.push(sub);
-      if (prof + 1 < nk) nivel(g.linhas, prof + 1, chave);
-      else out.push([...chave, ...resumo(g.linhas)]);
-      if (sub && !noTopo) out.push(sub);
-    }
-  };
-  const total = totais !== 0 ? ["Total", ...vazios(nk - 1), ...resumo(idx)] : null;
-  if (total && noTopo) out.push(total);
-  nivel(idx, 0, []);
-  if (total && !noTopo) out.push(total);
+  const resumo = (is: number[], k: number): Escalar => umValor(aplicarValores(f, [is.map((i) => [valores[i]![k] ?? null])], c));
+  const out: Escalar[][] = blocosDe(linhas, idx, totais, ordem, resumo).map((g) => [...g.chave, ...Array.from({ length: nv }, (_, k) => resumo(g.linhas, k))]);
   if (cab === 3) out.unshift([...linhas[0]!, ...valores[0]!]);
   else if (cab === 2) out.unshift([...Array.from({ length: nk }, (_, i) => `Campo ${i + 1}`), ...Array.from({ length: nv }, (_, i) => `Valor ${i + 1}`)]);
   return out.length ? out : E.CALC;
@@ -1849,8 +1857,8 @@ function agruparPor(a: Nodo[], c: Contexto): V {
 
 /**
  * PIVOTBY(linhas; colunas; valores; função; [cabeçalhos]; [total das linhas]; [ordem das linhas];
- * [total das colunas]; [ordem das colunas]; [filtro]). Uma coluna de valores e um nível de campo de
- * coluna (o Excel aceita mais); combinação sem dados fica vazia.
+ * [total das colunas]; [ordem das colunas]; [filtro]). Totais em 2 ou mais (ou -2…) trazem também os
+ * subtotais por nível, nas linhas e nas colunas; combinação sem dados fica vazia.
  */
 function pivotarPor(a: Nodo[], c: Contexto): V {
   if (a.length < 4) return E.VALUE;
@@ -1877,12 +1885,8 @@ function pivotarPor(a: Nodo[], c: Contexto): V {
   const resumo = (is: number[], v: number): Escalar => (is.length ? umValor(aplicarValores(f, [is.map((i) => [valores[i]![v] ?? null])], c)) : "");
   const nk = linhas[0]?.length ?? 0;
   const nn = colunas[0]?.length ?? 0;
-  const ordenar = (gs: Array<{ chave: Escalar[] }>, o: number): void => void gs.sort((x, y) => (o < 0 ? -1 : 1) * compararChaves(x.chave, y.chave));
-  const gl = agrupar(linhas, idx);
-  const gc = agrupar(colunas, idx);
-  ordenar(gl, ordemLinhas);
-  ordenar(gc, ordemColunas);
-  const em = (is: number[], outros: Set<number>): number[] => is.filter((i) => outros.has(i));
+  const gl = blocosDe(linhas, idx, totalLinhas, ordemLinhas, resumo);
+  const gc = blocosDe(colunas, idx, totalColunas, ordemColunas, resumo);
   const vs = Array.from({ length: nv }, (_, v) => v);
   const nomeValor = (v: number): Escalar => (cab === 3 ? valores[0]![v] ?? "" : `Valor${v + 1}`);
   // Cabeçalho: uma linha por nível do campo de coluna e, com mais de um valor, uma com o nome de cada valor.
@@ -1892,22 +1896,16 @@ function pivotarPor(a: Nodo[], c: Contexto): V {
     const ultima = n === niveis - 1;
     const linha: Escalar[] = ultima && cab === 3 ? linhas[0]!.map((x) => x) : Array.from({ length: nk }, () => "");
     for (const g of gc) for (const v of vs) linha.push(n < nn ? g.chave[n] ?? null : nomeValor(v));
-    if (totalColunas !== 0) for (const v of vs) linha.push(n === 0 ? "Total" : n < nn ? "" : nomeValor(v));
     out.push(linha);
   }
   for (const g of gl) {
     const daLinha = new Set(g.linhas);
     const linha: Escalar[] = [...g.chave];
-    for (const k of gc) for (const v of vs) linha.push(resumo(em(k.linhas, daLinha), v));
-    if (totalColunas !== 0) for (const v of vs) linha.push(resumo(g.linhas, v));
+    for (const k of gc) {
+      const is = k.geral ? g.linhas : g.geral ? k.linhas : k.linhas.filter((i) => daLinha.has(i));
+      for (const v of vs) linha.push(resumo(is, v));
+    }
     out.push(linha);
-  }
-  if (totalLinhas !== 0) {
-    const linha: Escalar[] = ["Total", ...Array.from({ length: nk - 1 }, () => "")];
-    for (const k of gc) for (const v of vs) linha.push(resumo(k.linhas, v));
-    if (totalColunas !== 0) for (const v of vs) linha.push(resumo(idx, v));
-    if (totalLinhas < 0) out.splice(niveis, 0, linha);
-    else out.push(linha);
   }
   return out;
 }

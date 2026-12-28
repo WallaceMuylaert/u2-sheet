@@ -27,6 +27,13 @@ export interface Paragrafo {
   alinhamento: "left" | "center" | "right";
 }
 
+export interface Sombra {
+  cor: string;
+  dx: number;
+  dy: number;
+  desfoque: number;
+}
+
 export interface Forma {
   de: Ponto;
   /** twoCellAnchor: o canto de baixo; senão, o tamanho em px. */
@@ -52,8 +59,12 @@ export interface Forma {
   /** Pontas de seta no começo e no fim (linhas e conectores). */
   setaInicio: boolean;
   setaFim: boolean;
-  /** Parte de um grupo: o lugar dela como fração do retângulo do grupo. Aparece, mas não se edita sozinha. */
+  /** Parte de um grupo: o lugar dela como fração do retângulo do grupo. Dá para escrever, formatar e excluir; mover, só o grupo. */
   noGrupo?: { x: number; y: number; w: number; h: number } | undefined;
+  /** Parte de um grupo: qual das formas do XML ela é (0 = a primeira `sp` ou `cxnSp`, na ordem em que aparecem). */
+  parte?: number | undefined;
+  /** Sombra (ou brilho, que é uma sombra sem deslocamento), em px. */
+  sombra?: Sombra | undefined;
   /** A moldura de um grupo inteiro (invisível): é ela que se seleciona, move, redimensiona e desagrupa. */
   grupo?: boolean | undefined;
 }
@@ -123,7 +134,25 @@ function lerTexto(sp: string, tema: string[], corPadrao: string): { paragrafos: 
 }
 
 /** O que a forma tem (cor, contorno, texto…), lido do miolo de `sp` ou `cxnSp`. Posição e tamanho ficam de fora. */
-type Visual = Omit<Forma, "de" | "ate" | "largura" | "altura" | "indice" | "noGrupo">;
+type Visual = Omit<Forma, "de" | "ate" | "largura" | "altura" | "indice" | "noGrupo" | "parte">;
+
+/** Sombra externa (`outerShdw`) ou brilho (`glow`). Reflexo, borda suave, sombra interna e 3D não são desenhados. */
+function sombraDe(spPr: string, tema: string[]): Sombra | undefined {
+  const efeitos = primeiro(spPr, "effectLst")?.miolo ?? "";
+  const externa = primeiro(efeitos, "outerShdw");
+  const e = externa ?? primeiro(efeitos, "glow");
+  const cor = corDe(e?.miolo, tema);
+  if (!e || !cor) return undefined;
+  const alfa = Number(attr(primeiro(e.miolo ?? "", "alpha"), "val") ?? 100000) / 100000;
+  const n = (nome: string): number => Number(attr(e, nome) ?? 0);
+  const angulo = (n("dir") / 60000) * (Math.PI / 180);
+  const dist = n("dist") / EMU_POR_PX;
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(cor.slice(i, i + 2), 16));
+  return { cor: `rgba(${r},${g},${b},${alfa})`, dx: Math.cos(angulo) * dist, dy: Math.sin(angulo) * dist, desfoque: (externa ? n("blurRad") : n("rad")) / EMU_POR_PX };
+}
+
+/** Quanto a sombra passa do retângulo da forma, em px. */
+export const alcanceDaSombra = (f: Pick<Forma, "sombra">): number => (f.sombra ? Math.max(Math.abs(f.sombra.dx), Math.abs(f.sombra.dy)) + f.sombra.desfoque : 0);
 function visualDoSp(sp: string, conector: boolean, tema: string[]): Visual {
   const spPr = primeiro(sp, "spPr")?.miolo ?? "";
   const estilo = primeiro(sp, "style")?.miolo ?? "";
@@ -157,6 +186,7 @@ function visualDoSp(sp: string, conector: boolean, tema: string[]): Visual {
     caixaDeTexto,
     setaInicio: ponta("headEnd"),
     setaFim: ponta("tailEnd"),
+    sombra: sombraDe(spPr, tema),
   };
 }
 
@@ -204,15 +234,20 @@ function mapaDoGrupo(xfrm: El | undefined): ((c: Caixa) => Caixa) | null {
   return (c) => [fora[0] + (c[0] - dentro[0]) * sx, fora[1] + (c[1] - dentro[1]) * sy, c[2] * sx, c[3] * sy];
 }
 
+/** A abertura de cada forma ou conector. */
+export const ABRE_FORMA = /<(?:\w+:)?(?:sp|cxnSp)[\s>]/g;
+
 /** As formas de um grupo (e dos grupos dentro dele), cada uma com a caixa dela nas coordenadas do grupo de cima. */
-function formasDoGrupo(miolo: string, mapa: (c: Caixa) => Caixa, tema: string[], saida: Array<{ v: Visual; caixa: Caixa }>): void {
+function formasDoGrupo(miolo: string, mapa: (c: Caixa) => Caixa, tema: string[], saida: Array<{ v: Visual; caixa: Caixa; parte: number }>, conta = { n: 0 }): void {
   for (const f of filhosDiretos(miolo)) {
     if (f.nome === "grpSp") {
       const m = mapaDoGrupo(xfrmDoGrupo(f.miolo));
-      if (m) formasDoGrupo(f.miolo, (c) => mapa(m(c)), tema, saida);
+      if (m) formasDoGrupo(f.miolo, (c) => mapa(m(c)), tema, saida, conta);
+      else conta.n += f.miolo.match(ABRE_FORMA)?.length ?? 0;
     } else if (f.nome === "sp" || f.nome === "cxnSp") {
       const c = caixaDoXfrm(primeiro(primeiro(f.miolo, "spPr")?.miolo ?? "", "xfrm"));
-      if (c) saida.push({ v: visualDoSp(f.miolo, f.nome === "cxnSp", tema), caixa: mapa(c) });
+      if (c) saida.push({ v: visualDoSp(f.miolo, f.nome === "cxnSp", tema), caixa: mapa(c), parte: conta.n });
+      conta.n++;
     }
   }
 }
@@ -233,11 +268,11 @@ export function lerFormas(xmls: string[], tema: string[]): Forma[] {
       const topo = caixaDoXfrm(xfrm);
       const mapa = mapaDoGrupo(xfrm);
       if (!topo || !mapa) continue;
-      const partes: Array<{ v: Visual; caixa: Caixa }> = [];
+      const partes: Array<{ v: Visual; caixa: Caixa; parte: number }> = [];
       formasDoGrupo(grupo.miolo, mapa, tema, partes);
       const fr = (v: number, i: 0 | 1): number => (topo[i + 2] ? (v - topo[i]) / topo[i + 2]! : 0);
-      for (const { v, caixa: [x, y, w, h] } of partes)
-        saida.push({ ...lugar, ...v, noGrupo: { x: fr(x, 0), y: fr(y, 1), w: topo[2] ? w / topo[2] : 0, h: topo[3] ? h / topo[3] : 0 } });
+      for (const { v, parte, caixa: [x, y, w, h] } of partes)
+        saida.push({ ...lugar, ...v, parte, noGrupo: { x: fr(x, 0), y: fr(y, 1), w: topo[2] ? w / topo[2] : 0, h: topo[3] ? h / topo[3] : 0 } });
       // depois das partes: por cima na hora de clicar
       saida.push({
         ...lugar, geometria: "rect", fundo: null, linha: null, espessura: 1, conector: false, virarH: false, virarV: false, rotacao: 0,
@@ -392,6 +427,15 @@ function caminho(ctx: CanvasRenderingContext2D, g: string, x: number, y: number,
 export function desenharForma(ctx: CanvasRenderingContext2D, f: Forma, r: { x: number; y: number; w: number; h: number }, fonte: string): void {
   if (f.grupo || (r.w <= 0 && r.h <= 0)) return; // a moldura do grupo não aparece: as partes já foram desenhadas
   ctx.save();
+  if (f.sombra) {
+    // a sombra do canvas não segue a escala da tela (zoom, telas de alta densidade): vai já multiplicada
+    const m = ctx.getTransform();
+    const k = Math.hypot(m.a, m.b);
+    ctx.shadowColor = f.sombra.cor;
+    ctx.shadowOffsetX = f.sombra.dx * k;
+    ctx.shadowOffsetY = f.sombra.dy * k;
+    ctx.shadowBlur = f.sombra.desfoque * k;
+  }
   ctx.translate(r.x + r.w / 2, r.y + r.h / 2);
   if (f.rotacao) ctx.rotate((f.rotacao * Math.PI) / 180);
   // setas que apontam para a esquerda ou para baixo são a mesma figura espelhada
@@ -416,6 +460,7 @@ export function desenharForma(ctx: CanvasRenderingContext2D, f: Forma, r: { x: n
   if (f.fundo) {
     ctx.fillStyle = f.fundo;
     ctx.fill();
+    ctx.shadowColor = "transparent"; // o contorno não faz outra sombra por cima do preenchimento
   }
   if (f.linha) {
     ctx.strokeStyle = f.linha;

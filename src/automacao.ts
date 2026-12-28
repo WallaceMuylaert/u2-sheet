@@ -1,5 +1,6 @@
 import { abaVazia, comandoExcluirAba, comandoNovaAba, erroDoNome } from "./abas";
 import { lerArquivo, lerArquivoComSenha } from "./arquivo";
+import { descriptografarSemPerguntar, estaCriptografado } from "./senha";
 import { Construtor } from "./construir";
 import { escreverCsv } from "./csv";
 import { comandoCelulas, desmesclar, excluirColunas, excluirLinhas, Historico, inserirColunas, inserirLinhas, mesclar, mudancaEstilo, mudancasOrdenar, mudancaTexto, type AjusteEstilo, type Comando } from "./edicao";
@@ -116,7 +117,7 @@ export class SessaoPlanilha {
   /** Abre um arquivo (xlsx, xlsm, xls, xlsb, ods, csv, html...). `senha` para os criptografados. */
   static async abrir(bytes: Uint8Array, nome?: string, senha?: string, regiao: Regiao = PT_BR): Promise<SessaoPlanilha> {
     const opcoes = nome ? { nome } : {};
-    const p = senha ? await lerArquivoComSenha(bytes, senha, opcoes) : lerArquivo(bytes, opcoes);
+    const p = senha ? await lerArquivoComSenha(bytes, senha, opcoes) : lerArquivo((estaCriptografado(bytes) && (await descriptografarSemPerguntar(bytes))) || bytes, opcoes);
     return new SessaoPlanilha(p, regiao);
   }
 

@@ -76,7 +76,7 @@ export function lerArquivo(bytes: Uint8Array, opcoes: OpcoesArquivo = {}): Plani
   }
 }
 
-/** Abre um arquivo protegido por senha (o .xlsx cifrado do Office). Senha errada: rejeita com `SenhaNecessaria(true)`. */
+/** Abre um arquivo protegido por senha (.xlsx, .xlsb ou .xls cifrado). Senha errada: rejeita com `SenhaNecessaria(true)`. */
 export async function lerArquivoComSenha(bytes: Uint8Array, senha: string, opcoes: OpcoesArquivo = {}): Promise<Planilha> {
   return lerArquivo(estaCriptografado(bytes) ? await descriptografar(bytes, senha) : bytes, opcoes);
 }

@@ -1,6 +1,7 @@
-import { textoDoParagrafo, type Forma } from "./formas";
+import { lerFormas, retanguloDaForma, textoDoParagrafo, type Forma } from "./formas";
 import { ancoraDePosicao } from "./grafico";
 import type { Aba } from "./model";
+import { attr, primeiro } from "./xml";
 
 /**
  * Criar e alterar formas e caixas de texto. A forma continua sendo o XML da âncora (`Aba.preservado.formas`): cada função
@@ -373,6 +374,55 @@ export function desagruparForma(aba: Aba, xml: string, r: Retangulo): string[] {
     saida.push(filho ? comPosicaoDoGrupo(ancora, aba, rp) : comPosicao(ancora, aba, rp));
   }
   return saida;
+}
+
+/**
+ * Muda só uma das formas de um grupo: `parte` é a posição dela entre as formas do XML (`Forma.parte`), e `f` recebe e
+ * devolve o elemento dela. Devolvendo "", a forma sai do grupo.
+ */
+export function comParte(xml: string, parte: number, f: (elemento: string) => string): string {
+  const abre = [...xml.matchAll(/<((?:\w+:)?(?:sp|cxnSp))[\s>]/g)][parte];
+  if (!abre) return xml;
+  const fecha = `</${abre[1]}>`; // uma forma nunca tem outra dentro
+  const fim = xml.indexOf(fecha, abre.index);
+  if (fim < 0) return xml;
+  return xml.slice(0, abre.index) + f(xml.slice(abre.index, fim + fecha.length)) + xml.slice(fim + fecha.length);
+}
+
+// ------------------------------------------------------------------ SmartArt
+
+/** Tamanho de dentro ainda desconhecido: só com as larguras da aba se sabe (`ajustarDiagrama`). */
+const A_MEDIR = '<a:chExt cx="0" cy="0"/>';
+
+/**
+ * SmartArt vira um grupo de formas comuns: `ancora` é a do arquivo, e `desenho`, a figura pronta que o Excel guarda junto
+ * (`xl/diagrams/drawingN.xml`). Aparece, imprime e volta no arquivo salvo, mas deixa de ser editável como SmartArt.
+ */
+export function diagramaComoGrupo(ancora: string, desenho: string): string | null {
+  const arvore = /<dsp:spTree[\s>]([\s\S]*)<\/dsp:spTree>/.exec(desenho)?.[1] ?? "";
+  const formas = [...arvore.matchAll(/<dsp:sp[\s>][\s\S]*?<\/dsp:sp>/g)].map(([x]) =>
+    x
+      .replace(/<dsp:sp(?:\s[^>]*)?>/, '<dsp:sp macro="" textlink="">')
+      .replace(/<dsp:txXfrm[\s>][\s\S]*?<\/dsp:txXfrm>/, "")
+      // figuras e links moram em arquivos à parte, que não vêm junto
+      .replace(/<a:blipFill[\s>][\s\S]*?<\/a:blipFill>/g, "<a:noFill/>")
+      .replace(/<a:(hlinkClick|hlinkHover)(\s[^>]*?)?(\/>|>[\s\S]*?<\/a:\1>)/g, "")
+      .replace(/<(\/?)dsp:/g, "<$1xdr:"));
+  const quadro = elementoDaAncora(ancora);
+  if (!formas.length || !/^<(?:\w+:)?graphicFrame[\s>]/.test(quadro)) return null;
+  const nome = X(attr(primeiro(quadro, "cNvPr"), "name") ?? "Diagrama");
+  const id = Number(attr(primeiro(quadro, "cNvPr"), "id") ?? 1);
+  const grupo = `<xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id="${id}" name="${nome}"/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr><xdr:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/>${A_MEDIR}</a:xfrm></xdr:grpSpPr>${formas.join("")}</xdr:grpSp>`;
+  return ancora.replace(quadro, () => renumerar(grupo, id * 1000)); // números próprios: os do diagrama são todos 0
+}
+
+/** Dá ao grupo de um SmartArt recém-lido o tamanho que ele ocupa na aba. As outras formas ficam como estão. */
+export function ajustarDiagrama(aba: Aba, xml: string): string {
+  if (!xml.includes(A_MEDIR)) return xml;
+  const f = lerFormas([xml], []).at(-1);
+  if (!f) return xml;
+  const r = retanguloDaForma(aba, f);
+  return comPosicaoDoGrupo(xml.replace(A_MEDIR, `<a:chExt cx="${emu(r.w)}" cy="${emu(r.h)}"/>`), aba, r);
 }
 
 export { comPosicaoDoGrupo, renumerar };

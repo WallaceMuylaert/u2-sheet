@@ -1,17 +1,32 @@
 # U2 Sheet
 
-**U2** (pacote `u2-sheet`): visualizador e editor de planilhas no navegador, em TypeScript, desenhado em canvas e com a cara do Excel.
-Sem instalar programa, sem servidor: o arquivo é lido e desenhado na própria página. Código aberto (MIT).
+**Uma planilha com a cara do Excel dentro da sua página, com uma `div` e três linhas de código.**
 
-**Playground:** https://wallacemuylaert.github.io/u2-sheet/ (abre com um exemplo; arraste um arquivo de planilha para a página para ver o seu).
+Abre o arquivo que a pessoa já tem, deixa editar e salva de volta em formato do Excel. Sem Office instalado e sem servidor de conversão: **o arquivo é lido, calculado e gravado no próprio navegador**.
 
-![Planilha aberta no visualizador](docs/tela.png)
+[**▶ Experimente agora**](https://wallacemuylaert.github.io/u2-sheet/) (arraste uma planilha sua para a página) · `npm install u2-sheet` · código aberto, licença MIT
 
-> Versão 0.x. Visualiza e **edita**: digitar, fórmulas, formatar, gráficos, imagens, tabelas, validação de dados, notas, links, filtro, classificação, impressão e salvar `.xlsx`. Os formatos que abre estão em [Formatos](#formatos-que-abre).
+![Painel de vendas aberto no U2: tabela com filtros, barras de dados, ícones, minigráficos e dois gráficos](docs/tela.png)
+
+## Por que o U2
+
+- **Abre o que chega por e-mail.** `.xlsx`, `.xlsm`, `.xlsb`, `.xls` (até o do Excel 95), `.ods`, `.csv`, HTML e XML 2003. Abre também `.xlsx` e `.xls` com senha. E salva em `.xlsx`, `.xls`, `.xlsb`, `.ods` e `.csv`.
+- **Fala português de verdade.** Interface, `=PROCV`, `=SOMASES`, vírgula decimal e `;`. Em inglês e espanhol também, trocando na hora.
+- **501 funções**, com matrizes dinâmicas, `LET`, `LAMBDA`, `PROCX`, `FILTRAR`, `AGRUPARPOR` e `PIVOTBY`.
+- **Não é só uma grade.** Tabela dinâmica, gráficos, minigráficos, formas, formatação condicional, validação, comentários, impressão e PDF, com a faixa de opções que todo mundo já conhece.
+- **Várias pessoas no mesmo arquivo**, em tempo real, e histórico de versões. Você escolhe o canal e onde guardar.
+- **Pronto para IA.** Assistente na tela, que pede confirmação antes de cada mudança, servidor **MCP** com 26 ferramentas e linha de comando.
+- **Aguenta arquivo grande.** Com 800 mil células, editar uma leva cerca de 5 ms, porque só recalcula o que depende dela.
+- **Leve para embutir.** TypeScript com tipos, uma única dependência (`fflate`), e funciona com qualquer framework. Leitura e gravação também rodam no Node.
+- **Cuida do arquivo.** Macros voltam intactas e nunca são executadas; se algo do original não puder ser gravado, ele avisa antes.
+
+**Serve para:** sistemas internos que hoje mandam baixar a planilha para editar, portais que recebem `.xls` antigo, conferência de dados antes de importar e agentes de IA que precisam ler e escrever planilhas.
+
+> **Versão 0.x, em evolução rápida.** São mais de 600 testes de lógica e 500 verificações num navegador de verdade. Ainda não é o Excel inteiro: o que falta está, sem rodeio, em [O que ainda não tem](#o-que-ainda-não-tem).
 
 ## Sumário
 
-[Uso](#uso) · [Edição](#edição) · [Fórmulas](#fórmulas) · [Tabelas, validação, notas e links](#tabelas-validação-notas-e-links) · [Tabela dinâmica](#tabela-dinâmica) · [Gráficos e imagens](#gráficos-e-imagens) · [Imprimir e PDF](#imprimir-e-pdf) · [Formatos](#formatos-que-abre) · [Arquivos grandes](#arquivos-grandes-e-desempenho) · [Celular e acessibilidade](#celular-e-acessibilidade) · [Faixa, tema e carregamento](#faixa-de-ferramentas-tema-e-tela-de-carregamento) · [Assistente de IA](#assistente-de-ia-mcp-e-linha-de-comando) · [API](#api) · [Desenvolvimento](#desenvolvimento) · [Limites](#o-que-ainda-não-tem)
+[Uso](#uso) · [Edição](#edição) · [Fórmulas](#fórmulas) · [Tabelas, validação, notas e links](#tabelas-validação-notas-e-links) · [Tabela dinâmica](#tabela-dinâmica) · [Gráficos, imagens e formas](#gráficos-imagens-formas-e-minigráficos) · [Imprimir e PDF](#imprimir-e-pdf) · [Formatos](#formatos-que-abre) · [Arquivos grandes](#arquivos-grandes-e-desempenho) · [Celular e acessibilidade](#celular-e-acessibilidade) · [Faixa, tema e carregamento](#faixa-de-ferramentas-tema-e-tela-de-carregamento) · [Idiomas](#idiomas) · [Assistente de IA](#assistente-de-ia-mcp-e-linha-de-comando) · [Tempo real e versões](#versões-tempo-real-e-macros) · [API](#api) · [Desenvolvimento](#desenvolvimento) · [Limites](#o-que-ainda-não-tem)
 
 ## Instalação
 
@@ -55,7 +70,12 @@ Ao tirar da tela, chame `v.destruir()`. Para só ler os dados, sem tela: `lerArq
 | `barraDeFormula`, `abas` | barra de fórmula e abas embaixo | `true` |
 | `tema` | `"claro"`, `"escuro"` ou `"auto"` (segue o sistema) | `"claro"` |
 | `carregando` | tela de carregamento; `false` desliga, objeto personaliza | ligada |
-| `regiao` | `PT_BR` ou `EN_US` (decimal, separador, meses e dias) | `PT_BR` |
+| `idioma` | interface em `"pt-BR"`, `"en"` ou `"es"` | `"pt-BR"` |
+| `regiao` | `PT_BR`, `EN_US` ou `ES_ES` (decimal, separador, meses e dias) | `PT_BR` |
+| `assistente` | assistente de IA na tela ([detalhes](#assistente-de-ia-mcp-e-linha-de-comando)) | desligado |
+| `versoes` | histórico de versões | desligado |
+| `colaboracao` | edição em tempo real | desligada |
+| `compacto` | layout de tela estreita | `"auto"` |
 | `maxCelulas` | teto de células lidas por aba | 2 milhões |
 | `fontesDaWeb` | baixa fontes gratuitas que faltarem (Google Fonts) | `true` |
 | `nomeDoArquivo`, `autor` | nome ao salvar; autor das notas | — |
@@ -67,7 +87,7 @@ Ao tirar da tela, chame `v.destruir()`. Para só ler os dados, sem tela: `lerArq
 - **Selecionar:** clique, arraste, Shift + clique/setas, clique na letra/número para a coluna/linha inteira, Ctrl+A. Ctrl+setas pula para a borda dos dados; Home, Ctrl+Home, Ctrl+End, PageUp/PageDown.
 - **Digitar:** comece a digitar numa célula (ou F2 / duplo clique). Enter desce, Tab vai à direita, Esc cancela. Números, datas (`01/02/2024`), porcentagens (`25%`) e verdadeiro/falso são entendidos como no Excel, conforme a `regiao`.
 - **Desfazer/refazer:** Ctrl+Z / Ctrl+Y. Colar ou formatar muitas células é um passo só.
-- **Copiar, recortar e colar:** Ctrl+C / X / V. Dentro da planilha a cola leva **fórmulas (com as referências deslocadas) e formatos**; para fora, vai como texto separado por tabulações (cola no Excel e vem do Excel). **Colar especial** (só valores, só fórmulas, só formatos) e `colarEspecial(modo)` na API.
+- **Copiar, recortar e colar:** Ctrl+C / X / V. Dentro da planilha a cola leva **fórmulas (com as referências deslocadas) e formatos**; para fora, vai como texto separado por tabulações (cola no Excel e vem do Excel). **Colar especial** (Ctrl+Alt+V: valores, fórmulas, formatos, transpor, somar, multiplicar…; Ctrl+Shift+V cola só valores) e `colarEspecial(modo)` na API.
 - **Menu de botão direito** na célula: recortar, copiar, colar, colar especial, inserir e excluir linha ou coluna, limpar, nota e link.
 - **Formatar:** negrito, itálico, sublinhado, tachado, fonte, tamanho, cores, alinhamento, **recuo e orientação do texto** (inclinado, vertical, empilhado), quebra de texto, mesclar, bordas, formato do número (moeda, %, data…) e pincel.
 - **Estrutura:** inserir, excluir, ocultar e reexibir linhas e colunas; redimensionar arrastando a divisa (duplo clique ajusta ao conteúdo); congelar painéis.
@@ -125,11 +145,11 @@ O mesmo botão, dentro da aba dela, edita os campos; **Dados → Atualizar** ref
 
 ## Gráficos, imagens, formas e minigráficos
 
-Colunas, barras, linhas, áreas, pizza e dispersão aparecem no lugar certo, nos temas claro e escuro, e acompanham as edições. Na aba **Inserir** dá para criar um gráfico com os dados selecionados; clique para selecionar, arraste para mover, use as alças para redimensionar e Delete para apagar. Imagens (PNG, JPEG, GIF, WebP…) são exibidas e podem ser inseridas. Gráficos e imagens são gravados no `.xlsx`.
+Colunas, barras, linhas, áreas, pizza, dispersão, combinação, radar, bolhas e cascata aparecem no lugar certo, nos temas claro e escuro, e acompanham as edições. Na aba **Inserir** dá para criar um gráfico com os dados selecionados; clique para selecionar, arraste para mover, use as alças para redimensionar e Delete para apagar. Imagens (PNG, JPEG, GIF, WebP…) são exibidas e podem ser inseridas. Gráficos e imagens são gravados no `.xlsx`.
 
-**Formas e caixas de texto** (Inserir → Formas, Caixa de texto): 17 figuras e linhas com ou sem seta. Digite para escrever na forma selecionada; arraste para mover, use as alças (ou as pontas da linha, com Shift para alinhar) e as setas do teclado para ajustar. O botão direito, ou **Formatar forma**, muda a letra, o preenchimento, o contorno e o giro (em graus), duplica, põe na frente ou atrás e gira (arrastando a bolinha acima da forma, com Shift de 15 em 15°, ou 90° pelo menu). As que vieram do Excel também podem ser editadas, e o que o U2 não conhece nelas (sombra, efeitos) é mantido.
+**Formas e caixas de texto** (Inserir → Formas, Caixa de texto): 17 figuras e linhas com ou sem seta. Digite para escrever na forma selecionada; arraste para mover, use as alças (ou as pontas da linha, com Shift para alinhar) e as setas do teclado para ajustar. O botão direito, ou **Formatar forma**, muda a letra, o preenchimento, o contorno e o giro (em graus), duplica, põe na frente ou atrás e gira (arrastando a bolinha acima da forma, com Shift de 15 em 15°, ou 90° pelo menu). As que vieram do Excel também podem ser editadas, e o que o U2 não conhece nelas é mantido. Sombra e brilho aparecem na tela e na impressão, e o SmartArt aparece como um grupo de formas.
 
-**Minigráficos** (Inserir → Minigráfico): linha, colunas ou ganhos/perdas dentro da célula, um por linha ou por coluna dos dados, com cor para o ponto alto, o baixo, o primeiro, o último e os negativos, eixo e escala igual para todos.
+**Minigráficos** (Inserir → Minigráfico): linha, colunas ou ganhos/perdas dentro da célula, um por linha ou por coluna dos dados, com cor para o ponto alto, o baixo, o primeiro, o último e os negativos, eixo e escala igual para todos. Acompanham copiar, colar e preencher, como uma fórmula.
 
 Os dois são gravados no `.xlsx`, saem na impressão e podem ser desfeitos.
 
@@ -138,7 +158,7 @@ Os dois são gravados no `.xlsx`, saem na impressão e podem ser desfeitos.
 ### Imagem na célula, grupos e senha
 
 - **Imagem dentro da célula:** Inserir → Colocar na célula. A imagem vira o conteúdo da célula (como no Excel 365) e vai junto ao classificar, filtrar, inserir e excluir. Lida e gravada no formato do Excel.
-- **Agrupar formas:** Ctrl+clique (ou Shift+clique) para marcar, botão direito → Agrupar. Desagrupar pelo mesmo menu.
+- **Agrupar formas:** Ctrl+clique (ou Shift+clique) para marcar, botão direito → Agrupar. Desagrupar pelo mesmo menu. Com o grupo selecionado, outro clique escolhe uma forma de dentro para escrever, formatar ou excluir.
 - **Senha para abrir:** Revisão → Criptografar com senha salva uma cópia `.xlsx` cifrada (AES-256), que o Excel abre pedindo a senha.
 
 ## Imprimir e PDF
@@ -155,12 +175,12 @@ Um gráfico na divisa de duas páginas pode ser cortado pelo navegador.
 
 - **.xlsx / .xlsm / .xltx / .xltm**: completo (estilos, fórmulas, gráficos, imagens, condicional, filtro, tabelas, validação, notas, links, impressão).
 - **.xlsb** (pasta de trabalho binária do Excel): valores, textos, estilos (fonte, cores e tema, preenchimento, bordas, alinhamento, formato), mesclagens, larguras, alturas, linhas, colunas e abas ocultas, painéis congelados. Fórmulas simples (operadores, referências, funções comuns, outras abas, nomes definidos, compartilhadas) são lidas como fórmula; as com matrizes literais vêm com o resultado salvo; imagens, gráficos, links, formatação condicional (inclusive escalas de cor, barras de dados e ícones), validação e tabelas também.
-- **.xls** (Excel 97–2003): valores, fórmulas simples, nomes definidos, estilos, bordas, mesclagens, larguras, painéis congelados, links (externos, internos e e-mail), imagens PNG/JPEG, formatação condicional (por valor e por fórmula), validação e gráficos (colunas, barras, linhas, área, pizza, dispersão, bolhas, radar e combinação). Imagens em outros formatos ainda não.
+- **.xls** (Excel 97–2003, e também o do Excel 5 e 95): valores, fórmulas simples, nomes definidos, estilos, bordas, mesclagens, larguras, painéis congelados, links (externos, internos e e-mail), imagens PNG/JPEG, formatação condicional (por valor e por fórmula), validação e gráficos (colunas, barras, linhas, área, pizza, dispersão, bolhas, radar e combinação). Imagens em outros formatos ainda não.
 - **.ods** (LibreOffice/OpenOffice): valores, fórmulas, formatos, estilos, mesclagens, tamanhos, painéis. Ao salvar em `.ods` vão também validação, formatação condicional, filtros, imagens, links e gráficos (menos bolhas e cascata), com os nomes de função que o LibreOffice entende.
 - **.csv / .tsv / .txt**: separador e codificação (UTF-8, UTF-16, Windows-1252) descobertos sozinhos; linha `sep=`; zero à esquerda e números longos (CPF, processo) ficam como texto.
 - **HTML com tabela** e **Planilha XML 2003** (o "xls" que muitos sistemas exportam).
 
-Salvar: CSV/TSV voltam como CSV/TSV (UTF-8 com BOM, para o Excel ler os acentos); os demais formatos são salvos como `.xlsx` (Início → Salvar como também grava `.xls`, `.xlsb` e `.ods`, avisando o que o formato não guarda). Arquivos abertos como `.ods` voltam como `.ods`. `.xlsx` com senha abre (pede a senha); `.xls` do Excel 95 e `.xls` com senha ainda não.
+Salvar: CSV/TSV voltam como CSV/TSV (UTF-8 com BOM, para o Excel ler os acentos); os demais formatos são salvos como `.xlsx` (Início → Salvar como também grava `.xls`, `.xlsb` e `.ods`, avisando o que o formato não guarda). Arquivos abertos como `.ods` voltam como `.ods`. Arquivos com senha para abrir (`.xlsx` e `.xls`) pedem a senha; ao salvar, a senha vale para o `.xlsx`.
 
 ## Arquivos grandes e desempenho
 
@@ -184,7 +204,7 @@ Se o arquivo passar de `maxCelulas`, só uma parte é carregada e aparece um avi
 
 ## Faixa de ferramentas, tema e tela de carregamento
 
-Com `faixa: true` aparece uma faixa como a do Excel: **Início**, **Inserir** (gráficos, imagem, formas, caixa de texto, minigráficos, tabela, link, nota), **Dados** (classificar, filtro, validação, localizar, subtotal, relâmpago), **Fórmulas** (AutoSoma, nomes, precedentes e dependentes), **Revisão** (notas, comentários, proteção), **Layout** (impressão, congelar, ocultar) e **Exibir** (zoom de 25% a 400%, grade, cabeçalhos, barra de fórmulas, tema).
+Com `faixa: true` aparece uma faixa como a do Excel: **Início**, **Inserir** (gráficos, imagem, formas, caixa de texto, minigráficos, tabela, link, nota), **Dados** (classificar, filtro, validação, localizar, subtotal, relâmpago), **Fórmulas** (AutoSoma, nomes, precedentes e dependentes), **Revisão** (notas, comentários, proteção), **Layout** (impressão, congelar, ocultar) e **Exibir** (zoom de 25% a 400%, grade, cabeçalhos, barra de fórmulas, tema, idioma).
 
 ![Faixa de ferramentas, aba Exibir](docs/faixa-exibir.png)
 
@@ -206,6 +226,10 @@ v.ocultarCarregando();
 
 **Fontes:** as do Office têm equivalentes gratuitas (Calibri → Carlito, Arial → Arimo…), baixadas do Google Fonts quando faltam. Com a permissão da pessoa, a lista também mostra as fontes instaladas no computador (`usarFontesDoComputador`).
 
+## Idiomas
+
+`idioma: "pt-BR" | "en" | "es"`, ou **Exibir → Idioma**, troca a faixa, os menus e os avisos na hora (`v.definirIdioma("en")` no código). Os números, as datas e os nomes das funções seguem a `regiao`: com `ES_ES`, `=SUMA(2;3,5)` funciona como na Espanha. No arquivo, tudo fica no formato padrão do Excel.
+
 ## Assistente de IA, MCP e linha de comando
 
 **Assistente na tela** (como o Copilot do Excel 365). Só aparece se você configurar um servidor compatível com a API da OpenAI (vLLM, Ollama, OpenAI…):
@@ -216,7 +240,7 @@ new VisualizadorPlanilha(el, { faixa: true, assistente: { url: "http://servidor:
 
 O botão **Assistente** fica no fim do Início e abre o painel à direita. O assistente lê a planilha sozinho, mas **antes de cada mudança** (escrever, apagar, inserir ou excluir linhas, colunas e abas) mostra o que vai fazer e espera **Fazer** ou **Não fazer**. O que ele faz entra no Ctrl+Z. Pedido de até 255 caracteres; Enter envia, Shift+Enter quebra a linha, Esc fecha, **Parar** interrompe. A resposta aceita negrito, código e listas, sem HTML. No demo: `?ia=http://servidor:8000`.
 
-**Servidor MCP** (Model Context Protocol), para agentes de IA (Claude, Copilot, Cursor…): `npx u2-sheet mcp` (stdio). Ferramentas: `abrir`, `nova`, `abas`, `ler` (cada célula pelo endereço), `escrever`, `escrever_matriz`, `limpar`, `inserir_linhas`, `excluir_linhas`, `inserir_colunas`, `excluir_colunas`, `nova_aba`, `excluir_aba`, `localizar`, `desfazer`, `refazer` e `salvar` (.xlsx, .ods, .csv).
+**Servidor MCP** (Model Context Protocol), para agentes de IA (Claude, Copilot, Cursor…): `npx u2-sheet mcp` (stdio). Ferramentas: `abrir`, `nova`, `abas`, `ler` (cada célula pelo endereço), `escrever`, `escrever_matriz`, `limpar`, `inserir_linhas`, `excluir_linhas`, `inserir_colunas`, `excluir_colunas`, `nova_aba`, `excluir_aba`, `renomear_aba`, `formatar`, `classificar`, `mesclar`, `largura_colunas`, `congelar`, `criar_tabela`, `lista_suspensa`, `realcar`, `localizar`, `desfazer`, `refazer` e `salvar` (`.xlsx`, `.xls`, `.xlsb`, `.ods`, `.csv`).
 
 **Linha de comando:**
 
@@ -264,12 +288,21 @@ O `e2e` precisa do `npm run dev -- --port 5199` ligado e de `PLAYWRIGHT_CHROMIUM
 
 ## O que ainda não tem
 
-- `.xls` com senha; Excel 4 e anteriores. Nos `.xls` do Excel 5/95, as fórmulas vêm só com o resultado. Nos `.xls` e `.xlsb`, as matrizes literais; (o `.xlsx` lê tudo isso).
+- **Análise:** Atingir meta, cenários, Solver, tabela de dados, previsão, filtro avançado e consolidar.
+- **Fórmulas:** janela Inserir função, avaliar passo a passo, janela de inspeção, mostrar fórmulas e cálculo manual.
+- **Objetos:** rosca, histograma, treemap, explosão solar, funil e ações entre os gráficos que dá para criar; gráfico dinâmico, equação, WordArt, ícones, desenho à mão e caixas de seleção.
+- **Revisão e exibição:** ortografia, verificar acessibilidade, dividir a janela e gravar macros.
+- **Conferência no Excel 365:** os arquivos salvos foram conferidos com LibreOffice e leitores independentes; a conferência no Excel de verdade está [em andamento](docs/TESTES-MANUAIS.md).
+- Excel 4 e anteriores; gravar `.xls` com senha (abrir funciona). Nos `.xls` e `.xlsb`, as matrizes literais (o `.xlsx` lê).
 - Tabela dinâmica do Excel: a do U2 vai para o `.xlsx` como tabela dinâmica de verdade, e as do Excel abrem como dinâmicas do U2. Vão só como células as que usam valores distintos, ano e mês juntos, filtro de um campo que não está nas linhas nem nas colunas, ou campo calculado com função; uma dinâmica do Excel com algo que o U2 não reproduz (outros resumos, grupos de números, várias na mesma aba ou a aba com outras coisas) abre só com os valores. A segmentação é um painel do U2 (no Excel não aparece).
-- Formas: sombra e efeitos (os do arquivo são mantidos); formatar uma forma sem desagrupar; SmartArt não aparece. Minigráficos não vão junto ao copiar ou preencher células. No `.ods`, formas e minigráficos não são gravados.
+- Formas: reflexo, 3D e efeitos do tema não aparecem (os do arquivo são mantidos); mover uma forma de dentro de um grupo pede desagrupar. SmartArt aparece, mas é salvo como um grupo de formas comuns. No `.ods`, formas e minigráficos não são gravados.
 - Em Linux sem a Calibri, é usada a Carlito (de mesma medida), se houver acesso ao Google Fonts.
 
-Alguns recursos **não são gravados** ao salvar: tabela dinâmica (ficam os valores), macros, segmentação de dados, vínculos com outros arquivos, controles e SmartArt, entre outros. Quando o arquivo aberto tem algum deles, o U2 avisa ao editar; nesse caso, guarde o original.
+Alguns recursos do arquivo original **não são gravados** ao salvar: segmentação de dados e linha do tempo do Excel, vínculos com outros arquivos, controles e objetos incorporados, conexões de dados e gráficos de tipos que o U2 não conhece, entre outros. Quando o arquivo aberto tem algum deles, o U2 avisa ao editar; nesse caso, guarde o original.
+
+## Contribua
+
+Achou uma planilha que não abre direito, ou sentiu falta de algo? [Abra uma issue](https://github.com/WallaceMuylaert/u2-sheet/issues), de preferência com um arquivo de exemplo sem dados pessoais. Se o U2 foi útil, uma ⭐ no repositório ajuda outras pessoas a encontrá-lo.
 
 ## Licença
 

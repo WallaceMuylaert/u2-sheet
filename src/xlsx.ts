@@ -1,3 +1,4 @@
+import { ajustarDiagrama } from "./formasEditar";
 import { nomeDoPronto } from "./estilosPadrao";
 import { strFromU8, unzipSync } from "fflate";
 import { lerImagensNaCelula, type ImagemNaCelula } from "./imagemNaCelula";
@@ -489,7 +490,6 @@ const PARTES_NAO_GRAVADAS: Array<[RegExp, string]> = [
   [/^xl\/(slicers|timelines)\//, "segmentação de dados e linha do tempo"],
   [/^xl\/externalLinks\//, "vínculos com outros arquivos"],
   [/^xl\/(ctrlProps|activeX|embeddings)\//, "controles e objetos incorporados"],
-  [/^xl\/diagrams\//, "SmartArt"],
   [/^xl\/charts\/chartEx/, "gráficos de tipos que o U2 não conhece"],
   [/^xl\/(connections\.xml$|queryTables\/)/, "conexões e consultas a dados"],
 ];
@@ -504,7 +504,7 @@ export function lerXlsx(bytes: Uint8Array, opcoes: OpcoesLeitura = {}): Planilha
   const zip = unzipSync(bytes, { filter: (f) => {
     if (/^xl\/pivotTables\/[^/]+\.xml$/.test(f.name)) tabelasDinamicas++;
     for (const [re, o] of PARTES_NAO_GRAVADAS) if (re.test(f.name)) avisar(o);
-    return /^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|styles\.xml|theme\/theme1\.xml|worksheets\/[^/]+\.xml|worksheets\/_rels\/[^/]+\.rels|drawings\/[^/]+\.xml|drawings\/_rels\/[^/]+\.rels|charts\/chart[^/]*\.xml|tables\/[^/]+\.xml|comments[^/]*\.xml|comments\/[^/]+\.xml|threadedComments\/[^/]+\.xml|persons\/[^/]+\.xml|media\/[^/]+|metadata\.xml|richData\/[^/]+\.xml|richData\/_rels\/[^/]+\.rels|vbaProject\.bin|vbaProjectSignature\.bin|pivotTables\/[^/]+\.xml|pivotTables\/_rels\/[^/]+\.rels|pivotCache\/pivotCacheDefinition[^/]*\.xml)$/.test(f.name);
+    return /^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|styles\.xml|theme\/theme1\.xml|worksheets\/[^/]+\.xml|worksheets\/_rels\/[^/]+\.rels|drawings\/[^/]+\.xml|drawings\/_rels\/[^/]+\.rels|charts\/chart[^/]*\.xml|diagrams\/(?:data|drawing)[^/]*\.xml|tables\/[^/]+\.xml|comments[^/]*\.xml|comments\/[^/]+\.xml|threadedComments\/[^/]+\.xml|persons\/[^/]+\.xml|media\/[^/]+|metadata\.xml|richData\/[^/]+\.xml|richData\/_rels\/[^/]+\.rels|vbaProject\.bin|vbaProjectSignature\.bin|pivotTables\/[^/]+\.xml|pivotTables\/_rels\/[^/]+\.rels|pivotCache\/pivotCacheDefinition[^/]*\.xml)$/.test(f.name);
   } });
   const ler = (p: string): string | null => (zip[p] ? strFromU8(zip[p]!) : null);
   const workbook = ler("xl/workbook.xml");
@@ -542,7 +542,7 @@ export function lerXlsx(bytes: Uint8Array, opcoes: OpcoesLeitura = {}): Planilha
       const d = lerDesenhosDaAba(`xl/${alvo}`, ler, (c) => zip[c] ?? null);
       if (d.graficos.length) aba.graficos = d.graficos.map((g) => resolverTamanho(aba, g));
       if (d.imagens.length) aba.imagens = d.imagens.map((g) => resolverTamanho(aba, g));
-      if (d.formas.length) aba.preservado = { ...aba.preservado, formas: d.formas };
+      if (d.formas.length) aba.preservado = { ...aba.preservado, formas: d.formas.map((x) => ajustarDiagrama(aba, x)) };
       d.avisos.forEach(avisar);
     } catch {
       // Desenho mal formado não pode impedir a abertura da planilha.

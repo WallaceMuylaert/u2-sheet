@@ -1,6 +1,7 @@
 import type { Aba, Intervalo, Planilha, Preservado } from "./model";
 import { limparSparklines, naoVazia, NS_X14, NS_XM } from "./preservar";
 import { DESTAQUES, lerFaixa, type Destaque, type GrupoSparkline } from "./sparklines";
+import { copiarFormula } from "./formulas";
 import { decodificar } from "./xml";
 import { indiceParaColuna, lerReferencia } from "./xlsx";
 
@@ -173,4 +174,56 @@ export function comOpcoes(xml: string, o: OpcoesMinigrafico, antes: OpcoesMinigr
 export function grupoNovo(o: OpcoesMinigrafico, itens: ItemNovo[]): string {
   const vazio = `<x14:sparklineGroup xmlns:x14="${NS_X14}" xmlns:xm="${NS_XM}" displayEmptyCellsAs="gap"><x14:sparklines>${itens.map((i) => `<x14:sparkline><xm:f>${X(i.formula)}</xm:f><xm:sqref>${ref(i.l, i.c)}</xm:sqref></x14:sparkline>`).join("")}</x14:sparklines></x14:sparklineGroup>`;
   return comOpcoes(vazio, o, null);
+}
+
+// ------------------------------------------------------------------ copiar e preencher
+
+/** Um minigráfico copiado: onde estava e o XML dele e do grupo (tipo, cores e opções). */
+export interface MinigraficoCopiado {
+  l: number;
+  c: number;
+  grupo: string;
+  item: string;
+}
+
+/** Os minigráficos das células do intervalo. */
+export function copiarMinigraficos(xmls: string[] | undefined, r: Intervalo): MinigraficoCopiado[] {
+  return (xmls ?? []).flatMap((grupo) => [...grupo.matchAll(ITEM)].flatMap(([item]) => {
+    const p = posicao(item);
+    return p && p.l >= r.l1 && p.l <= r.l2 && p.c >= r.c1 && p.c <= r.c2 ? [{ ...p, grupo, item }] : [];
+  }));
+}
+
+export interface DestinoDeMinigrafico {
+  de: MinigraficoCopiado;
+  l: number;
+  c: number;
+}
+
+/** O item na célula nova: os dados andam o mesmo que a célula, como numa fórmula (o que tem $ fica). */
+const itemEm = ({ de, l, c }: DestinoDeMinigrafico, andar: boolean): string =>
+  de.item
+    .replace(/(<(?:\w+:)?f>)([\s\S]*?)(<\/(?:\w+:)?f>)/, (_, a: string, f: string, b: string) => a + (andar ? X(copiarFormula(decodificar(f), l - de.l, c - de.c)) : f) + b)
+    .replace(/(<(?:\w+:)?sqref>)[^<]*/, (_, a: string) => a + ref(l, c));
+
+/**
+ * Põe as cópias nos destinos, no lugar do que houver em `limpar`. Se o grupo de origem está nesta aba e `mesmoGrupo`
+ * (preencher), a cópia entra nele, como no Excel; senão (colar), cada grupo de origem vira um grupo novo.
+ * Dados que cairiam fora da planilha não geram minigráfico.
+ */
+export function comCopias(xmls: string[] | undefined, destinos: DestinoDeMinigrafico[], limpar: Intervalo, o: { mesmoGrupo?: boolean; andar?: boolean } = {}): Preservado["sparklines"] {
+  const andar = o.andar !== false;
+  const porGrupo = new Map<string, string[]>();
+  for (const d of destinos) (porGrupo.get(d.de.grupo) ?? porGrupo.set(d.de.grupo, []).get(d.de.grupo)!).push(itemEm(d, andar));
+  const com = (xml: string, itens: string[]): string => xml.replace(/<\/(?:\w+:)?sparklines>/, (fim) => itens.join("") + fim);
+  const saida: Array<string | null> = [];
+  for (const x of xmls ?? []) {
+    const sem = semMinigraficos([x], limpar)?.[0] ?? null;
+    const novos = o.mesmoGrupo ? porGrupo.get(x) : undefined;
+    if (novos) porGrupo.delete(x);
+    // o grupo pode ter ficado vazio, mas ainda vai receber as cópias
+    saida.push(novos ? limparSparklines(com(sem ?? x.replace(ITEM, ""), novos)) : sem);
+  }
+  for (const [grupo, itens] of porGrupo) saida.push(limparSparklines(com(grupo.replace(ITEM, ""), itens)));
+  return naoVazia(saida);
 }

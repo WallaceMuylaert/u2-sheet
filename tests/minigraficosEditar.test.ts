@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { lerCsv } from "../src/csv";
 import { escreverXlsx } from "../src/escrever";
-import { comDados, comOpcoes, distribuir, faixaDigitada, grupoDaCelula, grupoNovo, opcoesDe, opcoesNovas, palpite, semMinigraficos } from "../src/minigraficosEditar";
+import { comCopias, copiarMinigraficos, comDados, comOpcoes, distribuir, faixaDigitada, grupoDaCelula, grupoNovo, opcoesDe, opcoesNovas, palpite, semMinigraficos } from "../src/minigraficosEditar";
 import { desenharSparkline, lerSparklines, limitesDoGrupo } from "../src/sparklines";
 import { lerXlsx } from "../src/xlsx";
 
@@ -102,5 +102,30 @@ describe("alterar minigráficos", () => {
       return linhas;
     };
     expect([reta("gap"), reta("span"), reta("zero")]).toEqual([2, 3, 4]);
+  });
+});
+
+describe("copiar e preencher minigráficos", () => {
+  const cel = (l: number, c: number) => ({ l1: l, c1: c, l2: l, c2: c });
+  const grupo = grupoNovo(opcoesNovas("line"), [{ l: 0, c: 5, formula: "Dados!A1:E1" }, { l: 1, c: 5, formula: "'Minha & aba'!$A$2:E2" }]);
+  const onde = (xmls: string[] | undefined) => (xmls ?? []).map((x) => [...x.matchAll(/<xm:f>([^<]*)<\/xm:f><xm:sqref>([^<]*)</g)].map((m) => `${m[2]}=${m[1]}`));
+
+  it("preencher: entra no mesmo grupo, os dados andam e o que tem $ fica", () => {
+    const [a, b] = copiarMinigraficos([grupo], { l1: 0, c1: 5, l2: 1, c2: 5 });
+    const r = comCopias([grupo], [{ de: a!, l: 2, c: 5 }, { de: b!, l: 3, c: 5 }], { l1: 2, c1: 5, l2: 3, c2: 5 }, { mesmoGrupo: true });
+    expect(onde(r)).toEqual([["F1=Dados!A1:E1", "F2='Minha &amp; aba'!$A$2:E2", "F3=Dados!A3:E3", "F4='Minha &amp; aba'!$A$2:E4"]]);
+  });
+
+  it("colar: grupo novo com a mesma aparência, no lugar do que havia", () => {
+    const [a] = copiarMinigraficos([grupo], cel(0, 5));
+    const r = comCopias([grupo], [{ de: a!, l: 1, c: 5 }], cel(1, 5));
+    expect(onde(r)).toEqual([["F1=Dados!A1:E1"], ["F2=Dados!A2:E2"]]);
+    expect(r![1]!.slice(0, r![1]!.indexOf("<x14:sparklines>"))).toBe(grupo.slice(0, grupo.indexOf("<x14:sparklines>")));
+  });
+
+  it("dados fora da planilha não geram minigráfico; mover não troca os dados", () => {
+    const [a] = copiarMinigraficos([grupo], cel(0, 5));
+    expect(onde(comCopias([grupo], [{ de: a!, l: 0, c: 3 }], cel(0, 3)))).toHaveLength(1);
+    expect(onde(comCopias(undefined, [{ de: a!, l: 0, c: 3 }], cel(0, 3), { andar: false }))).toEqual([["D1=Dados!A1:E1"]]);
   });
 });

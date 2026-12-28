@@ -1,4 +1,4 @@
-import { NOMES_IDIOMAS, t, type Idioma } from "./idioma";
+import { idiomaAtual, NOMES_IDIOMAS, t, type Idioma } from "./idioma";
 import { TEMAS_DOCUMENTO } from "./temasDocumento";
 import { FORMAS, LINHAS } from "./formasEditar";
 import { atribuirLetras, LETRAS_DAS_GUIAS } from "./teclasAcesso";
@@ -219,6 +219,7 @@ const ICONES: Record<string, string> = {
   area: "M4 4h16v16H4z M4 9h16 M9 4v16",
   tabela: "M3 4h18v16H3zM3 9h18M3 14h18M9 9v11M15 9v11",
   validar: "M4 4h12v4H4zM4 10h7v4H4zM4 16h7v4H4zM13 16l3 3 5-6",
+  globo: "M12 3a9 9 0 100 18 9 9 0 000-18z M3 12h18 M12 3c3 2.5 4 5.5 4 9s-1 6.5-4 9c-3-2.5-4-5.5-4-9s1-6.5 4-9z",
   nomes: "M4 6h16v12H4z M4 10h16 M9 10v8 M13 13h5 M13 16h3",
   lupa: "M10.5 4a6.5 6.5 0 110 13 6.5 6.5 0 010-13z M15.5 15.5L20 20",
   imagem: "M4 5h16v14H4z M4 16l5-5 4 4 3-3 4 4 M15.5 9h.01",
@@ -368,7 +369,8 @@ function grupo(...itens: HTMLElement[]): HTMLElement {
   return g;
 }
 
-type ItemMenu = [string, () => void] | "-";
+/** Texto, ação e, nos menus de escolha, se é a opção em uso (ganha um ✓). */
+type ItemMenu = [string, () => void, boolean?] | "-";
 
 export type AcaoTabela = { estilo: string } | "criar" | "totais" | "zebradas" | "primeira" | "ultima" | "remover";
 export interface EstadoTabela {
@@ -422,6 +424,14 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
       b.type = "button";
       b.textContent = t(it[0]);
       b.dataset.u2Item = "";
+      if (it[2] !== undefined) {
+        const marca = document.createElement("span");
+        marca.textContent = it[2] ? "✓" : "";
+        marca.setAttribute("aria-hidden", "true");
+        Object.assign(marca.style, { display: "inline-block", width: "18px" });
+        b.prepend(marca);
+        if (it[2]) b.setAttribute("aria-current", "true");
+      }
       Object.assign(b.style, { display: "block", width: "100%", textAlign: "left", border: "none", background: "transparent", color: "inherit", font: "inherit", padding: "5px 10px", borderRadius: "4px", cursor: "pointer" });
       b.addEventListener("mouseenter", () => (b.style.background = v("hover")));
       b.addEventListener("mouseleave", () => (b.style.background = "transparent"));
@@ -745,7 +755,7 @@ export function criarFaixa(a: AcoesFaixa): Faixa {
   if (a.assistente) inicio.push(grupo(botao("Assistente", "Assistente de IA: pergunte sobre a planilha ou peça mudanças (cada mudança pede confirmação)", a.assistente, { icone: "assistente", grande: true, rotulo: "Assistente" })));
 
   layout = [grupo(bImprimir), ...layout.slice(0, ed ? 1 : 0), grupo(bCongelar), grupo(bColunas, bLinhas), ...layout.slice(ed ? 1 : 0)];
-  const bIdioma = a.idioma ? botao("Idioma", "Idioma da interface", (e) => menu(e.currentTarget as HTMLElement, NOMES_IDIOMAS.map(([i, nome]): ItemMenu => [nome, () => a.idioma!(i)])), { icone: "nome", grande: true, rotulo: "Idioma" }) : null;
+  const bIdioma = a.idioma ? botao("Idioma", "Idioma da interface", (e) => menu(e.currentTarget as HTMLElement, NOMES_IDIOMAS.map(([i, nome]): ItemMenu => [nome, () => a.idioma!(i), i === idiomaAtual()])), { icone: "globo", grande: true, rotulo: "Idioma" }) : null;
   const exibir = [grupo(bMenos, bZoom, bMais), grupo(bGrade, bCab, bBarra), grupo(bTema, ...(bIdioma ? [bIdioma] : []))];
 
   const nomes = ["Início", ...(ed ? ["Inserir", "Dados", "Fórmulas", "Revisão"] : []), "Layout", "Exibir"];

@@ -25,15 +25,15 @@ import { dividirCabecalho, juntarCabecalho, type PartesDoTexto } from "./cabecal
 import { acharNome, comandoDefinirNome, comandoExcluirNome, comandoRenomearNome, erroDeRenomear, destinoDoNome, erroDoNomeDefinido, refDoIntervalo } from "./nomes";
 import { abasVisiveis, comandoOcultarAba, abaVazia, comandoDuplicarAba, comandoExcluirAba, comandoMoverAba, comandoNovaAba, comandoRenomearAba, erroDoNome, nomeLivre, nomeLivreComo } from "./abas";
 import { areaDaAlca, mudancasAutoPreencher, type Sentido } from "./autopreencher";
-import { criptografar, descriptografar, estaCriptografado, SenhaNecessaria } from "./senha";
+import { criptografar, descriptografar, descriptografarSemPerguntar, estaCriptografado, SenhaNecessaria } from "./senha";
 import { celulaBloqueada, protecaoDa, senhaConfere, xmlProtecao, type Permissao } from "./protecao";
 import { criarDialogoDinamica } from "./dialogoDinamica";
 import { calcularDinamica, compilarCalculado, DinamicaGrande, nomeDoCampo, origemAtual, preencherAba, rotulosDoCampo, type DefinicaoDinamica, type TipoDeLinha } from "./dinamica";
-import { desenharForma, ehLinha, lerFormas, retanguloDaForma, type Forma } from "./formas";
-import { agruparFormas, comAparencia, comPosicao, comTexto, copiaDaForma, desagruparForma, LINHAS, textoDaForma, xmlDaForma } from "./formasEditar";
+import { alcanceDaSombra, desenharForma, ehLinha, lerFormas, retanguloDaForma, type Forma } from "./formas";
+import { comParte, agruparFormas, comAparencia, comPosicao, comTexto, copiaDaForma, desagruparForma, LINHAS, textoDaForma, xmlDaForma } from "./formasEditar";
 import { criarDialogoForma, type MudancaDaForma } from "./dialogoForma";
 import { criarDialogoMinigrafico } from "./dialogoMinigrafico";
-import { comDados, comOpcoes, distribuir, faixaDigitada, grupoDaCelula, grupoNovo, opcoesDe, opcoesNovas, palpite, semMinigraficos, textoDaFaixa, type OpcoesMinigrafico } from "./minigraficosEditar";
+import { comCopias, comDados, comOpcoes, copiarMinigraficos, type DestinoDeMinigrafico, type MinigraficoCopiado, distribuir, faixaDigitada, grupoDaCelula, grupoNovo, opcoesDe, opcoesNovas, palpite, semMinigraficos, textoDaFaixa, type OpcoesMinigrafico } from "./minigraficosEditar";
 import { desenharSparkline, lerSparklines, limitesDoGrupo, valoresSparkline, type GrupoSparkline, type Limites } from "./sparklines";
 import { aplicarFiltro, mostrarTudo, valoresDaColuna, valoresMarcados, xmlCondicao, type OperadorFiltro } from "./filtro";
 import { localizar, mudancasSubstituir, type OpcoesBusca, type Posicionada } from "./localizar";
@@ -148,6 +148,8 @@ interface ArrasteGrafico {
   cy: number;
   orig: { x: number; y: number; w: number; h: number };
   antes: { l: number; c: number; dx: number; dy: number; largura: number; altura: number };
+  /** O grupo já estava selecionado: um clique sem arrastar escolhe a forma de dentro. */
+  escolherParte?: boolean;
   /** Como a forma era ao começar (o arrasto das pontas de uma linha vira os espelhos). */
   forma?: Forma;
 }
@@ -172,6 +174,7 @@ const pontasDaLinha = (f: Forma, r: Ret): [[number, number], [number, number]] =
 const alcasDe = (g: Objeto, r: Ret): Array<[ModoGrafico, number, number]> => {
   if (g.tipo !== "forma") return alcas(r);
   if (g.forma.grupo) return alcas(r);
+  if (g.forma.noGrupo) return []; // escolhida dentro do grupo: move-se e redimensiona-se o grupo
   if (!ehLinha(g.forma)) return [...alcas(r), ["girar", r.x + r.w / 2, r.y - ALCA_GIRAR]];
   const [a, b] = pontasDaLinha(g.forma, r);
   return [["p1", ...a], ["p2", ...b]];
@@ -191,6 +194,9 @@ function acerta(g: Objeto, r: Ret, px: number, py: number, FOLGA = 6): boolean {
 }
 const LIM_LINHAS = 100_000;
 const LIM_COLUNAS = 1_000;
+/** A última linha e a última coluna de uma planilha do Excel. */
+const LIM_LINHAS_EXCEL = 1_048_575;
+const LIM_COLUNAS_EXCEL = 16_383;
 
 interface Geometria {
   x: number[]; // início de cada coluna (px, sem cabeçalho); x[n] = total
@@ -274,7 +280,7 @@ export class VisualizadorPlanilha {
   readonly #endereco: HTMLInputElement;
   readonly #conteudo: HTMLInputElement;
   #pincel: Estilo | null = null;
-  #copia: { texto: string; dados: CopiaInterna } | null = null;
+  #copia: { texto: string; dados: CopiaInterna; minis: MinigraficoCopiado[]; cortada: boolean } | null = null;
   readonly #barraAbas: HTMLDivElement;
   readonly #observador: ResizeObserver;
   #planilha: Planilha | null = null;
@@ -695,14 +701,21 @@ export class VisualizadorPlanilha {
     let b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
     // protegido por senha para abrir: pede a senha (de novo, se errada) e abre o que estava cifrado
     if (estaCriptografado(b)) {
+      let aberto: Uint8Array | null = null;
+      try {
+        aberto = await descriptografarSemPerguntar(b);
+      } catch (e) {
+        void this.#escolher("Arquivo protegido", e instanceof Error ? e.message : String(e), ["OK"]);
+        return;
+      }
       let pergunta = `"${nome ?? "Este arquivo"}" está protegido. Senha:`;
-      for (;;) {
+      if (aberto) b = aberto;
+      while (!aberto) {
         const senha = await this.#perguntar(pergunta, "", false, true);
         if (senha === null) return;
         try {
           this.mostrarCarregando("Abrindo arquivo protegido…");
-          b = await descriptografar(b, senha);
-          break;
+          b = aberto = await descriptografar(b, senha);
         } catch (e) {
           if (!(e instanceof SenhaNecessaria)) {
             this.ocultarCarregando();
@@ -2521,7 +2534,7 @@ export class VisualizadorPlanilha {
     if (!aba || !p) return;
     this.#sel = { l: Math.min(origem.l1, destino.area.l1), c: Math.min(origem.c1, destino.area.c1) };
     this.#foco = { l: Math.max(origem.l2, destino.area.l2), c: Math.max(origem.c2, destino.area.c2) };
-    this.#aplicar("Preencher", mudancasAutoPreencher(p, aba, origem, destino, this.#regiao));
+    this.#aplicar("Preencher", mudancasAutoPreencher(p, aba, origem, destino, this.#regiao), this.#minigraficosPreenchidos(aba, origem, destino.area));
   }
 
   /** Duplo clique na alça: preenche até onde vai a coluna vizinha. */
@@ -2779,7 +2792,8 @@ export class VisualizadorPlanilha {
       const sob = this.#sobGrafico(e, aba);
       if (sob) {
         this.#confirmarEdicao();
-        this.#graficoSel = sob.g;
+        // a forma já escolhida dentro do grupo continua escolhida
+        if (!this.#dentroDoGrupo(sob.g)) this.#graficoSel = sob.g;
         this.#agendar();
         return;
       }
@@ -3194,7 +3208,9 @@ export class VisualizadorPlanilha {
   #textoDaSelecao(): string | null {
     const aba = this.#aba;
     const r = this.#intervaloUtil();
-    return aba && r ? paraTSV(aba, r) : null;
+    if (!aba || !r) return null;
+    // célula só com minigráfico: sem nenhum texto, o navegador não teria o que colar
+    return paraTSV(aba, r) || (copiarMinigraficos(aba.preservado?.sparklines, r).length ? "\n" : "");
   }
 
   // ------------------------------------------------------------ edição
@@ -3418,8 +3434,73 @@ export class VisualizadorPlanilha {
     return !!protecaoDa(this.#aba);
   }
 
-  #aplicar(rotulo: string, mudancas: Mudanca[]): void {
-    if (mudancas.length) this.#executar(comandoCelulas(rotulo, mudancas));
+  /** Muda células e, junto (um Ctrl+Z só), os minigráficos da aba, se `minis` vier. */
+  #aplicar(rotulo: string, mudancas: Mudanca[], minis?: { aba: Aba; sparklines: Preservado["sparklines"] } | null): void {
+    if (!minis) {
+      if (mudancas.length) this.#executar(comandoCelulas(rotulo, mudancas));
+      return;
+    }
+    const cmd = comandoCelulas(rotulo, mudancas);
+    const { aba } = minis;
+    const antes = aba.preservado;
+    const depois: Preservado = { ...antes, sparklines: minis.sparklines };
+    if (!depois.sparklines?.length) delete depois.sparklines;
+    this.#executar({
+      ...cmd,
+      soEstilo: false,
+      fazer: () => {
+        cmd.fazer();
+        aba.preservado = depois;
+      },
+      desfazer: () => {
+        cmd.desfazer();
+        if (antes) aba.preservado = antes;
+        else delete aba.preservado;
+      },
+    });
+  }
+
+  /** Mais que isto de uma vez travaria a tela e o arquivo. */
+  static readonly #MAX_MINIGRAFICOS = 10_000;
+
+  /** Os minigráficos da aba com as cópias no lugar; null = nada a copiar. */
+  #comMinigraficos(aba: Aba, destinos: DestinoDeMinigrafico[], limpar: Intervalo, o: Parameters<typeof comCopias>[3]): { aba: Aba; sparklines: Preservado["sparklines"] } | null {
+    if (!destinos.length) return null;
+    if (destinos.length > VisualizadorPlanilha.#MAX_MINIGRAFICOS) {
+      void this.#escolher("Minigráficos", "São minigráficos demais de uma vez (o limite é 10.000). As células foram copiadas sem eles.", ["OK"]);
+      return null;
+    }
+    return { aba, sparklines: comCopias(aba.preservado?.sparklines, destinos, limpar, o) };
+  }
+
+  /** Preencher: os minigráficos de `origem` se repetem por `area`, no mesmo grupo. */
+  #minigraficosPreenchidos(aba: Aba, origem: Intervalo, area: Intervalo): { aba: Aba; sparklines: Preservado["sparklines"] } | null {
+    const nl = origem.l2 - origem.l1 + 1;
+    const nc = origem.c2 - origem.c1 + 1;
+    const destinos: DestinoDeMinigrafico[] = [];
+    for (const de of copiarMinigraficos(aba.preservado?.sparklines, origem)) {
+      // a primeira célula da área que repete esta, e dali de tanto em tanto
+      const l0 = area.l1 + ((((de.l - area.l1) % nl) + nl) % nl);
+      const c0 = area.c1 + ((((de.c - area.c1) % nc) + nc) % nc);
+      for (let l = l0; l <= area.l2; l += nl) for (let c = c0; c <= area.c2 && destinos.length <= VisualizadorPlanilha.#MAX_MINIGRAFICOS; c += nc) destinos.push({ de, l, c });
+    }
+    return this.#comMinigraficos(aba, destinos, area, { mesmoGrupo: true });
+  }
+
+  /** Colar: os minigráficos copiados junto com as células, a partir de `alvo` (uma célula só se repete por ele). */
+  #minigraficosColados(aba: Aba, copia: { dados: CopiaInterna; minis: MinigraficoCopiado[]; cortada: boolean }, alvo: Intervalo, transpor = false): { aba: Aba; sparklines: Preservado["sparklines"] } | null {
+    const { l1, c1, celulas } = copia.dados;
+    const alto = celulas.length;
+    const largo = celulas[0]?.length ?? 0;
+    const [nl, nc] = transpor ? [largo, alto] : [alto, largo];
+    const area = nl === 1 && nc === 1 ? alvo : { l1: alvo.l1, c1: alvo.c1, l2: alvo.l1 + nl - 1, c2: alvo.c1 + nc - 1 };
+    const destinos: DestinoDeMinigrafico[] = [];
+    for (const de of copia.minis) {
+      const [dl, dc] = transpor ? [de.c - c1, de.l - l1] : [de.l - l1, de.c - c1];
+      for (let l = area.l1 + dl; l <= Math.min(area.l2, LIM_LINHAS_EXCEL); l += nl) for (let c = area.c1 + dc; c <= Math.min(area.c2, LIM_COLUNAS_EXCEL) && destinos.length <= VisualizadorPlanilha.#MAX_MINIGRAFICOS; c += nc) destinos.push({ de, l, c });
+    }
+    // recortar é mover: os dados continuam os mesmos
+    return this.#comMinigraficos(aba, destinos, area, { andar: !copia.cortada });
   }
 
   #configVersoes(): { chave: string; minutos: number; maximo: number } {
@@ -3679,7 +3760,11 @@ export class VisualizadorPlanilha {
     const aba = this.#aba;
     const r = this.#intervaloUtil();
     if (!this.#editavel || !aba || !r) return;
-    this.#aplicar("Limpar", this.#celulasDasFaixas().filter(([l, c]) => aba.celulas.get(chave(l, c))?.valor != null || aba.celulas.get(chave(l, c))?.formula !== undefined).map(([l, c]) => mudancaLimpar(aba, l, c)));
+    this.#aplicar("Limpar", this.#mudancasDeLimpar(aba));
+  }
+
+  #mudancasDeLimpar(aba: Aba): Mudanca[] {
+    return this.#celulasDasFaixas().filter(([l, c]) => aba.celulas.get(chave(l, c))?.valor != null || aba.celulas.get(chave(l, c))?.formula !== undefined).map(([l, c]) => mudancaLimpar(aba, l, c));
   }
 
   #ordenar(crescente: boolean): void {
@@ -4068,7 +4153,8 @@ export class VisualizadorPlanilha {
     const aba = this.#aba;
     const r = this.#intervaloUtil();
     if (!this.#editavel || !aba || !r) return;
-    this.#aplicar("Preencher", mudancasPreencher(aba, r, sentido));
+    const [origem, area] = sentido === "baixo" ? [{ ...r, l2: r.l1 }, { ...r, l1: r.l1 + 1 }] : [{ ...r, c2: r.c1 }, { ...r, c1: r.c1 + 1 }];
+    this.#aplicar("Preencher", mudancasPreencher(aba, r, sentido), this.#minigraficosPreenchidos(aba, origem, area));
   }
 
   #limpar(modo: "tudo" | "conteudo" | "formatos"): void {
@@ -4269,7 +4355,7 @@ export class VisualizadorPlanilha {
       limpar: (modo) => this.#limpar(modo),
       colar: () => void this.#colarDaAreaDeTransferencia(),
       recortar: () => {
-        void this.copiarSelecao().then(() => this.#limparSelecao());
+        void this.copiarSelecao().then(() => this.#recortarSelecao());
       },
       pincel: () => {
         this.#pincel = this.#pincel ? null : (this.#estiloAtivo() ?? null);
@@ -4522,7 +4608,9 @@ export class VisualizadorPlanilha {
       return;
     }
     if (this.#graficoSel && k === "Escape") {
-      this.#graficoSel = null;
+      // da forma de dentro para o grupo; do grupo para fora
+      const g = this.#graficoSel;
+      this.#graficoSel = (g.tipo === "forma" && g.forma.noGrupo && g.irmas.find((o) => o.forma.grupo && o.forma.indice === g.forma.indice)) || null;
       this.#agendar();
       return;
     }
@@ -4731,7 +4819,18 @@ export class VisualizadorPlanilha {
     e.clipboardData.setData("text/plain", texto);
     this.#guardarCopia(texto);
     e.preventDefault();
-    if (cortar && this.#editavel) this.#limparSelecao();
+    if (cortar) this.#recortarSelecao();
+  }
+
+  /** Depois de copiar: limpa as células e tira os minigráficos delas (Delete sozinho não tira, como no Excel). */
+  #recortarSelecao(): void {
+    const aba = this.#aba;
+    const r = this.#intervaloUtil();
+    if (!this.#editavel || !aba || !r) return;
+    if (this.#copia?.minis.length) {
+      this.#copia.cortada = true;
+      this.#aplicar("Limpar", this.#mudancasDeLimpar(aba), { aba, sparklines: semMinigraficos(aba.preservado?.sparklines, r) });
+    } else this.#limparSelecao();
   }
 
   #aoColar(e: ClipboardEvent): void {
@@ -4748,8 +4847,9 @@ export class VisualizadorPlanilha {
     const objeto = this.#sobGrafico(e as PointerEvent, this.#aba)?.g;
     if (objeto) {
       e.preventDefault();
-      this.#graficoSel = objeto;
-      this.#menuDeObjeto(e, objeto);
+      const alvo = (this.#dentroDoGrupo(objeto) && this.#graficoSel?.tipo === "forma" && this.#graficoSel.forma.noGrupo && this.#parteSob(e, this.#aba, objeto)) || objeto;
+      this.#graficoSel = alvo;
+      this.#menuDeObjeto(e, alvo);
       return;
     }
     const alvo = this.#alvo(e as PointerEvent);
@@ -4768,7 +4868,7 @@ export class VisualizadorPlanilha {
 
   #itensDaCelula(): Array<[string, () => void]> {
     const itens: Array<[string, () => void]> = [
-      ["Recortar", () => void this.copiarSelecao().then(() => this.#limparSelecao())],
+      ["Recortar", () => void this.copiarSelecao().then(() => this.#recortarSelecao())],
       ["Copiar", () => void this.copiarSelecao()],
       ["Colar", () => void this.#colarDaAreaDeTransferencia()],
       ["Colar só valores", () => void this.colarEspecial("valores")],
@@ -4805,7 +4905,7 @@ export class VisualizadorPlanilha {
   #guardarCopia(texto: string): void {
     const aba = this.#aba;
     const r = this.#intervaloUtil();
-    this.#copia = aba && r ? { texto, dados: copiarCelulas(aba, r) } : null;
+    this.#copia = aba && r ? { texto, dados: copiarCelulas(aba, r), minis: copiarMinigraficos(aba.preservado?.sparklines, r), cortada: false } : null;
   }
 
   /** Se o texto é o que copiamos daqui, cola as células (fórmulas e formatos); senão cola o texto. */
@@ -4820,7 +4920,7 @@ export class VisualizadorPlanilha {
     }
     const ms = mudancasColar(p, aba, copia.dados, r, modo, this.#regiao);
     if (!ms.length) return;
-    this.#aplicar(modo === "tudo" ? "Colar" : "Colar especial", ms);
+    this.#aplicar(modo === "tudo" ? "Colar" : "Colar especial", ms, modo === "tudo" ? this.#minigraficosColados(aba, copia, r) : null);
     const nl = copia.dados.celulas.length;
     const nc = copia.dados.celulas[0]?.length ?? 0;
     const unica = nl === 1 && nc === 1;
@@ -4857,7 +4957,7 @@ export class VisualizadorPlanilha {
     if (!o) return;
     const ms = mudancasColarEspecial(p, aba, copia.dados, r, o, this.#regiao);
     if (!ms.length) return;
-    this.#aplicar("Colar especial", ms);
+    this.#aplicar("Colar especial", ms, o.modo === "tudo" ? this.#minigraficosColados(aba, copia, r, o.transpor) : null);
   }
 
   #dialogoColarEspecial(): Promise<Parameters<typeof mudancasColarEspecial>[4] | null> {
@@ -5017,7 +5117,8 @@ export class VisualizadorPlanilha {
     const planilha = this.#planilha;
     const ctx = this.#canvas.getContext("2d");
     const d = this.#divisaSob(e as PointerEvent);
-    const objeto = !d && this.#editavel && aba ? this.#sobGrafico(e as PointerEvent, aba)?.g : undefined;
+    const sob = !d && this.#editavel && aba ? this.#sobGrafico(e as PointerEvent, aba)?.g : undefined;
+    const objeto = (sob && aba && this.#parteSob(e, aba, sob)) ?? sob;
     if (objeto?.tipo === "forma") {
       if (ehLinha(objeto.forma)) void this.formatarForma();
       else this.#escreverNaForma(objeto);
@@ -5639,7 +5740,7 @@ export class VisualizadorPlanilha {
     };
     // formas por baixo das imagens e dos gráficos, como na tela
     const formas = this.#formasDa(aba).flatMap((o) => {
-      const folga = (o.forma.geometria === "wedgeRectCallout" ? o.altura * 0.13 + 2 : ehLinha(o.forma) ? 4 + o.forma.espessura * 3 : o.forma.espessura + 1) + (o.forma.rotacao ? Math.max(o.largura, o.altura) / 2 : 0);
+      const folga = (o.forma.geometria === "wedgeRectCallout" ? o.altura * 0.13 + 2 : ehLinha(o.forma) ? 4 + o.forma.espessura * 3 : o.forma.espessura + 1) + (o.forma.rotacao ? Math.max(o.largura, o.altura) / 2 : 0) + alcanceDaSombra(o.forma);
       return pintar(o, o.largura, o.altura, folga, (cx) => desenharForma(cx, o.forma, { x: 0, y: 0, w: o.largura, h: o.altura }, pilhaDeFonte("Calibri"))) ?? [];
     });
     const minis: ObjetoImpresso[] = [];
@@ -6541,6 +6642,18 @@ export class VisualizadorPlanilha {
       if (this.#arrasteGrafico?.g === o) continue; // a posição é a do ponteiro até soltar
       const r = retanguloDaForma(aba, o.forma);
       Object.assign(o, o.forma.de, { largura: r.w, altura: r.h });
+      if (!o.forma.noGrupo) continue;
+      // parte de um grupo: o lugar dela, contado a partir do canto do grupo (fica no mesmo painel congelado que ele)
+      const vivo = this.#arrasteGrafico?.g;
+      if (vivo?.tipo === "forma" && vivo.irmas === formas && vivo.forma.grupo && vivo.forma.indice === o.forma.indice) {
+        // o grupo está sendo arrastado: a parte acompanha
+        const g = o.forma.noGrupo;
+        Object.assign(o, { l: vivo.l, c: vivo.c, dx: vivo.dx + g.x * vivo.largura, dy: vivo.dy + g.y * vivo.altura, largura: g.w * vivo.largura, altura: g.h * vivo.altura });
+        continue;
+      }
+      const canto = posicaoAbsoluta(aba, o.forma.de);
+      o.dx += r.x - canto.x;
+      o.dy += r.y - canto.y;
     }
     return formas;
   }
@@ -6557,7 +6670,7 @@ export class VisualizadorPlanilha {
     const fmt = (n: number): string => String(Math.round(n * 100) / 100).replace(".", this.#regiao.decimal);
     for (const g of lista) {
       const r = this.#retGrafico(aba, g);
-      const passa = g.tipo === "forma" ? 24 + r.h * 0.13 + (g.forma.rotacao ? Math.max(r.w, r.h) / 2 : 0) : 0; // pontas de seta, de balão e forma girada saem do retângulo
+      const passa = g.tipo === "forma" ? 24 + alcanceDaSombra(g.forma) + r.h * 0.13 + (g.forma.rotacao ? Math.max(r.w, r.h) / 2 : 0) : 0; // pontas de seta, de balão e forma girada saem do retângulo
       if (r.x - passa > this.#cw || r.y - passa > this.#ch || r.x + r.w + passa < 0 || r.y + r.h + passa < 0) continue;
       ctx.save();
       ctx.beginPath();
@@ -6661,12 +6774,27 @@ export class VisualizadorPlanilha {
     }
     for (let i = lista.length - 1; i >= 0; i--) {
       const g = lista[i]!;
-      if (g.tipo === "forma" && g.forma.noGrupo) continue; // parte de um grupo do arquivo: só aparece
+      if (g.tipo === "forma" && g.forma.noGrupo) continue; // quem recebe o clique é o grupo; a parte, por #parteSob
       const r = this.#retGrafico(aba, g);
       const dentroDoPainel = px >= r.clip[0] && px <= r.clip[2] && py >= r.clip[1] && py <= r.clip[3];
       if (dentroDoPainel && acerta(g, r, px, py, this.#dedo ? 14 : 6)) return { g, modo: "mover" };
     }
     return null;
+  }
+
+  /** A forma de dentro do grupo `o` que está sob o ponteiro. */
+  #parteSob(e: MouseEvent, aba: Aba, o: Objeto): FormaNaTela | null {
+    if (o.tipo !== "forma" || !(o.forma.grupo || o.forma.noGrupo)) return null;
+    const rb = this.#rolagem.getBoundingClientRect();
+    const px = (e.clientX - rb.left) / this.#zoom;
+    const py = (e.clientY - rb.top) / this.#zoom;
+    return this.#formasDa(aba).filter((x) => x.forma.noGrupo && x.forma.indice === o.forma.indice && acerta(x, this.#retGrafico(aba, x), px, py, this.#dedo ? 14 : 6)).at(-1) ?? null;
+  }
+
+  /** O grupo `o`, ou uma forma dele, é o que está selecionado? */
+  #dentroDoGrupo(o: Objeto): boolean {
+    const sel = this.#graficoSel;
+    return o.tipo === "forma" && !!o.forma.grupo && sel?.tipo === "forma" && sel.irmas === o.irmas && sel.forma.indice === o.forma.indice;
   }
 
   #apertarGrafico(e: PointerEvent, aba: Aba): boolean {
@@ -6696,6 +6824,7 @@ export class VisualizadorPlanilha {
     if (alvo.g.tipo !== "forma" || !this.#marcadas.includes(alvo.g)) this.#marcadas = [];
     this.#confirmarEdicao();
     this.#rolagem.focus({ preventScroll: true });
+    const escolherParte = this.#dentroDoGrupo(alvo.g);
     this.#graficoSel = alvo.g;
     const p = posicaoAbsoluta(aba, alvo.g);
     this.#arrasteGrafico = {
@@ -6705,7 +6834,7 @@ export class VisualizadorPlanilha {
       cy: e.clientY,
       orig: { x: p.x, y: p.y, w: alvo.g.largura, h: alvo.g.altura },
       antes: { l: alvo.g.l, c: alvo.g.c, dx: alvo.g.dx, dy: alvo.g.dy, largura: alvo.g.largura, altura: alvo.g.altura },
-      ...(alvo.g.tipo === "forma" ? { forma: alvo.g.forma } : {}),
+      ...(alvo.g.tipo === "forma" ? { forma: alvo.g.forma, escolherParte } : {}),
     };
     this.#rolagem.setPointerCapture(e.pointerId);
     e.preventDefault();
@@ -6787,7 +6916,7 @@ export class VisualizadorPlanilha {
       this.#ultimoToque = null;
       if (a.modo !== "girar" && JSON.stringify(depois) === JSON.stringify(a.antes) && u?.objeto === a.g && Date.now() - u.t < 450) {
         this.#tocouEm = Date.now();
-        this.#editarObjeto(a.g);
+        this.#editarObjeto((this.#aba && this.#parteSob(e, this.#aba, a.g)) ?? a.g);
         return;
       }
       queueMicrotask(() => this.#mostrarAcoes()); // depois de o comando trocar a forma pela leitura nova
@@ -6802,7 +6931,12 @@ export class VisualizadorPlanilha {
         else this.#agendar();
         return;
       }
-      if (!aba || JSON.stringify(depois) === JSON.stringify(a.antes)) return;
+      if (!aba) return;
+      if (JSON.stringify(depois) === JSON.stringify(a.antes)) {
+        if (a.escolherParte) this.#graficoSel = this.#parteSob(e, aba, a.g) ?? a.g;
+        this.#agendar();
+        return;
+      }
       const p = posicaoAbsoluta(aba, depois);
       const linhaReta = a.modo === "p1" || a.modo === "p2";
       this.#trocarForma(a.modo === "mover" ? "Mover forma" : "Redimensionar forma", aba, a.g, (xml) =>
@@ -7008,6 +7142,11 @@ export class VisualizadorPlanilha {
     const aba = this.#aba;
     const g = this.#graficoSel;
     if (!aba || !g) return;
+    if (g.tipo === "forma" && g.forma.noGrupo && this.#formasDa(aba).some((o) => o !== g && o.forma.noGrupo && o.forma.indice === g.forma.indice)) {
+      this.#graficoSel = this.#formasDa(aba).find((o) => o.forma.grupo && o.forma.indice === g.forma.indice) ?? null;
+      this.#trocarForma("Excluir forma", aba, g, () => "");
+      return;
+    }
     if (g.tipo === "forma") {
       this.#trocarPreservado("Excluir forma", aba, { formas: aba.preservado?.formas?.filter((_, k) => k !== g.forma.indice) });
       return;
@@ -7112,7 +7251,7 @@ export class VisualizadorPlanilha {
     const formas = aba.preservado?.formas;
     const xml = formas?.[o.forma.indice];
     if (!formas || xml === undefined) return;
-    const novo = f(xml);
+    const novo = o.forma.parte === undefined ? f(xml) : comParte(xml, o.forma.parte, f);
     if (novo !== xml) this.#trocarPreservado(rotulo, aba, { formas: formas.map((x, i) => (i === o.forma.indice ? novo : x)) });
   }
 
@@ -7166,7 +7305,7 @@ export class VisualizadorPlanilha {
       return;
     }
     if (o.forma.grupo) {
-      void this.#escolher("Formatar forma", "Isto é um grupo. Desagrupe (botão direito → Desagrupar) para formatar cada forma.", ["OK"]);
+      void this.#escolher("Formatar forma", "Isto é um grupo. Clique de novo numa das formas dele para escolher só ela e tente outra vez.", ["OK"]);
       return;
     }
     if (!this.#podeMexerNasFormas(aba)) return;
@@ -7247,6 +7386,10 @@ export class VisualizadorPlanilha {
     const reta = ehLinha(o.forma);
     const passo = ctrl ? 1 : 10;
     const anda = { ArrowLeft: [-passo, 0], ArrowRight: [passo, 0], ArrowUp: [0, -passo], ArrowDown: [0, passo] }[e.key];
+    if (o.forma.noGrupo && (anda || (ctrl && e.key.toLowerCase() === "d"))) {
+      e.preventDefault(); // mover e duplicar valem para o grupo inteiro
+      return true;
+    }
     if (anda && !e.altKey) {
       const p = posicaoAbsoluta(aba, o);
       this.#trocarForma("Mover forma", aba, o, (xml) => comPosicao(xml, aba, { x: p.x + anda[0]!, y: p.y + anda[1]!, w: o.largura, h: o.altura }));
@@ -7347,6 +7490,9 @@ export class VisualizadorPlanilha {
     if (marcadas.length >= 2) itens.push([`Agrupar (${marcadas.length} formas)`, () => this.#agrupar(marcadas)]);
     if (o.tipo === "forma" && o.forma.grupo) {
       itens.push(["Desagrupar", () => this.#desagrupar(o)], ["Duplicar", () => this.#duplicarForma(o)], ["Trazer para a frente", () => this.#ordenarForma(o, true)], ["Enviar para trás", () => this.#ordenarForma(o, false)]);
+    } else if (o.tipo === "forma" && o.forma.noGrupo) {
+      if (!ehLinha(o.forma)) itens.push(["Editar texto", () => this.#escreverNaForma(o)]);
+      itens.push([ehLinha(o.forma) ? "Formatar linha…" : "Formatar forma…", () => void this.formatarForma()]);
     } else if (o.tipo === "forma") {
       if (!ehLinha(o.forma)) itens.push(["Editar texto", () => this.#escreverNaForma(o)]);
       itens.push([ehLinha(o.forma) ? "Formatar linha…" : "Formatar forma…", () => void this.formatarForma()], ["Duplicar", () => this.#duplicarForma(o)], ["Trazer para a frente", () => this.#ordenarForma(o, true)], ["Enviar para trás", () => this.#ordenarForma(o, false)],

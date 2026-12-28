@@ -107,6 +107,45 @@ describe("PIVOTBY", () => {
   });
 });
 
+describe("PIVOTBY: subtotais e ordem", () => {
+  it("total das colunas 2: subtotal de cada grupo do 1º nível e o geral; -2 põe antes", () => {
+    const { espalhado } = montar();
+    expect(espalhado("=PIVOTBY(A2:A6;B2:C6;D2:D6;SOMA;0;1;;2)")).toEqual([
+      ["", "A", "A", "A", "A", "B", "B", "B", "Total"],
+      ["", 1, 3, 10, "", 5, 7, "", ""],
+      ["Norte", "", 4, "", 4, 2, "", 2, 6],
+      ["Sul", 5, "", 1, 6, "", 3, 3, 9],
+      ["Total", 5, 4, 1, 10, 2, 3, 5, 15],
+    ]);
+    expect(espalhado("=PIVOTBY(A2:A6;B2:C6;D2:D6;SOMA;0;0;;-2)")).toEqual([
+      ["", "Total", "A", "A", "A", "A", "B", "B", "B"],
+      ["", "", "", 1, 3, 10, "", 5, 7],
+      ["Norte", 6, 4, "", 4, "", 2, 2, ""],
+      ["Sul", 9, 6, 5, "", 1, 3, "", 3],
+    ]);
+  });
+
+  it("total das linhas 2: subtotal por grupo de linhas", () => {
+    const { espalhado } = montar();
+    expect(espalhado("=PIVOTBY(A2:B6;B2:B6;D2:D6;SOMA;0;2;;0)")).toEqual([
+      ["", "", "A", "B"],
+      ["Norte", "A", 4, ""],
+      ["Norte", "B", "", 2],
+      ["Norte", "", 4, 2],
+      ["Sul", "A", 6, ""],
+      ["Sul", "B", "", 3],
+      ["Sul", "", 6, 3],
+      ["Total", "", 10, 5],
+    ]);
+  });
+
+  it("ordem pelos valores (coluna depois dos campos; negativo = do maior para o menor)", () => {
+    const { espalhado } = montar();
+    expect(espalhado("=PIVOTBY(A2:A6;B2:B6;C2:C6;SOMA;0;0;-2;0)")?.map((l) => l[0])).toEqual(["", "Sul", "Norte"]);
+    expect(espalhado("=PIVOTBY(A2:A6;B2:B6;C2:C6;SOMA;0;0;2;0;-1)")).toEqual([["", "B", "A"], ["Norte", 5, 3], ["Sul", 7, 11]]);
+  });
+});
+
 describe("texto de GROUPBY e PIVOTBY", () => {
   it("no arquivo, com prefixo e a função passada pelo nome; na tela, sem eles", () => {
     expect(formulaDeTela("AGRUPARPOR(A2:A6;C2:C6;SOMA)", PT_BR)).toBe("_xlfn.GROUPBY(A2:A6,C2:C6,_xleta.SUM)");

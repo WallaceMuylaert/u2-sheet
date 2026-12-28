@@ -4,7 +4,7 @@ O que os testes automáticos não cobrem: Excel de verdade, servidor de IA de ve
 Marque `[x]` ao conferir e anote o que deu errado logo abaixo do item.
 
 Para abrir o demo: `npx vite demo --port 5199`, e depois `http://localhost:5199/`.
-Com o assistente: `http://localhost:5199/?ia=http://10.120.191.20:8000`.
+Com o assistente: `http://localhost:5199/?ia=http://servidor:8000`.
 
 ## 1. Arquivos gravados pelo U2 abertos no Excel 365
 
@@ -16,7 +16,11 @@ Com o assistente: `http://localhost:5199/?ia=http://10.120.191.20:8000`.
 - [ ] **Senha:** Revisão → Criptografar com senha; abrir no Excel 365 com a senha certa (abre) e a errada (recusa). Também um arquivo grande (mais de 7 MB).
 - [ ] **Imagem na célula:** inserir no U2, salvar e abrir no Excel (a imagem está na célula, não flutuando); e o contrário: arquivo do Excel com "Colocar na célula" aberto no U2.
 - [ ] **Grupos:** agrupar no U2, salvar e abrir no Excel (é um grupo só, as partes no lugar); desagrupar no Excel.
-- [ ] **Excel 95:** abrir um .xls salvo pelo Excel 95 (ou "Pasta de trabalho do Microsoft Excel 5.0/95" num Excel novo): acentos, números, datas, cores e bordas.
+- [ ] **.xls com senha:** abrir um .xls salvo com senha pelo Excel (97–2003): pede a senha, recusa a errada, abre com a certa. Um só com a estrutura protegida abre sem perguntar.
+- [ ] **SmartArt:** abrir um .xlsx do Excel com SmartArt: aparece no lugar, com textos e cores; salvar no U2 e reabrir no Excel: está lá como grupo de formas, sem "reparar arquivo".
+- [ ] **Minigráficos copiados e preenchidos** no U2: no Excel, cada um lê a linha dele.
+- [ ] **Forma dentro de grupo:** formatar uma no U2 e abrir no Excel: o grupo continua inteiro, só ela muda.
+- [ ] **Excel 95:** abrir um .xls salvo pelo Excel 95 (ou "Pasta de trabalho do Microsoft Excel 5.0/95" num Excel novo): acentos, números, datas, cores, bordas e fórmulas.
 
 - [x] **.ods no LibreOffice:** validação, formatação condicional, filtro, tabela, imagem, link, funções novas e os 8 tipos de gráfico conferidos no LibreOffice 25.8 (26/12/2026). Falta conferir num Calc instalado de verdade, com a tela.
 - [ ] **.xls e .xlsb reais do Excel** com formatação condicional, validação e tabelas e **gráficos no .xls** (os gráficos já foram conferidos com .xls gravado pelo LibreOffice; o resto, só arquivos montados pela especificação).

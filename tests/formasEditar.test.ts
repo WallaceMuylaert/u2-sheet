@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { lerFormas, retanguloDaForma } from "../src/formas";
-import { agruparFormas, comAparencia, comPosicao, comTexto, copiaDaForma, desagruparForma, ehGrupo, FORMAS, LINHAS, textoDaForma, xmlDaForma } from "../src/formasEditar";
+import { agruparFormas, comParte, comAparencia, comPosicao, comTexto, copiaDaForma, desagruparForma, ehGrupo, FORMAS, LINHAS, textoDaForma, xmlDaForma } from "../src/formasEditar";
 import { htmlDeImpressao, intervaloDeImpressao } from "../src/impressao";
 import { lerCsv } from "../src/csv";
 import { escreverXlsx } from "../src/escrever";
@@ -210,5 +210,30 @@ describe("agrupar e desagrupar formas", () => {
     aba.preservado = { formas: [agruparFormas(aba, [{ xml: xmlDaForma(aba, "ellipse", A), r: A }, { xml: xmlDaForma(aba, "rect", B), r: B }])] };
     const lida = lerXlsx(escreverXlsx(p)).abas[0]!;
     expect(lerFormas(lida.preservado!.formas!, []).filter((f) => f.noGrupo).length).toBe(2);
+  });
+});
+
+describe("uma forma dentro do grupo", () => {
+  const aba = nova().abas[0]!;
+  const grupo = agruparFormas(aba, [
+    { xml: agruparFormas(aba, [{ xml: xmlDaForma(aba, "rect", R), r: R }, { xml: xmlDaForma(aba, "ellipse", { ...R, x: 300 }), r: { ...R, x: 300 } }]), r: { ...R, w: 350 } },
+    { xml: xmlDaForma(aba, "diamond", { ...R, x: 500 }), r: { ...R, x: 500 } },
+  ]);
+
+  it("escreve e formata só ela, sem mexer no lugar de nenhuma", () => {
+    const antes = lerFormas([grupo], []);
+    expect(antes.map((f) => [f.geometria, f.parte])).toEqual([["rect", 0], ["ellipse", 1], ["diamond", 2], ["rect", undefined]]);
+    const xml = comParte(grupo, 1, (x) => comAparencia(comTexto(x, "Olá & tchau"), { fundo: "#00FF00" }));
+    expect(bemFormado(xml)).toBe(true);
+    const depois = lerFormas([xml], []);
+    expect(depois.map((f) => [textoDaForma(f), f.fundo])).toEqual([["", "#4472C4"], ["Olá & tchau", "#00FF00"], ["", "#4472C4"], ["", null]]);
+    expect(depois.map((f) => f.noGrupo)).toEqual(antes.map((f) => f.noGrupo));
+  });
+
+  it("excluir uma deixa as outras no lugar", () => {
+    const xml = comParte(grupo, 0, () => "");
+    expect(bemFormado(xml)).toBe(true);
+    const antes = lerFormas([grupo], []);
+    expect(lerFormas([xml], []).slice(0, 2).map((f) => [f.geometria, f.noGrupo])).toEqual([["ellipse", antes[1]!.noGrupo], ["diamond", antes[2]!.noGrupo]]);
   });
 });

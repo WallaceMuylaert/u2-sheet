@@ -41,3 +41,18 @@ describe("formas e caixas de texto na tela", () => {
     expect(lerFormas(a.preservado!.formas!, p.tema ?? []).length).toBeGreaterThan(0);
   });
 });
+
+describe("sombra e brilho", () => {
+  const com = (efeitos: string) => lerFormas([`<xdr:twoCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:sp><xdr:spPr><a:prstGeom prst="rect"/><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill>${efeitos}</xdr:spPr></xdr:sp></xdr:twoCellAnchor>`], [])[0]!;
+  it("sombra externa: distância, ângulo, desfoque e transparência", () => {
+    const f = com('<a:effectLst><a:outerShdw blurRad="38100" dist="95250" dir="5400000"><a:srgbClr val="102030"><a:alpha val="40000"/></a:srgbClr></a:outerShdw></a:effectLst>');
+    expect(f.fundo).toBe("#FF0000");
+    expect(f.sombra).toMatchObject({ cor: "rgba(16,32,48,0.4)", desfoque: 4 });
+    expect(f.sombra!.dx).toBeCloseTo(0);
+    expect(f.sombra!.dy).toBeCloseTo(10);
+  });
+  it("brilho não desloca; sem efeito, sem sombra", () => {
+    expect(com('<a:effectLst><a:glow rad="95250"><a:srgbClr val="00FF00"/></a:glow></a:effectLst>').sombra).toEqual({ cor: "rgba(0,255,0,1)", dx: 0, dy: 0, desfoque: 10 });
+    expect(com("<a:effectLst/>").sombra).toBeUndefined();
+  });
+});

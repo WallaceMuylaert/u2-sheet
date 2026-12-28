@@ -33,6 +33,15 @@ describe("idioma da interface", () => {
     expect(tamanhoDoDicionario("en")).toBeGreaterThan(400);
   });
 
+  it("todo ícone usado na faixa existe no mapa (nenhum botão sai em branco)", () => {
+    const fonte = readFileSync(new URL("../src/faixa.ts", import.meta.url), "utf8") as string;
+    const fim = fonte.indexOf("function icone(");
+    const mapa = new Set([...fonte.slice(fonte.indexOf("const ICONES"), fim).matchAll(/^  (\w+): "M/gm)].map((m) => m[1]!));
+    const usados = [...fonte.slice(fim).matchAll(/(?:icone: |icone\()"(\w+)"|(?:grandes|pagina)\("[^"]+", "[^"]+", "(\w+)"/g)].map((m) => (m[1] ?? m[2])!);
+    expect(usados.length).toBeGreaterThan(80); // a busca acima continua achando os botões
+    expect(usados.filter((n) => !mapa.has(n))).toEqual([]);
+  });
+
   it("todo texto da faixa (botões, dicas, menus) tem tradução", () => {
     const fonte = readFileSync(new URL("../src/faixa.ts", import.meta.url), "utf8") as string;
     const textos = new Set<string>();

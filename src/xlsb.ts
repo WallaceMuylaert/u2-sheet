@@ -1,3 +1,4 @@
+import { ajustarDiagrama } from "./formasEditar";
 import { strFromU8, unzipSync } from "fflate";
 import { Construtor } from "./construir";
 import { lerTema, resolverCor, type CorXml } from "./cores";
@@ -76,7 +77,7 @@ function corDe(d: DataView, o: number, tema: string[]): string | null {
 export function lerXlsb(bytes: Uint8Array, opcoes: OpcoesXlsb = {}): Planilha {
   let zip: Record<string, Uint8Array>;
   try {
-    zip = unzipSync(bytes, { filter: (f) => /^xl\/(workbook\.bin|_rels\/workbook\.bin\.rels|sharedStrings\.bin|styles\.bin|theme\/theme1\.xml|worksheets\/[^/]+\.bin|worksheets\/_rels\/[^/]+\.rels|drawings\/[^/]+\.xml|drawings\/_rels\/[^/]+\.rels|charts\/chart[^/]*\.xml|media\/[^/]+|tables\/[^/]+\.bin)$/.test(f.name) });
+    zip = unzipSync(bytes, { filter: (f) => /^xl\/(workbook\.bin|_rels\/workbook\.bin\.rels|sharedStrings\.bin|styles\.bin|theme\/theme1\.xml|worksheets\/[^/]+\.bin|worksheets\/_rels\/[^/]+\.rels|drawings\/[^/]+\.xml|drawings\/_rels\/[^/]+\.rels|charts\/chart[^/]*\.xml|diagrams\/(?:data|drawing)[^/]*\.xml|media\/[^/]+|tables\/[^/]+\.bin)$/.test(f.name) });
   } catch {
     throw new Error("Arquivo .xlsb inválido.");
   }
@@ -412,7 +413,7 @@ export function lerXlsb(bytes: Uint8Array, opcoes: OpcoesXlsb = {}): Planilha {
       const dz = lerDesenhosDaAba(`xl/${info.alvo}`, (c) => (zip[c] ? strFromU8(zip[c]!) : null), (c) => zip[c] ?? null);
       if (dz.graficos.length) aba.graficos = dz.graficos.map((g) => resolverTamanho(aba, g));
       if (dz.imagens.length) aba.imagens = dz.imagens.map((g) => resolverTamanho(aba, g));
-      if (dz.formas.length) aba.preservado = { ...aba.preservado, formas: dz.formas };
+      if (dz.formas.length) aba.preservado = { ...aba.preservado, formas: dz.formas.map((x) => ajustarDiagrama(aba, x)) };
     } catch {
       // desenho mal formado não impede abrir
     }

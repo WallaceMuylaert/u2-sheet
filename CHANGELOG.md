@@ -2,7 +2,23 @@
 
 Segue [Versionamento Semântico](https://semver.org/lang/pt-BR/). Enquanto a versão começa com `0.`, a API pode mudar entre versões.
 
-## [Não lançado]
+## [0.6.0] - 2026-12-28
+
+### Novo
+
+- **`.xls` com senha para abrir** (Excel 95 a 2003: RC4, CryptoAPI e XOR). Arquivos que o Excel cifra sozinho (só a estrutura protegida) abrem sem perguntar, em qualquer formato.
+- **`.xls` do Excel 5/95 com as fórmulas** e os nomes definidos, e não só o resultado.
+- **Minigráficos acompanham** copiar, recortar, colar (também transposto) e preencher; os dados andam junto, como numa fórmula.
+- **`PIVOTBY` com subtotais** por nível nas linhas e nas colunas, e ordem pelos valores.
+- **Forma dentro de um grupo:** com o grupo selecionado, outro clique escolhe só ela, para escrever, formatar ou excluir sem desagrupar.
+- **Sombra e brilho** das formas aparecem na tela e na impressão.
+- **SmartArt aparece** e continua no arquivo salvo, como um grupo de formas (antes sumia ao salvar).
+
+### Corrigido
+
+- README refeito, com fotos atuais e a lista do que ainda falta.
+- **Exibir → Idioma** aparecia sem ícone; ganhou um globo, e o menu marca o idioma em uso.
+- As formas de um grupo apareciam todas empilhadas no canto dele, na tela e na impressão; agora cada uma fica no seu lugar e acompanha o grupo ao arrastar.
 
 ## [0.5.0] - 2026-12-26
 

@@ -6,7 +6,7 @@ import { ServidorMcp, SO_LEITURA } from "./mcp";
  * planilha aberta. Cada mudança passa pelo visualizador: aparece na hora e o Ctrl+Z desfaz.
  */
 export interface OpcoesAssistente {
-  /** Endereço do servidor, como "http://10.120.191.20:8000" (com ou sem "/v1"). */
+  /** Endereço do servidor, como "http://servidor:8000" (com ou sem "/v1"). */
   url: string;
   /** Sem ele: o primeiro de /v1/models. */
   modelo?: string;

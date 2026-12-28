@@ -39,6 +39,13 @@ export interface ContextoFormula {
   nome?(i: number): string | null;
   /** Formato do .xls (BIFF8): referências menores, texto em bytes e sem funções do usuário. */
   b8?: boolean;
+  /** Excel 5 e 95 (BIFF5, com `b8` ligado): coluna num byte só, e as bandeiras de relativo junto da linha. */
+  b5?: {
+    /** Texto na página de código do arquivo. */
+    texto(bytes: Uint8Array): string;
+    /** A aba de uma referência entre abas (número da referência externa, primeira e última aba); null se for de outra pasta. */
+    aba(externa: number, primeira: number, ultima: number): string | null;
+  };
 }
 
 class Desiste extends Error {}
@@ -59,11 +66,21 @@ export function decodificarFormula(rgce: Uint8Array, ctx: ContextoFormula): stri
 function decodificar(rgce: Uint8Array, ctx: ContextoFormula): string {
   const d = new DataView(rgce.buffer, rgce.byteOffset, rgce.byteLength);
   const b8 = ctx.b8 === true;
-  const MAX_LINHA = b8 ? 65535 : 1048575;
+  const MAX_LINHA = ctx.b5 ? 16383 : b8 ? 65535 : 1048575;
   const MAX_COL = b8 ? 255 : 16383;
   const MASC = b8 ? 0xff : 0x3fff;
   const lin = (o: number): number => (b8 ? d.getUint16(o, true) : d.getUint32(o, true));
   const T = b8 ? 2 : 4; // bytes de uma linha
+  const b5 = ctx.b5;
+  const C = b5 ? 1 : 2; // bytes de uma coluna
+  /** Linha e coluna (com as bandeiras de relativo nos bits 14 e 15 da coluna, como no BIFF8) a partir de onde cada uma está. */
+  const par = (ol: number, oc: number, n: boolean): [number, number] => {
+    if (!b5) return [lin(ol), d.getUint16(oc, true)];
+    const x = d.getUint16(ol, true);
+    const l = x & 0x3fff;
+    // relativa (fórmula compartilhada): a linha é um deslocamento de 14 bits com sinal
+    return [n && x & 0x8000 && l & 0x2000 ? l - 0x4000 : l, d.getUint8(oc) | (x & 0xc000)];
+  };
   const pilha: string[] = [];
   const tira = (): string => {
     const x = pilha.pop();
@@ -88,11 +105,16 @@ function decodificar(rgce: Uint8Array, ctx: ContextoFormula): string {
     if (nome === null) throw new Desiste();
     return `${nomeDeAba(nome)}!`;
   };
+  /** A aba de uma referência 3D e quantos bytes ela ocupa antes da célula. */
+  const prefixo3d = (o: number): [string, number] => {
+    if (!b5) return [prefixo(d.getUint16(o, true)), 2];
+    const nome = b5.aba(d.getInt16(o, true), d.getInt16(o + 10, true), d.getInt16(o + 12, true));
+    if (nome === null) throw new Desiste();
+    return [`${nomeDeAba(nome)}!`, 14];
+  };
   const area = (o: number, n: boolean): string => {
-    const l1 = lin(o);
-    const l2 = lin(o + T);
-    const c1 = d.getUint16(o + 2 * T, true);
-    const c2 = d.getUint16(o + 2 * T + 2, true);
+    const [l1, c1] = par(o, o + 2 * T, n);
+    const [l2, c2] = par(o + T, o + 2 * T + C, n);
     const abs = !n;
     // coluna ou linha inteira
     if (abs && l1 === 0 && l2 === MAX_LINHA && (c1 & 0xc000) === 0 && (c2 & 0xc000) === 0) return `$${indiceParaColuna(c1 & MASC)}:$${indiceParaColuna(c2 & MASC)}`;
@@ -122,7 +144,11 @@ function decodificar(rgce: Uint8Array, ctx: ContextoFormula): string {
       case 0x16: pilha.push(""); break;
       case 0x17: {
         let s = "";
-        if (b8) {
+        if (b5) {
+          const n = rgce[o]!;
+          s = b5.texto(rgce.subarray(o + 1, o + 1 + n));
+          o += 1 + n;
+        } else if (b8) {
           const n = rgce[o]!;
           const largo = (rgce[o + 1]! & 1) !== 0;
           o += 2;
@@ -172,32 +198,31 @@ function decodificar(rgce: Uint8Array, ctx: ContextoFormula): string {
         break;
       }
       case 0x24: case 0x2c: { // PtgRef, PtgRefN
-        pilha.push(celula(lin(o), d.getUint16(o + T, true), classe === 0x2c));
-        o += T + 2;
+        pilha.push(celula(...par(o, o + T, classe === 0x2c), classe === 0x2c));
+        o += T + C;
         break;
       }
-      case 0x25: case 0x2d: pilha.push(area(o, classe === 0x2d)); o += (2 * T + 4); break; // PtgArea, PtgAreaN
+      case 0x25: case 0x2d: pilha.push(area(o, classe === 0x2d)); o += 2 * T + 2 * C; break; // PtgArea, PtgAreaN
       // PtgMem*, nomes, matrizes literais e listas de tabela: desiste (default)
       case 0x23: { // PtgName: índice (1 = primeiro nome do arquivo)
         const nome = ctx.nome?.(b8 ? d.getUint16(o, true) : d.getUint32(o, true)) ?? null;
         if (nome === null) throw new Desiste();
-        o += 4;
+        o += b5 ? 14 : 4;
         pilha.push(nome);
         break;
       }
-      case 0x2a: o += T + 2; pilha.push("#REF!"); break;
-      case 0x2b: o += (2 * T + 4); pilha.push("#REF!"); break;
+      case 0x2a: o += T + C; pilha.push("#REF!"); break;
+      case 0x2b: o += 2 * T + 2 * C; pilha.push("#REF!"); break;
       case 0x3a: case 0x3c: { // PtgRef3d, PtgRefErr3d
-        const p = prefixo(d.getUint16(o, true));
-        if (classe === 0x3c) { o += T + 4; pilha.push(`${p}#REF!`); } else {
-          pilha.push(p + celula(lin(o + 2), d.getUint16(o + 2 + T, true), false));
-          o += T + 4;
-        }
+        const [p, n] = prefixo3d(o);
+        pilha.push(p + (classe === 0x3c ? "#REF!" : celula(...par(o + n, o + n + T, false), false)));
+        o += n + T + C;
         break;
       }
       case 0x3b: case 0x3d: { // PtgArea3d, PtgAreaErr3d
-        const p = prefixo(d.getUint16(o, true));
-        if (classe === 0x3d) { o += 2 + (2 * T + 4); pilha.push(`${p}#REF!`); } else { pilha.push(p + area(o + 2, false)); o += 2 + (2 * T + 4); }
+        const [p, n] = prefixo3d(o);
+        pilha.push(p + (classe === 0x3d ? "#REF!" : area(o + n, false)));
+        o += n + 2 * T + 2 * C;
         break;
       }
       default:

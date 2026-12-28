@@ -1,6 +1,6 @@
 # Paridade: ArtCraft × U2 Sheet
 
-Lista para ir riscando. **Estado no U2** foi conferido no código e nos testes (estado em 17/12/2026, commit `21719b0`).
+Lista para ir riscando. **Estado no U2** foi conferido no código e nos testes (atualizado em 28/12/2026, depois da 0.5.0).
 A coluna **ArtCraft** (o GridCraft) foi preenchida em 18/12/2026 a partir do **README público** do projeto
 (https://github.com/storytold/gridcraft). São **alegações do próprio projeto, não testadas**: ninguém abriu o programa. `não citado` quer
 dizer que o README não menciona o recurso, **não** que ele não exista. O README se declara em alpha e "cerca de 50% pronto".
@@ -17,6 +17,40 @@ Legenda do U2: ✅ feito · 🟡 parcial · ❌ falta. Caixinha: `[x]` quando o 
 - ✅ **Idioma da interface** (inglês e espanhol), nomes de função em espanhol, vírgula decimal e `;` como separador.
 - ✅ **Teclas de acesso da faixa** (Alt ou F10, letras em todas as guias e botões). Atalhos de colar especial: Ctrl+Alt+V e Ctrl+Shift+V.
 
+## Comparação com o checklist do próprio GridCraft (28/12/2026)
+
+Fonte: `docs/parity-checklist.md` e `docs/file-format-parity.md` do repositório deles (commit `62c8582`). Eles listam 296 comandos do Excel e
+declaram 282 prontos. O programa não foi aberto. **O U2 não tem tudo o que eles têm.** O que falta aqui, conferido no nosso código:
+
+| Área | Tem no GridCraft e falta no U2 | Prioridade | OK |
+| --- | --- | --- | --- |
+| Início | inserir/excluir células deslocando, mesclar através, gerenciar regras da formatação condicional, Ir para especial, série por diálogo | A | [ ] |
+| Início | sublinhado duplo pela faixa, sobrescrito e subscrito, cor da aba pela tela | M | [ ] |
+| Fórmulas | janela Inserir função, mostrar fórmulas, verificação de erros, cálculo manual, criar nomes a partir da seleção | A | [ ] |
+| Fórmulas | avaliar fórmula, janela de inspeção | M | [ ] |
+| Dados | Atingir meta, filtro avançado, consolidar, circular dados inválidos | A | [ ] |
+| Dados | cenários, tabela de dados, planilha de previsão, Solver, análise de dados | M | [ ] |
+| Inserir | criar rosca, histograma, Pareto, caixa, treemap, explosão solar, funil e ações; gráficos recomendados e gráfico dinâmico | A | [ ] |
+| Inserir | caixa de seleção na célula, símbolo, ícones, segmentação de tabela | M | [ ] |
+| Inserir | equação, WordArt, desenho à mão, botão, controle giratório e barra de rolagem | B | [ ] |
+| Layout | fontes do tema, plano de fundo, painel de seleção, alinhar objetos | M | [ ] |
+| Revisão | proteger a estrutura da pasta, intervalos editáveis, painel de comentários (próximo, anterior) | M | [ ] |
+| Revisão | ortografia, sinônimos, estatísticas da pasta, verificar acessibilidade | M | [ ] |
+| Exibir | visualização de quebra de página, congelar só a linha de cima ou a primeira coluna, zoom na seleção, dividir | A | [ ] |
+| Exibir | modos de exibição personalizados, nova janela, da direita para a esquerda | B | [ ] |
+| Automação | gravar, editar e rodar macros próprias | B | [ ] |
+| Arquivo | exportar HTML, abrir SYLK, senha para modificar | B | [ ] |
+| Idiomas | mais de 20 idiomas (a maioria só em parte; o U2 tem 3, completos) | B | [ ] |
+
+O que o **U2 tem e eles declaram não ter ou ter só em parte**:
+
+- `.xlsb` e `.ods` com fórmulas, formatação e gráficos (lá, só os valores), e gravação em `.xlsb`, `.xls` e `.ods` (lá não grava).
+- Salvar com senha (lá só abre) e XML 2003.
+- Edição em tempo real e histórico de versões (os documentos deles não citam).
+- Componente para embutir numa página, pelo npm.
+
+O seletor de idioma deles (View → Interface language) é uma lista sem ícone que mostra o idioma atual; o nosso é um botão com ícone, e o menu marca o atual.
+
 ## Como usar
 
 1. A coluna do ArtCraft vem do README dele. Quem puder, confira no programa o que estiver como `sim` e corrija.
@@ -30,11 +64,11 @@ Legenda do U2: ✅ feito · 🟡 parcial · ❌ falta. Caixinha: `[x]` quando o 
 | Abrir `.xlsx` / `.xlsm` / `.xltx` | sim | ✅ | completo | [x] |
 | Abrir `.xlsb` | parcial (só valores salvos) | ✅ | valores, estilos, fórmulas simples, imagens, gráficos, links, validação de dados, tabelas e formatação condicional (por valor, por fórmula, escalas de cor, barras de dados e conjuntos de ícones). Os números dos registros conferidos com o pyxlsb2; os arquivos de teste foram montados pela especificação (o LibreOffice não lê formatação condicional de `.xlsb`, então falta um arquivo do Excel) | [x] |
 | Abrir `.xls` (97–2003) | parcial (valores, fórmulas, formato de número; sem estilos e objetos) | ✅ | valores, fórmulas simples, nomes, estilos, links, imagens PNG/JPEG, formatação condicional (por valor e por fórmula), validação de dados e gráficos (colunas, barras, linhas, área, pizza, dispersão, bolhas, radar e combinação: tipo, título, séries, legenda, empilhado, limites do eixo e posição; conferido com `.xls` gravado pelo LibreOffice 25.8) | [x] |
-| Abrir `.xls` do Excel 95 | não citado | ✅ | Excel 5 e 95 (BIFF5): textos com acento, números, formatos, fontes, cores, bordas e larguras; fórmulas só com o resultado salvo; Excel 4 e anteriores não | [x] |
+| Abrir `.xls` do Excel 95 | não citado | ✅ | Excel 5 e 95 (BIFF5): textos com acento, números, formatos, fontes, cores, bordas, larguras, nomes e fórmulas (também as compartilhadas e as de outra aba); os arquivos de teste foram montados pela especificação; Excel 4 e anteriores não | [x] |
 | Abrir `.ods` | parcial (só valores salvos) | ✅ | valores, fórmulas, estilos, mesclagens | [x] |
 | Abrir `.csv` / `.tsv` / `.txt` | sim | ✅ | separador e codificação descobertos | [x] |
 | Abrir HTML com tabela e XML 2003 | não citado | ✅ | | [x] |
-| Arquivo com senha | não citado | ✅ | grava `.xlsx` com senha (AES-256, conferido com msoffcrypto-tool); abre `.xlsx` com senha para abrir (criptografia Agile do Office 2010+ e Standard do 2007), pedindo a senha de novo se errada; testado com arquivo cifrado conforme a especificação, **falta conferir com um arquivo do Excel**; não grava com senha; `.xls` com RC4 não abre | [ ] |
+| Arquivo com senha | não citado | ✅ | grava `.xlsx` com senha (AES-256, conferido com msoffcrypto-tool); abre `.xlsx` com senha para abrir (criptografia Agile do Office 2010+ e Standard do 2007), pedindo a senha de novo se errada; testado com arquivo cifrado conforme a especificação, **falta conferir com um arquivo do Excel**; `.xls` com senha abre nos três tipos de cifra (RC4 de 40 bits, RC4 da CryptoAPI e XOR), testado com arquivos cifrados pelo msoffcrypto-tool; não grava `.xls` com senha | [ ] |
 | Salvar `.xlsx` | sim | ✅ | conferido com openpyxl | [x] |
 | Salvar `.csv` / `.tsv` | sim | ✅ | UTF-8 com BOM | [x] |
 | Salvar `.ods` | não citado | ✅ | valores, fórmulas (OpenFormula, com os nomes que o LibreOffice entende, ex.: `COM.MICROSOFT.XLOOKUP`), estilos, formatos, mesclagens, tamanhos, ocultas, notas, links, imagens, filtros e tabelas (como intervalo com filtro), validação de dados, formatação condicional (valor, fórmula, escalas de cor, barras e ícones) e gráficos (colunas, barras, linhas, área, pizza, dispersão, radar e combinação); conferido abrindo no LibreOffice 25.8; bolhas e cascata ficam de fora (avisado ao salvar) | [x] |
@@ -131,8 +165,8 @@ Legenda do U2: ✅ feito · 🟡 parcial · ❌ falta. Caixinha: `[x]` quando o 
 | Editar séries, eixos e cores do gráfico | parcial (painel de formato; profundidade é prioridade futura) | ✅ | dois cliques no gráfico (ou Inserir → Editar gráfico): título, tipo, legenda, empilhado, mínimo/máximo do eixo, séries (nome, valores, cor, coluna/linha na combinação, incluir e tirar); desfazível; gravado no `.xlsx` | [x] |
 | Combinação, radar, bolhas, cascata | não citado (cita 17 tipos, sem a lista) | ✅ | guia Inserir; combinação (colunas + linha), radar e bolhas lidos e gravados no `.xlsx`; a cascata vai para o arquivo como colunas (o formato clássico não tem cascata) e volta como cascata no U2 | [x] |
 | Imagens (inserir, mover, redimensionar) | sim (e imagem dentro da célula) | ✅ | | [x] |
-| Formas e caixas de texto | sim | ✅ | 17 figuras, linhas com seta e caixa de texto: criar, escrever, mover, redimensionar, formatar, duplicar, ordenar, apagar, imprimir; o que o U2 não conhece na forma é mantido. Gira arrastando, pelo menu (90°) e pelo diálogo (graus); agrupar e desagrupar (Ctrl+clique), grupos do arquivo selecionáveis e móveis | [ ] |
-| Sparklines | sim | ✅ | linha, colunas, ganhos/perdas; pontos destacados, eixo, mesma escala; criar, editar, limpar e imprimir. Não acompanham copiar ou preencher células | [ ] |
+| Formas e caixas de texto | sim | ✅ | 17 figuras, linhas com seta e caixa de texto: criar, escrever, mover, redimensionar, formatar, duplicar, ordenar, apagar, imprimir; o que o U2 não conhece na forma é mantido. Gira arrastando, pelo menu (90°) e pelo diálogo (graus); agrupar e desagrupar (Ctrl+clique); com o grupo selecionado, outro clique escolhe a forma de dentro para escrever, formatar ou excluir; sombra externa e brilho; SmartArt aparece e é salvo como grupo de formas | [x] |
+| Sparklines | sim | ✅ | linha, colunas, ganhos/perdas; pontos destacados, eixo, mesma escala; criar, editar, limpar e imprimir. Acompanham copiar, recortar, colar e preencher (os dados andam junto, como numa fórmula) | [x] |
 | Notas (comentários simples) | sim (comentários) | ✅ | | [x] |
 | Comentários em conversa (threads) | não citado | ✅ | lidos e gravados no formato do Excel 365 (`threadedComments` e pessoas, com a versão antiga junto); balão mostra autor, data e respostas; Inserir → Comentário começa ou responde; resolvido é mantido | [x] |
 | Links externos e internos | sim | ✅ | `javascript:`, `file:`, `data:` bloqueados | [x] |
@@ -169,7 +203,7 @@ Legenda do U2: ✅ feito · 🟡 parcial · ❌ falta. Caixinha: `[x]` quando o 
 | API para embutir (opções, ganchos, métodos) | outro modelo (MCP, CLI e canal de controle) | ✅ | `aoAlterar`, `aoSalvar`, `aoAbrirLink` | [x] |
 | Uso sem tela (ler e gravar no Node) | sim (CLI e MCP sem tela) | ✅ | Node 18+ | [x] |
 | Macros (VBA) | não citado (terceiros dizem que não) | ✅ | a macro volta intacta ao salvar (com a assinatura e os nomes das abas no VBA), e o arquivo sai como `.xlsm`; o U2 nunca executa VBA (decisão de segurança, como o Excel por padrão) | [x] |
-| Rodar qualquer comando da faixa por MCP | sim | ✅ | 28 ferramentas: ler, escrever, formatar, classificar, mesclar, larguras, congelar, renomear aba, tabela, lista suspensa, realçar, linhas, colunas, abas, desfazer, salvar…; o assistente da tela usa as mesmas, com confirmação | [x] |
+| Rodar qualquer comando da faixa por MCP | sim | ✅ | 26 ferramentas: ler, escrever, formatar, classificar, mesclar, larguras, congelar, renomear aba, tabela, lista suspensa, realçar, linhas, colunas, abas, desfazer, salvar…; o assistente da tela usa as mesmas, com confirmação | [x] |
 
 ## Erros e limites conhecidos
 
@@ -177,13 +211,14 @@ Coisas que funcionam pela metade ou de um jeito diferente do Excel. Cada uma vir
 
 | Onde | O que acontece | OK |
 | --- | --- | --- |
-| Tabela dinâmica | vai para o Excel como células comuns (sem o cache de tabela dinâmica); a segmentação só aparece no U2 | [ ] |
-| Formas em grupo | para formatar ou escrever numa forma, é preciso desagrupar antes (o Excel deixa selecionar dentro do grupo) | [ ] |
-| Formas | sombra e efeitos não aparecem (são mantidos no arquivo); SmartArt não aparece | [ ] |
-| `.xls` do Excel 5/95 | fórmulas vêm só com o resultado | [ ] |
-| `.xls` com senha | não abre (o `.xlsx` com senha abre) | [ ] |
-| Minigráficos | não vão junto ao copiar ou preencher células | [ ] |
-| `PIVOTBY` | sem subtotais por nível de coluna | [ ] |
+| Tabela dinâmica | vão só como células: valores distintos, ano e mês juntos, filtro de campo fora das linhas e colunas, campo calculado com função; a segmentação só aparece no U2 | [ ] |
+| Formas em grupo | dá para escrever, formatar e excluir uma forma de dentro; mover ou redimensionar só ela pede desagrupar antes | [ ] |
+| Formas | reflexo, borda suave, sombra interna, 3D e efeitos que vêm do tema não aparecem (são mantidos no arquivo) | [ ] |
+| SmartArt | aparece, mas ao salvar vira um grupo de formas: o Excel não o edita mais como SmartArt; as figuras de dentro ficam de fora | [ ] |
+| `.xls` do Excel 5/95 | fórmulas com referências, funções, nomes e outras abas | [x] |
+| `.xls` com senha | abre (RC4, CryptoAPI e XOR) | [x] |
+| Minigráficos | acompanham copiar, recortar, colar e preencher | [x] |
+| `PIVOTBY` | subtotais por nível nas linhas e nas colunas, e ordem pelos valores | [x] |
 | Arquivos gravados pelo U2 | nada conferido ainda no Excel 365 de verdade (lista em [TESTES-MANUAIS.md](TESTES-MANUAIS.md)) | [ ] |
 
 ## Plano para os 100% (e além)
@@ -202,7 +237,7 @@ Na ordem, do que mais aparece para quem usa ao que é mais raro:
 
 ## Pendências de validação (vale para qualquer linha acima)
 
-- Abrir arquivos **reais do Excel** (`.xlsb` e `.xls` com fórmulas, imagens e links): hoje só temos arquivos montados por nós e um gerado pelo SheetJS.
+- Abrir arquivos **reais do Excel** (`.xls` do Excel 95 e com senha, SmartArt, `.xlsb` e `.xls` com fórmulas, imagens e links): hoje só temos arquivos montados por nós e um gerado pelo SheetJS.
 - Abrir no Excel 365 um arquivo com matriz dinâmica e LAMBDA gravado pelo U2.
 - Testar em aparelho de toque de verdade (lista em [CELULAR.md](CELULAR.md)) e com leitor de tela.
 - Confirmar que `u2-sheet` está livre no npmjs.com antes do `npm publish`.
