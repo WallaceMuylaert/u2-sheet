@@ -258,6 +258,14 @@ Na ordem, do que mais aparece para quem usa ao que é mais raro:
 8. **Histórico de versões** e **edição em tempo real** (precisam de um servidor: definir onde).
 9. **Macros:** decidir. Rodar VBA no navegador é arriscado; a alternativa segura é manter a macro intacta no arquivo e avisar.
 
+## Pendências de recursos
+
+- [ ] **Atalhos de teclado do usuário:** cada pessoa define os próprios atalhos.
+  - Uma janela lista os comandos com o atalho de cada um; dá para buscar, trocar (apertando as teclas), tirar e voltar ao padrão.
+  - Avisa quando a combinação já está em uso (outro comando ou macro com Ctrl+Shift+letra) ou quando o navegador não a libera (Ctrl+W, Ctrl+T, Ctrl+N).
+  - Fica guardado no navegador; quem embute o U2 pode passar e guardar os atalhos por uma opção.
+  - As dicas dos botões mostram o atalho escolhido.
+
 ## Pendências de validação (vale para qualquer linha acima)
 
 - Abrir arquivos **reais do Excel** (`.xls` do Excel 95 e com senha, SmartArt, `.xlsb` e `.xls` com fórmulas, imagens e links): hoje só temos arquivos montados por nós e um gerado pelo SheetJS.
