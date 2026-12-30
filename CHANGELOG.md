@@ -2,7 +2,7 @@
 
 Segue [Versionamento Semântico](https://semver.org/lang/pt-BR/). Enquanto a versão começa com `0.`, a API pode mudar entre versões.
 
-## [Não publicado]
+## [0.7.14] - 2026-12-30
 
 ### Novo
 
@@ -15,6 +15,10 @@ Segue [Versionamento Semântico](https://semver.org/lang/pt-BR/). Enquanto a ver
 - Pizza e rosca salvas em `.xlsx` perdiam a cor das fatias em outros programas.
 - A dispersão salva em `.xlsx` aparecia com linhas ligando os pontos; agora são só os pontos, como no U2.
 - Na dispersão e nas bolhas, o mínimo e o máximo escolhidos para o eixo de valores não mudavam o desenho.
+
+### Mudou
+
+- README curto, só com a apresentação e o começo rápido. O texto completo está em `docs/RECURSOS.md` e `docs/INTEGRAR.md`.
 
 ## [0.7.13] - 2026-12-28
 
