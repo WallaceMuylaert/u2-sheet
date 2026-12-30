@@ -2,6 +2,12 @@
 
 Segue [Versionamento Semântico](https://semver.org/lang/pt-BR/). Enquanto a versão começa com `0.`, a API pode mudar entre versões.
 
+## [0.7.15] - 2026-12-30
+
+### Mudou
+
+- README em inglês e mais curto, com o apoio num selo pequeno no topo.
+
 ## [0.7.14] - 2026-12-30
 
 ### Novo
