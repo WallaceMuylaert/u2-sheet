@@ -12,6 +12,8 @@ interface Ajuste {
   nivel: number;
   tendencia: number;
   estacoes: number[];
+  /** O que o modelo teria previsto para cada ponto já conhecido. */
+  previstos: number[];
 }
 
 /** Um passe pelos dados com estes pesos; devolve a soma dos erros ao quadrado e o estado final. */
@@ -38,14 +40,17 @@ function passar(y: number[], m: number, a: number, b: number, g: number): Ajuste
     nivel = my - t * mx - t;
   }
   let erro = 0;
+  const previstos: number[] = [];
   y.forEach((v, i) => {
-    const e = v - (nivel + t + s[i % m]!);
+    const f = nivel + t + s[i % m]!;
+    const e = v - f;
+    previstos.push(f);
     erro += e * e;
     nivel += t + a * e;
     t += a * b * e;
     if (sazonal) s[i % m] = s[i % m]! + g * (1 - a) * e;
   });
-  return { erro, nivel, tendencia: t, estacoes: s };
+  return { erro, nivel, tendencia: t, estacoes: s, previstos };
 }
 
 /** Tamanho da estação pela autocorrelação dos dados sem a tendência (1 = sem estação). */
@@ -68,8 +73,19 @@ export function acharEstacao(y: number[]): number {
   return melhor;
 }
 
-export function prever(y: number[], periodos: number, confianca: number, estacao?: number): Previsao {
-  const m = Math.max(1, estacao ?? acharEstacao(y));
+interface Modelo {
+  /** Tamanho da estação (1 = sem estação). */
+  m: number;
+  a: number;
+  b: number;
+  g: number;
+  fim: Ajuste;
+  /** Desvio-padrão dos erros. */
+  sigma: number;
+}
+
+/** Acha os pesos que erram menos nos dados conhecidos. */
+function ajustar(y: number[], m: number): Modelo {
   let [a, b, g] = [0.5, 0.1, 0.1];
   let melhor = Infinity;
   const tentar = (x: number, z: number, w: number): void => {
@@ -87,7 +103,12 @@ export function prever(y: number[], periodos: number, confianca: number, estacao
     }
   }
   const fim = passar(y, m, a, b, g);
-  const sigma = Math.sqrt(fim.erro / Math.max(1, y.length - (m > 1 ? 3 : 2)));
+  return { m, a, b, g, fim, sigma: Math.sqrt(fim.erro / Math.max(1, y.length - (m > 1 ? 3 : 2))) };
+}
+
+export function prever(y: number[], periodos: number, confianca: number, estacao?: number): Previsao {
+  const m = Math.max(1, estacao ?? acharEstacao(y));
+  const { a, b, g, fim, sigma } = ajustar(y, m);
   const z = normalInversa(0.5 + confianca / 2);
   const previsto: number[] = [];
   const margem: number[] = [];
@@ -130,4 +151,136 @@ export function proximasDatas(x: number[]): ((k: number) => number) | null {
   };
   if (dm < 1 || !x.every((v, i) => (!i || mes(v) - mes(x[i - 1]!) === dm) && noMes(mes(v)) === Math.round(v))) return null;
   return (k) => noMes(mes(x[n - 1]!) + dm * k);
+}
+
+// ------------------------------------------------------------------ PREVISÃO.ETS e companhia
+
+const dataUtc = (v: number): Date => new Date(Math.round((v - 25569) * 86_400_000));
+const mesDe = (v: number): number => dataUtc(v).getUTCFullYear() * 12 + dataUtc(v).getUTCMonth();
+const mdc = (a: number, b: number): number => (b ? mdc(b, a % b) : a);
+
+/** Linha do tempo de passo fixo (número ou meses): em que posição cai cada valor, contada do primeiro. */
+interface Eixo {
+  passo: number;
+  posicao: (t: number) => number;
+}
+function acharEixo(x: number[]): Eixo | null {
+  const difs = x.slice(1).map((v, i) => v - x[i]!);
+  // datas no mesmo dia do mês (ou sempre no último): o passo é em meses, mesmo com 30 e 31 dias
+  if (x[0]! >= 10_000 && x.every((v) => Number.isInteger(v)) && difs.every((d) => d >= 28)) {
+    const dia = Math.max(...x.map((v) => dataUtc(v).getUTCDate()));
+    const noMes = (m: number): number => {
+      const ultimo = new Date(Date.UTC(Math.floor(m / 12), (m % 12) + 1, 0)).getUTCDate();
+      return Date.UTC(Math.floor(m / 12), m % 12, Math.min(dia, ultimo)) / 86_400_000 + 25569;
+    };
+    if (x.every((v) => noMes(mesDe(v)) === v)) {
+      const m0 = mesDe(x[0]!);
+      const dm = x.slice(1).reduce((s, v) => mdc(s, mesDe(v) - m0), 0);
+      return {
+        passo: Math.min(...difs),
+        posicao: (t) => {
+          let k = Math.floor((mesDe(t) - m0) / dm);
+          if (noMes(m0 + k * dm) > t) k--;
+          const [a, b] = [noMes(m0 + k * dm), noMes(m0 + (k + 1) * dm)];
+          return k + (t - a) / (b - a);
+        },
+      };
+    }
+  }
+  const passo = Math.min(...difs);
+  const posicao = (t: number): number => (t - x[0]!) / passo;
+  return x.every((v) => Math.abs(posicao(v) - Math.round(posicao(v))) < 1e-6) ? { passo, posicao } : null;
+}
+
+const AGREGAR: Array<(v: number[]) => number> = [
+  (v) => v.reduce((s, x) => s + x, 0) / v.length,
+  (v) => v.length,
+  (v) => v.length,
+  (v) => Math.max(...v),
+  (v) => {
+    const s = [...v].sort((a, b) => a - b);
+    const m = s.length >> 1;
+    return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2;
+  },
+  (v) => Math.min(...v),
+  (v) => v.reduce((s, x) => s + x, 0),
+];
+
+export interface Serie {
+  y: number[];
+  eixo: Eixo;
+}
+/**
+ * Deixa os dados prontos para a previsão: em ordem, um valor por ponto da linha do tempo e os buracos preenchidos.
+ * null se o passo não é constante, se faltam mais de 30% dos pontos ou se há menos de 2.
+ * `agregacao`: 1 média, 2 e 3 contagem, 4 máximo, 5 mediana, 6 mínimo, 7 soma (0 = média).
+ */
+export function montarSerie(valores: number[], tempo: number[], completar: boolean, agregacao: number): Serie | null {
+  const grupos = new Map<number, number[]>();
+  tempo.forEach((t, i) => {
+    const g = grupos.get(t);
+    if (g) g.push(valores[i]!);
+    else grupos.set(t, [valores[i]!]);
+  });
+  const x = [...grupos.keys()].sort((a, b) => a - b);
+  if (x.length < 2) return null;
+  const eixo = acharEixo(x);
+  if (!eixo) return null;
+  const n = Math.round(eixo.posicao(x[x.length - 1]!)) + 1;
+  if ((n - x.length) / n > 0.3) return null;
+  const agregar = AGREGAR[Math.max(0, agregacao - 1)]!;
+  const y: number[] = [];
+  for (const t of x) {
+    const i = Math.round(eixo.posicao(t));
+    const v = agregar(grupos.get(t)!);
+    const [de, antes] = [y.length, y[y.length - 1] ?? v];
+    for (let k = de; k < i; k++) y.push(completar ? antes + ((v - antes) * (k - de + 1)) / (i - de + 1) : 0);
+    y.push(v);
+  }
+  return { y, eixo };
+}
+
+/** Várias células costumam prever a partir dos mesmos dados: o ajuste é feito uma vez só. */
+const MODELOS = new Map<string, Modelo>();
+/** `estacao`: undefined = descobrir. null se não há duas estações completas nos dados. */
+export function modelar(y: number[], estacao?: number): Modelo | null {
+  const m = Math.max(1, estacao ?? acharEstacao(y));
+  if (m > 1 && y.length < 2 * m) return null;
+  const k = `${m}|${y.join(",")}`;
+  let x = MODELOS.get(k);
+  if (!x) {
+    if (MODELOS.size >= 16) MODELOS.delete(MODELOS.keys().next().value!);
+    MODELOS.set(k, (x = ajustar(y, m)));
+  }
+  return x;
+}
+
+/** O valor previsto `h` passos depois do último ponto (pode ser quebrado: fica entre os dois vizinhos). */
+export function preverEm({ m, fim }: Modelo, n: number, h: number): number {
+  const estacao = (k: number): number => fim.estacoes[(n + k - 1) % m]!;
+  const k = Math.floor(h);
+  return fim.nivel + h * fim.tendencia + estacao(k) + (h - k) * (estacao(k + 1) - estacao(k));
+}
+
+/** Metade da faixa de confiança `h` passos depois do último ponto. */
+export function margemEm({ m, a, b, g, sigma }: Modelo, h: number, confianca: number): number {
+  const fator = (ate: number): number => {
+    if (ate < 1) return 0;
+    let soma = 1;
+    for (let j = 1; j < ate; j++) soma += (a * (1 + j * b) + (m > 1 && j % m === 0 ? g * (1 - a) : 0)) ** 2;
+    return Math.sqrt(soma);
+  };
+  const k = Math.floor(h);
+  const f = fator(k);
+  return normalInversa(0.5 + confianca / 2) * sigma * (h === k ? f : f + (h - k) * (fator(k + 1) - f));
+}
+
+/** Medidas do ajuste, na ordem de PREVISÃO.ETS.STAT: alfa, beta, gama, MASE, SMAPE, MAE, RMSE. */
+export function medidas({ m, a, b, g, fim }: Modelo, y: number[]): number[] {
+  const media = (v: number[]): number => (v.length ? v.reduce((s, x) => s + x, 0) / v.length : 0);
+  const erros = y.map((v, i) => Math.abs(v - fim.previstos[i]!));
+  const mae = media(erros);
+  const ingenuo = media(y.slice(m).map((v, i) => Math.abs(v - y[i]!))); // prever "igual ao da estação passada"
+  const smape = media(erros.map((e, i) => (e ? (2 * e) / (Math.abs(y[i]!) + Math.abs(fim.previstos[i]!)) : 0)));
+  return [a, b, m > 1 ? g : 0, ingenuo ? mae / ingenuo : 0, smape, mae, Math.sqrt(media(erros.map((e) => e * e)))];
 }

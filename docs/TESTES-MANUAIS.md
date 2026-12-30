@@ -101,6 +101,15 @@ Com o assistente: `http://localhost:5199/?ia=http://servidor:8000`.
 - [ ] Cálculo manual e Mostrar fórmulas: o Excel abre do mesmo jeito.
 - [ ] Imprimir uma planilha larga: as colunas que não cabem vão para as páginas seguintes, no Chrome e no Firefox.
 
+### Gráficos e funções de 30/12/2026 no Excel de verdade
+
+- [ ] Gráfico de cada tipo com títulos dos eixos, rótulos e tabela de dados: o Excel abre **sem pedir reparo** e mostra tudo.
+- [ ] Combinação com uma série no eixo da direita; colunas, linhas e áreas também.
+- [ ] Linha de tendência de cada um dos 6 tipos, com equação e R² iguais aos do U2.
+- [ ] Arquivo feito no Excel com esses recursos: abrir, editar o título no U2, salvar e abrir de novo no Excel.
+- [ ] As 9 funções novas: o Excel recalcula (Ctrl+Alt+F9) sem `#NOME?`. Comparar `PREVISÃO.ETS` com dados reais e anotar a diferença.
+- [ ] `INFODADOSTABELADINÂMICA` numa tabela dinâmica criada no U2.
+
 ## 3. Assistente de IA (servidor real)
 
 - [ ] Sem `?ia=`, não aparece botão nenhum.

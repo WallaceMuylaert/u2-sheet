@@ -1,6 +1,9 @@
-import { chave, type Aba, type Grafico, type Intervalo, type Planilha, type SerieGrafico, type TipoGrafico } from "./model";
+import { chave, type Aba, type Grafico, type Intervalo, type LinhaDeTendencia, type Planilha, type SerieGrafico, type TipoGrafico } from "./model";
 import { analisar, type Nodo } from "./formulas";
 import { desenharExtra, ehExtra } from "./graficosExtras";
+import { t as tr } from "./idioma";
+import { aceitaRotulos, aceitaTabela, aceitaTendencia, aceitaTitulos, noSegundoEixo } from "./recursosDoGrafico";
+import { calcularTendencia, NOMES_TENDENCIA } from "./tendencia";
 import { indiceParaColuna } from "./xlsx";
 
 /** Gráficos: dados a partir das células, escala dos eixos, criação a partir da seleção e desenho em canvas. */
@@ -14,6 +17,8 @@ export interface SerieResolvida {
   /** Bolhas: tamanho de cada ponto. */
   tamanhos?: Array<number | null> | null;
   tipoSerie?: "coluna" | "linha" | undefined;
+  eixo2?: boolean;
+  tendencia?: LinhaDeTendencia | undefined;
   cor: string;
 }
 
@@ -83,6 +88,8 @@ export function dadosDoGrafico(p: Planilha, abaAtual: number, g: Grafico): Dados
   const series: SerieResolvida[] = [];
   let categorias: string[] = [];
   let niveis: string[][] | undefined;
+  const segundo = noSegundoEixo(g);
+  const comTendencia = aceitaTendencia(g);
   g.series.forEach((s, i) => {
     const vals = celulasDaReferencia(p, abaAtual, s.valores);
     const valores = vals ? vals.map((c) => numero(c.valor)) : (s.cacheValores ?? []);
@@ -102,7 +109,7 @@ export function dadosDoGrafico(p: Planilha, abaAtual: number, g: Grafico): Dados
       else if (s.cacheCategorias) categorias = s.cacheCategorias;
     }
     const tamanhos = s.tamanhos ? (celulasDaReferencia(p, abaAtual, s.tamanhos)?.map((c) => numero(c.valor)) ?? null) : null;
-    series.push({ nome, valores, x, tamanhos, tipoSerie: s.tipoSerie, cor: s.cor ?? PALETA[i % PALETA.length]! });
+    series.push({ nome, valores, x, tamanhos, tipoSerie: s.tipoSerie, ...(segundo[i] ? { eixo2: true } : {}), ...(comTendencia && s.tendencia ? { tendencia: s.tendencia } : {}), cor: s.cor ?? PALETA[i % PALETA.length]! });
   });
   const n = Math.max(0, ...series.map((s) => s.valores.length));
   while (categorias.length < n) categorias.push(String(categorias.length + 1));
@@ -336,7 +343,12 @@ export function desenharGrafico(ctx: CanvasRenderingContext2D, g: Grafico, d: Da
     h -= 26;
   }
   // legenda
-  const itensLegenda = g.tipo === "cascata" ? [{ nome: "Aumento", cor: PALETA[0]! }, { nome: "Redução", cor: PALETA[1]! }] : g.tipo === "pizza" || g.tipo === "rosca" ? d.categorias.map((c, i) => ({ nome: c, cor: PALETA[i % PALETA.length]! })) : d.series.map((s) => ({ nome: s.nome, cor: s.cor }));
+  const itensLegenda = g.tipo === "cascata" ? [{ nome: "Aumento", cor: PALETA[0]! }, { nome: "Redução", cor: PALETA[1]! }] : g.tipo === "pizza" || g.tipo === "rosca" ? d.categorias.map((c, i) => ({ nome: c, cor: PALETA[i % PALETA.length]! })) : [...d.series.map((s) => ({ nome: s.nome, cor: s.cor })), ...d.series.filter((s) => s.tendencia).map((s) => ({ nome: `${tr(NOMES_TENDENCIA[s.tendencia!.tipo])} (${s.nome})`, cor: s.cor, fio: true }))];
+  const amostra = (it: { cor: string; fio?: boolean }, lx: number, ly: number): void => {
+    ctx.fillStyle = it.cor;
+    if (it.fio) for (const dx of [0, 6]) ctx.fillRect(lx + dx, ly - 1, 4, 2);
+    else ctx.fillRect(lx, ly - 5, 10, 10);
+  };
   if (g.legenda && itensLegenda.length) {
     ctx.font = "12px system-ui, sans-serif";
     const lg = g.legenda;
@@ -345,8 +357,7 @@ export function desenharGrafico(ctx: CanvasRenderingContext2D, g: Grafico, d: Da
       const lx = lg === "r" ? x + w - lw : x;
       itensLegenda.slice(0, Math.max(1, Math.floor(h / 18))).forEach((it, i) => {
         const ly = y + h / 2 - (Math.min(itensLegenda.length, Math.floor(h / 18)) * 18) / 2 + i * 18 + 9;
-        ctx.fillStyle = it.cor;
-        ctx.fillRect(lx, ly - 5, 10, 10);
+        amostra(it, lx, ly);
         ctx.fillStyle = cores.texto;
         ctx.textAlign = "left";
         ctx.fillText(textoCurto(ctx, it.nome, lw - 16), lx + 15, ly);
@@ -362,8 +373,7 @@ export function desenharGrafico(ctx: CanvasRenderingContext2D, g: Grafico, d: Da
       const ly = lg === "b" ? y + h - 8 : y + 8;
       for (const it of itensLegenda) {
         if (lx + 20 > x + w) break;
-        ctx.fillStyle = it.cor;
-        ctx.fillRect(lx, ly - 5, 10, 10);
+        amostra(it, lx, ly);
         ctx.fillStyle = cores.texto;
         ctx.textAlign = "left";
         ctx.fillText(it.nome, lx + 15, ly);
@@ -377,15 +387,81 @@ export function desenharGrafico(ctx: CanvasRenderingContext2D, g: Grafico, d: Da
     }
   }
 
-  if (g.tipo === "pizza") desenharPizza(ctx, d, { x, y, w, h }, cores);
-  else if (g.tipo === "dispersao" || g.tipo === "bolhas") desenharDispersao(ctx, d, { x, y, w, h }, cores, fmt);
-  else if (g.tipo === "radar") desenharRadar(ctx, d, { x, y, w, h }, cores, fmt);
+  // títulos dos eixos: deitado embaixo, em pé dos lados
+  if (aceitaTitulos(g.tipo)) {
+    const deitado = g.tipo === "barra";
+    const [embaixo, esquerda] = deitado ? [g.tituloValores, g.tituloCategorias] : [g.tituloCategorias, g.tituloValores];
+    const direita = d.series.some((s) => s.eixo2) ? g.tituloValores2 : undefined;
+    ctx.fillStyle = cores.texto;
+    ctx.font = "600 12px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    if (embaixo) h -= 18;
+    const emPe = (t: string, px: number): void => {
+      ctx.save();
+      ctx.translate(px, y + h / 2);
+      ctx.rotate(-Math.PI / 2);
+      ctx.fillText(textoCurto(ctx, t, h), 0, 0);
+      ctx.restore();
+    };
+    if (esquerda) {
+      emPe(esquerda, x + 7);
+      x += 18;
+      w -= 18;
+    }
+    if (direita) {
+      emPe(direita, x + w - 7);
+      w -= 18;
+    }
+    if (embaixo) ctx.fillText(textoCurto(ctx, embaixo, w), x + w / 2, y + h + 10);
+  }
+
+  const rotulos = !!g.rotulos && aceitaRotulos(g.tipo);
+  if (g.tipo === "pizza") desenharPizza(ctx, d, { x, y, w, h }, cores, rotulos);
+  else if (g.tipo === "dispersao" || g.tipo === "bolhas") desenharDispersao(ctx, g, d, { x, y, w, h }, cores, fmt, rotulos);
+  else if (g.tipo === "radar") desenharRadar(ctx, d, { x, y, w, h }, cores, fmt, rotulos);
   else if (ehExtra(g.tipo)) desenharExtra(ctx, g, d, { x, y, w, h }, cores, fmt, { paleta: PALETA, textoCurto, escala: (min, max, zero) => escalaComLimites(g, min, max, zero) });
   else desenharEixos(ctx, g, d, { x, y, w, h }, cores, fmt);
   ctx.restore();
 }
 
-function desenharPizza(ctx: CanvasRenderingContext2D, d: DadosGrafico, a: Retangulo, cores: CoresGrafico): void {
+/** Rótulo de dados: o texto com um contorno da cor do fundo, para ler por cima de barras e linhas. */
+function rotulo(ctx: CanvasRenderingContext2D, t: string, x: number, y: number, cores: CoresGrafico, alinhar: CanvasTextAlign = "center"): void {
+  ctx.font = "11px system-ui, sans-serif";
+  ctx.textAlign = alinhar;
+  ctx.lineJoin = "round";
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = cores.fundo;
+  ctx.strokeText(t, x, y);
+  ctx.fillStyle = cores.texto;
+  ctx.fillText(t, x, y);
+}
+
+/** Linha de tendência de uma série: tracejada, na cor dela, com a equação e o R² perto do fim. */
+function desenharTendencia(ctx: CanvasRenderingContext2D, s: SerieResolvida, xs: Array<number | null>, px: (x: number) => number, py: (y: number) => number, area: Retangulo, cores: CoresGrafico, fmt: Formatador, ordem: number, deitado = false): void {
+  if (!s.tendencia) return;
+  const c = calcularTendencia(s.tendencia, xs, s.valores, fmt(0.5).includes(",") ? "," : ".");
+  if (!c) return;
+  const usados = xs.filter((v, i): v is number => v !== null && (s.valores[i] ?? null) !== null);
+  const [de, ate] = [Math.min(...usados), Math.max(...usados)];
+  const pontos = c.pontos ?? Array.from({ length: 61 }, (_, i) => de + ((ate - de) * i) / 60).map((x) => ({ x, y: c.f!(x) }));
+  const na = (p: { x: number; y: number }): [number, number] => (deitado ? [py(p.y), px(p.x)] : [px(p.x), py(p.y)]);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(area.x, area.y - 4, area.w, area.h + 4);
+  ctx.clip();
+  ctx.strokeStyle = s.cor;
+  ctx.lineWidth = 2;
+  ctx.setLineDash([6, 4]);
+  ctx.beginPath();
+  pontos.forEach((p, i) => (i ? ctx.lineTo(...na(p)) : ctx.moveTo(...na(p))));
+  ctx.stroke();
+  ctx.restore();
+  const texto = [s.tendencia.equacao ? c.equacao : "", s.tendencia.r2 && c.r2 !== null ? `R² = ${String(Number(c.r2.toFixed(4))).replace(".", fmt(0.5).includes(",") ? "," : ".")}` : ""].filter(Boolean);
+  // no alto da área, uma linha por texto: não some atrás das barras nem de outra série
+  texto.forEach((t, i) => rotulo(ctx, t, area.x + area.w - 4, area.y + 8 + (ordem + i) * 14, cores, "right"));
+}
+
+function desenharPizza(ctx: CanvasRenderingContext2D, d: DadosGrafico, a: Retangulo, cores: CoresGrafico, todos: boolean): void {
   const s = d.series[0];
   if (!s) return;
   const raio = Math.max(10, Math.min(a.w, a.h) / 2 - 6);
@@ -403,7 +479,7 @@ function desenharPizza(ctx: CanvasRenderingContext2D, d: DadosGrafico, a: Retang
     ctx.strokeStyle = cores.fundo;
     ctx.lineWidth = 1.5;
     ctx.stroke();
-    if (f.pct >= 0.05) {
+    if (f.pct >= 0.05 || todos) {
       const m = (f.ini + f.fim) / 2 - Math.PI / 2;
       ctx.fillStyle = "#ffffff";
       ctx.font = "600 12px system-ui, sans-serif";
@@ -413,12 +489,12 @@ function desenharPizza(ctx: CanvasRenderingContext2D, d: DadosGrafico, a: Retang
   });
 }
 
-function desenharDispersao(ctx: CanvasRenderingContext2D, d: DadosGrafico, a: Retangulo, cores: CoresGrafico, fmt: Formatador): void {
+function desenharDispersao(ctx: CanvasRenderingContext2D, g: Grafico, d: DadosGrafico, a: Retangulo, cores: CoresGrafico, fmt: Formatador, rotulos: boolean): void {
   const xs = d.series.flatMap((s) => (s.x ?? s.valores.map((_, i) => i + 1)).filter((v): v is number => v !== null));
   const ys = d.series.flatMap((s) => s.valores.filter((v): v is number => v !== null));
   if (!xs.length || !ys.length) return;
   const ex = escalaBonita(Math.min(...xs), Math.max(...xs), 6, false);
-  const ey = escalaBonita(Math.min(...ys), Math.max(...ys), 6, false);
+  const ey = escalaComLimites(g, Math.min(...ys), Math.max(...ys), false);
   ctx.font = "11px system-ui, sans-serif";
   const larguraY = Math.max(...ey.ticks.map((t) => ctx.measureText(fmt(t)).width)) + 8;
   const area = { x: a.x + larguraY, y: a.y + 6, w: a.w - larguraY - 8, h: a.h - 28 };
@@ -437,11 +513,13 @@ function desenharDispersao(ctx: CanvasRenderingContext2D, d: DadosGrafico, a: Re
   let maiorTam = 0;
   for (const s of d.series) for (const t of s.tamanhos ?? []) if (t !== null && Math.abs(t) > maiorTam) maiorTam = Math.abs(t);
   const raioMax = Math.max(6, Math.min(area.w, area.h) / 8);
+  // com limites à mão, os pontos de fora não aparecem
+  const cabe = (v: number): boolean => v >= ey.min - 1e-9 && v <= ey.max + 1e-9;
   d.series.forEach((s) => {
     ctx.fillStyle = s.cor;
     s.valores.forEach((v, i) => {
       const xv = s.x?.[i] ?? i + 1;
-      if (v === null || xv === null) return;
+      if (v === null || xv === null || !cabe(v)) return;
       const t = s.tamanhos?.[i];
       ctx.beginPath();
       if (s.tamanhos) {
@@ -459,10 +537,28 @@ function desenharDispersao(ctx: CanvasRenderingContext2D, d: DadosGrafico, a: Re
       }
     });
   });
+  let textos = 0;
+  for (const s of d.series) {
+    desenharTendencia(ctx, s, s.valores.map((_, i) => (s.x ? (s.x[i] ?? null) : i + 1)), px, py, area, cores, fmt, textos);
+    textos += linhasDaTendencia(s);
+  }
+  if (!rotulos) return;
+  for (const s of d.series) {
+    s.valores.forEach((v, i) => {
+      const xv = s.x ? s.x[i] : i + 1;
+      const t = s.tamanhos?.[i];
+      // na bolha, dentro dela; no ponto, logo acima
+      if (v !== null && cabe(v) && xv !== null && xv !== undefined && (!s.tamanhos || (t && t > 0))) rotulo(ctx, fmt(v), px(xv), s.tamanhos ? py(v) : acima(py(v), area.y), cores);
+    });
+  }
 }
+/** Acima do ponto; se ali já é o título do gráfico, abaixo. */
+const acima = (p: number, topo: number): number => (p - 11 < topo - 4 ? p + 13 : p - 11);
+/** Quantas linhas de texto a tendência da série escreve. */
+const linhasDaTendencia = (s: SerieResolvida): number => (s.tendencia ? (s.tendencia.equacao ? 1 : 0) + (s.tendencia.r2 ? 1 : 0) : 0);
 
 /** Radar: um raio por categoria, a escala do centro para fora, uma linha fechada por série. */
-function desenharRadar(ctx: CanvasRenderingContext2D, d: DadosGrafico, a: Retangulo, cores: CoresGrafico, fmt: Formatador): void {
+function desenharRadar(ctx: CanvasRenderingContext2D, d: DadosGrafico, a: Retangulo, cores: CoresGrafico, fmt: Formatador, rotulos: boolean): void {
   const n = d.categorias.length;
   if (n < 3 || !d.series.length) return;
   let min = Infinity;
@@ -523,6 +619,7 @@ function desenharRadar(ctx: CanvasRenderingContext2D, d: DadosGrafico, a: Retang
       ctx.fill();
     });
   }
+  if (rotulos) for (const s of d.series) s.valores.slice(0, n).forEach((v, i) => v !== null && rotulo(ctx, fmt(v), cx + Math.cos(ang(i)) * (r(v) + 10), cy + Math.sin(ang(i)) * (r(v) + 10), cores));
 }
 
 /** Cascata: cada valor sobe ou desce a partir do total acumulado até ali. */
@@ -552,39 +649,58 @@ function desenharEixos(ctx: CanvasRenderingContext2D, g: Grafico, d: DadosGrafic
   if (!n || !d.series.length) return;
   const horizontal = g.tipo === "barra";
   const empilha = g.empilhado && (g.tipo === "coluna" || g.tipo === "barra" || g.tipo === "area");
-  let min = Infinity;
-  let max = -Infinity;
   const degraus = g.tipo === "cascata" ? degrausDaCascata(d.series[0]?.valores ?? []) : null;
-  if (degraus) for (const dg of degraus) if (dg) [min, max] = [Math.min(min, dg.ini, dg.fim), Math.max(max, dg.ini, dg.fim)];
-  for (let i = 0; i < n && !degraus; i++) {
-    let pos = 0;
-    let neg = 0;
-    for (const s of d.series) {
-      const v = s.valores[i];
-      if (v === null || v === undefined) continue;
+  const extremos = (series: SerieResolvida[]): [number, number] => {
+    let min = Infinity;
+    let max = -Infinity;
+    if (degraus) for (const dg of degraus) if (dg) [min, max] = [Math.min(min, dg.ini, dg.fim), Math.max(max, dg.ini, dg.fim)];
+    for (let i = 0; i < n && !degraus; i++) {
+      let pos = 0;
+      let neg = 0;
+      for (const s of series) {
+        const v = s.valores[i];
+        if (v === null || v === undefined) continue;
+        if (empilha) {
+          if (v >= 0) pos += v;
+          else neg += v;
+        } else {
+          min = Math.min(min, v);
+          max = Math.max(max, v);
+        }
+      }
       if (empilha) {
-        if (v >= 0) pos += v;
-        else neg += v;
-      } else {
-        min = Math.min(min, v);
-        max = Math.max(max, v);
+        min = Math.min(min, neg);
+        max = Math.max(max, pos);
       }
     }
-    if (empilha) {
-      min = Math.min(min, neg);
-      max = Math.max(max, pos);
-    }
-  }
-  if (min === Infinity) return;
+    return [min, max];
+  };
+  const segundas = d.series.filter((s) => s.eixo2);
+  let [min, max] = extremos(d.series.filter((s) => !s.eixo2));
+  const [min2, max2] = segundas.length ? extremos(segundas) : [Infinity, -Infinity];
+  if (min === Infinity && min2 === Infinity) return;
+  if (min === Infinity) [min, max] = [0, 1]; // só o segundo eixo tem números
   const esc = escalaComLimites(g, min, max, g.tipo !== "linha");
+  const esc2 = min2 === Infinity ? null : escalaComLimites({}, min2, max2, g.tipo !== "linha");
   ctx.font = "11px system-ui, sans-serif";
   const rotulosCat = d.categorias;
   const larguraTick = Math.max(...esc.ticks.map((t) => ctx.measureText(fmt(t)).width));
+  const larguraTick2 = esc2 ? Math.max(...esc2.ticks.map((t) => ctx.measureText(fmt(t)).width)) + 8 : 0;
   const larguraCat = Math.min(a.w * 0.3, Math.max(...rotulosCat.map((c) => ctx.measureText(c).width)));
-  const area = horizontal
-    ? { x: a.x + larguraCat + 8, y: a.y + 6, w: a.w - larguraCat - 16, h: a.h - 28 }
-    : { x: a.x + larguraTick + 8, y: a.y + 6, w: a.w - larguraTick - 16, h: a.h - 28 };
-  const val = (v: number): number => (horizontal ? area.x + ((v - esc.min) / (esc.max - esc.min)) * area.w : area.y + area.h - ((v - esc.min) / (esc.max - esc.min)) * area.h);
+  // tabela de dados: uma linha por série embaixo do gráfico (sem altura para ela e para o gráfico, não entra)
+  const LINHA = 16;
+  const alturaTabela = (d.series.length + 1) * LINHA + 2;
+  const tabela = !!g.tabela && aceitaTabela(g.tipo) && a.h - alturaTabela - 28 >= 40;
+  const larguraNomes = tabela ? Math.min(a.w * 0.3, Math.max(...d.series.map((s) => ctx.measureText(s.nome).width)) + 20) : 0;
+  const esquerda = Math.max(horizontal ? larguraCat : larguraTick, larguraNomes - 8);
+  // na vertical, o cabeçalho da tabela faz o papel dos rótulos das categorias
+  const area = { x: a.x + esquerda + 8, y: a.y + 6, w: a.w - esquerda - 16 - larguraTick2, h: a.h - 28 - (tabela ? alturaTabela - (horizontal ? 0 : 18) : 0) };
+  const naEscala = (e: Escala) => (v: number): number => (horizontal ? area.x + ((v - e.min) / (e.max - e.min)) * area.w : area.y + area.h - ((v - e.min) / (e.max - e.min)) * area.h);
+  const val = naEscala(esc);
+  const val2 = esc2 ? naEscala(esc2) : val;
+  /** Onde fica um valor da série, no eixo dela; e o começo das barras (o zero, ou a borda mais próxima dele). */
+  const valDe = (s: SerieResolvida): ((v: number) => number) => (s.eixo2 ? val2 : val);
+  const zeroDe = (s: SerieResolvida): number => ((e) => Math.max(e.min, Math.min(0, e.max)))((s.eixo2 && esc2) || esc);
   // grade e rótulos do eixo de valores
   ctx.strokeStyle = cores.grade;
   ctx.fillStyle = cores.texto;
@@ -604,12 +720,17 @@ function desenharEixos(ctx: CanvasRenderingContext2D, g: Grafico, d: DadosGrafic
     if (horizontal) ctx.fillText(fmt(t), p, area.y + area.h + 12);
     else ctx.fillText(fmt(t), area.x - 6, p);
   }
+  if (esc2) {
+    ctx.textAlign = "left";
+    for (const t of esc2.ticks) ctx.fillText(fmt(t), area.x + area.w + 6, val2(t));
+  }
   // eixo das categorias
   const banda = (horizontal ? area.h : area.w) / n;
   const passoRotulo = Math.max(1, Math.ceil((horizontal ? 16 : Math.max(...rotulosCat.map((c) => ctx.measureText(c).width)) + 8) / banda));
   ctx.fillStyle = cores.texto;
+  if (tabela) desenharTabela();
   rotulosCat.forEach((c, i) => {
-    if (i % passoRotulo) return;
+    if (i % passoRotulo || (tabela && !horizontal)) return;
     if (horizontal) {
       ctx.textAlign = "right";
       ctx.fillText(textoCurto(ctx, c, larguraCat), area.x - 6, area.y + area.h - (i + 0.5) * banda);
@@ -641,6 +762,78 @@ function desenharEixos(ctx: CanvasRenderingContext2D, g: Grafico, d: DadosGrafic
   } finally {
     ctx.restore();
   }
+  let textos = 0;
+  for (const s of d.series) {
+    if (!s.tendencia) continue;
+    desenharTendencia(ctx, s, s.valores.map((_, i) => i + 1), (x) => centro(x - 1), valDe(s), area, cores, fmt, textos, horizontal);
+    textos += linhasDaTendencia(s);
+  }
+  if (g.rotulos && aceitaRotulos(g.tipo)) desenharRotulos();
+
+  /** Uma coluna por categoria, uma linha por série, com a cor dela ao lado do nome. */
+  function desenharTabela(): void {
+    const topo = area.y + area.h + (horizontal ? 24 : 0);
+    const nomes = area.x - larguraNomes;
+    const col = area.w / n;
+    const fio = (x1: number, y1: number, x2: number, y2: number): void => {
+      ctx.beginPath();
+      ctx.moveTo(Math.round(x1) + 0.5, Math.round(y1) + 0.5);
+      ctx.lineTo(Math.round(x2) + 0.5, Math.round(y2) + 0.5);
+      ctx.stroke();
+    };
+    ctx.save();
+    ctx.strokeStyle = cores.grade;
+    ctx.lineWidth = 1;
+    const fim = topo + (d.series.length + 1) * LINHA;
+    if (horizontal) fio(area.x, topo, area.x + area.w, topo);
+    for (let k = 1; k <= d.series.length + 1; k++) fio(nomes, topo + k * LINHA, area.x + area.w, topo + k * LINHA);
+    fio(nomes, topo + LINHA, nomes, fim);
+    for (let i = 0; i <= n; i++) if (i === n || col >= 8 || i === 0) fio(area.x + i * col, topo, area.x + i * col, fim);
+    ctx.fillStyle = cores.texto;
+    ctx.textAlign = "center";
+    const escrever = (t: string, i: number, k: number): void => {
+      if (t && col >= 14) ctx.fillText(textoCurto(ctx, t, col - 4), area.x + (i + 0.5) * col, topo + (k + 0.5) * LINHA + 1);
+    };
+    rotulosCat.forEach((c, i) => escrever(c, i, 0));
+    d.series.forEach((s, k) => {
+      const y = topo + (k + 1.5) * LINHA + 1;
+      ctx.fillStyle = s.cor;
+      ctx.fillRect(nomes + 4, y - 4, 8, 8);
+      ctx.fillStyle = cores.texto;
+      ctx.textAlign = "left";
+      ctx.fillText(textoCurto(ctx, s.nome, larguraNomes - 20), nomes + 16, y);
+      ctx.textAlign = "center";
+      s.valores.forEach((v, i) => v !== null && escrever(fmt(v), i, k + 1));
+    });
+    ctx.restore();
+  }
+
+  /** O valor de cada ponto: na ponta das barras, no meio das empilhadas, acima das linhas. */
+  function desenharRotulos(): void {
+    const dentro = (p: number): boolean => (horizontal ? p >= area.x - 1 && p <= area.x + area.w + 1 : p >= area.y - 1 && p <= area.y + area.h + 1);
+    const colunasDe = (s2: boolean): SerieResolvida[] => d.series.filter((s) => !!s.eixo2 === s2 && ["coluna", "barra"].includes(tipoDe(s)));
+    for (const s of d.series) {
+      const irmas = colunasDe(!!s.eixo2);
+      const k = irmas.indexOf(s);
+      const onde = valDe(s);
+      s.valores.forEach((v, i) => {
+        if (v === null) return;
+        const dg = degraus?.[i];
+        const somadas = empilha ? d.series.slice(0, d.series.indexOf(s)).filter((x) => !!x.eixo2 === !!s.eixo2).reduce((t, x) => ((q) => (g.tipo === "area" || (q >= 0) === (v >= 0) ? t + q : t))(x.valores[i] ?? 0), 0) : 0;
+        const p = dg ? onde(Math.max(dg.ini, dg.fim)) : onde(somadas + (empilha && k >= 0 ? v / 2 : v));
+        if (!dentro(p)) return;
+        const grupo = banda / 1.5;
+        const off = k < 0 || empilha || dg ? 0 : -grupo / 2 + (k + 0.5) * (grupo / irmas.length);
+        const longe = empilha && k >= 0 ? 0 : v < 0 && k >= 0 && !dg ? -1 : 1;
+        if (horizontal) rotulo(ctx, fmt(v), p + longe * 5, centro(i) - off, cores, longe === 0 ? "center" : longe > 0 ? "left" : "right");
+        else rotulo(ctx, fmt(v), centro(i) + off, k >= 0 || dg ? p - longe * 8 : acima(p, area.y), cores);
+      });
+    }
+  }
+  function tipoDe(s: SerieResolvida): string {
+    // combinação: cada série no seu tipo; nos outros, todas no tipo do gráfico
+    return g.tipo === "combinacao" ? (s.tipoSerie ?? "coluna") : g.tipo;
+  }
   function desenharSeries(): void {
   if (degraus) {
     // cascata: barra flutuante de um total ao outro; um fio liga o fim de uma ao começo da próxima
@@ -663,10 +856,12 @@ function desenharEixos(ctx: CanvasRenderingContext2D, g: Grafico, d: DadosGrafic
     });
     return;
   }
-  // combinação: cada série no seu tipo; nos outros, todas no tipo do gráfico
-  const tipoDe = (s: SerieResolvida): string => (g.tipo === "combinacao" ? (s.tipoSerie ?? "coluna") : g.tipo);
-  const deColuna = d.series.filter((s) => ["coluna", "barra"].includes(tipoDe(s)));
-  const deLinha = d.series.filter((s) => tipoDe(s) === "linha");
+  // as do segundo eixo por cima das do primeiro, como no Excel
+  for (const segundo of esc2 ? [false, true] : [false]) desenharGrupo(d.series.filter((s) => !!s.eixo2 === segundo));
+  }
+  function desenharGrupo(series: SerieResolvida[]): void {
+  const deColuna = series.filter((s) => ["coluna", "barra"].includes(tipoDe(s)));
+  const deLinha = series.filter((s) => tipoDe(s) === "linha");
   const ns = deColuna.length;
   if (ns) {
     const grupo = banda / (1 + 0.5);
@@ -683,8 +878,8 @@ function desenharEixos(ctx: CanvasRenderingContext2D, g: Grafico, d: DadosGrafic
           if (v >= 0) pos = fim;
           else neg = fim;
         }
-        const a0 = val(empilha ? ini : Math.max(esc.min, Math.min(0, esc.max)));
-        const a1 = val(empilha ? fim : v);
+        const a0 = valDe(s)(empilha ? ini : zeroDe(s));
+        const a1 = valDe(s)(empilha ? fim : v);
         const off = empilha ? -grupo / 2 : -grupo / 2 + k * larg;
         ctx.fillStyle = s.cor;
         if (horizontal) ctx.fillRect(Math.min(a0, a1), centro(i) - off - larg, Math.abs(a1 - a0), larg);
@@ -705,7 +900,7 @@ function desenharEixos(ctx: CanvasRenderingContext2D, g: Grafico, d: DadosGrafic
           return;
         }
         const px = centro(i);
-        const py = val(v);
+        const py = valDe(s)(v);
         if (inicio) ctx.moveTo(px, py);
         else ctx.lineTo(px, py);
         inicio = false;
@@ -714,14 +909,15 @@ function desenharEixos(ctx: CanvasRenderingContext2D, g: Grafico, d: DadosGrafic
       s.valores.forEach((v, i) => {
         if (v === null) return;
         ctx.beginPath();
-        ctx.arc(centro(i), val(v), 3.5, 0, Math.PI * 2);
+        ctx.arc(centro(i), valDe(s)(v), 3.5, 0, Math.PI * 2);
         ctx.fill();
       });
     }
   }
   if (g.tipo === "area") {
     const base = new Array<number>(n).fill(0);
-    d.series.forEach((s) => {
+    series.forEach((s) => {
+      const val = valDe(s);
       const topo = s.valores.map((v, i) => (empilha ? base[i]! + (v ?? 0) : (v ?? 0)));
       ctx.beginPath();
       topo.forEach((v, i) => (i ? ctx.lineTo(centro(i), val(v)) : ctx.moveTo(centro(i), val(v))));

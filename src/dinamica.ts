@@ -1,6 +1,6 @@
 import { dataDeSerial } from "./datas";
 import { chave, type Aba, type Celula, type Intervalo, type Planilha } from "./model";
-import { formatoEhData, PT_BR, type Regiao } from "./numfmt";
+import { formatarValor, formatoEhData, PT_BR, type Regiao } from "./numfmt";
 
 /**
  * Tabela dinâmica: agrupa as linhas de um intervalo com cabeçalho por campos nas linhas e nas colunas e resume um ou mais
@@ -538,6 +538,152 @@ export function preencherAba(destino: Aba, r: ResultadoDinamica, estilo: (tipo: 
   );
   destino.linhas = r.celulas.length;
   destino.colunas = Math.max(...r.celulas.map((x) => x.length));
+}
+
+// ------------------------------------------------------------------ INFODADOSTABELADINÂMICA
+
+/** Os números de uma tabela dinâmica, achados pelos itens. */
+export interface ConsultaDinamica {
+  /** Procura um valor. undefined: não há esse campo, esse item ou esse total no relatório. */
+  achar(valor: string, itens: Array<[campo: string, item: unknown]>): string | number | null | undefined;
+}
+interface CampoDaConsulta {
+  campo: CampoDinamico;
+  /** Como aparece no relatório ("Data (mês)") e o nome da coluna ("Data"). */
+  nome: string;
+  coluna: string;
+  formato: string;
+  vistos: Set<string>;
+}
+
+/**
+ * Prepara a consulta a partir do que a aba mostra. Se o desenho não é o do U2 (relatório que veio do Excel),
+ * a tabela é calculada de novo a partir dos dados.
+ */
+export function consultarDinamica(p: Planilha, aba: Aba, regiao: Regiao = PT_BR): ConsultaDinamica | null {
+  const def = aba.dinamica;
+  const o = def && origemAtual(p, def);
+  if (!def || !o) return null;
+  const c = camposDaDefinicao(o.def);
+  const min = (s: string): string => s.trim().toLocaleLowerCase("pt-BR");
+  const texto = (v: unknown): string => (v === null || v === undefined ? "" : String(v));
+  const preparar = (campo: CampoDinamico): CampoDaConsulta => {
+    let formato = "General";
+    for (let l = o.area.l1 + 1; l <= o.area.l2 && formato === "General"; l++) {
+      const cel = o.aba.celulas.get(chave(l, campo.coluna));
+      if (typeof cel?.valor === "number") {
+        formato = p.estilos[cel.estilo]?.formato ?? "General";
+        break;
+      }
+    }
+    return { campo, nome: min(nomeDoCampo(o.aba, o.area.l1, campo)), coluna: min(nomeDoCampo(o.aba, o.area.l1, { coluna: campo.coluna })), formato, vistos: new Set() };
+  };
+  const linhas = c.linhas.map(preparar);
+  const colunas = c.colunas.map(preparar);
+  const valores = [
+    ...c.valores.map((v) => ({ coluna: min(nomeDoCampo(o.aba, o.area.l1, { coluna: v.coluna })), nome: `${NOMES_RESUMO[v.resumo]} de ${nomeDoCampo(o.aba, o.area.l1, { coluna: v.coluna })}${v.mostrar ? ` (${NOMES_MOSTRAR[v.mostrar]})` : ""}` })),
+    ...(def.calculados ?? []).map((x) => ({ coluna: min(x.nome), nome: x.nome })),
+  ];
+  const nr = Math.max(1, linhas.length);
+  const nc = colunas.length;
+  const nv = valores.length;
+  const SEP = "\u0000";
+  type Ler = (l: number, c: number) => string | number | null;
+
+  /** Índice "linha do relatório + coluna + valor" -> número, lendo o desenho do U2. null se não é ele. */
+  const indexar = (ler: Ler, nl: number, largura: number): Map<string, string | number | null> | null => {
+    const t = (l: number, k: number): string => texto(ler(l, k));
+    const cabecalhos = nc ? 1 + nc + (nv > 1 ? 1 : 0) : 1;
+    if (nc ? min(t(0, 0)) !== min(nv > 1 ? "Valores" : valores[0]!.nome) : linhas.some((x, i) => min(t(0, i)) !== x.nome) || min(t(0, nr)) !== min(valores[0]!.nome)) return null;
+    // de quem é cada coluna de números
+    const donos: string[][] = [];
+    if (!nc) donos.push([]);
+    for (let anterior: string[] = [], k = nr; nc && k < largura; k += nv) {
+      const rotulos = colunas.map((_, i) => min(t(i + 1, k)));
+      const nova = rotulos.findIndex((x) => x !== "");
+      const total = rotulos[nc - 1] === "total geral" && (k + nv >= largura || colunas.every((_, i) => t(i + 1, k + nv) === ""));
+      donos.push((anterior = total ? [] : nova < 0 ? anterior : [...anterior.slice(0, nova), ...rotulos.slice(nova)]));
+      if (total) break;
+      anterior.forEach((x, i) => colunas[i]!.vistos.add(x));
+    }
+    if (donos[donos.length - 1]!.length) return null; // não achou o total das colunas
+    const indice = new Map<string, string | number | null>();
+    let anterior: string[] = [];
+    for (let l = cabecalhos; l < nl; l++) {
+      const rotulos = Array.from({ length: nr }, (_, i) => min(t(l, i)));
+      const de = rotulos.findIndex((x) => x !== "");
+      if (de < 0) break; // depois do total vêm só as notas
+      const ate = rotulos.reduce((s, x, i) => (x ? i : s), 0);
+      const fim = de === 0 && ate === 0 && rotulos[0] === "total geral" && Array.from({ length: nr }, (_, i) => t(l + 1, i)).every((x) => x === "");
+      const subtotal = !fim && de === ate && anterior[de] !== undefined && rotulos[de] === `total ${anterior[de]}`;
+      const dono = fim ? [] : subtotal ? anterior.slice(0, de + 1) : [...anterior.slice(0, de), ...rotulos.slice(de, ate + 1)];
+      if (!fim && !subtotal) dono.forEach((x, i) => linhas[i]?.vistos.add(x));
+      donos.forEach((col, j) => {
+        for (let i = 0; i < nv; i++) indice.set([i, dono.join(SEP), col.join(SEP)].join("\u0001"), ler(l, nr + j * nv + i));
+      });
+      if (fim) return indice;
+      anterior = subtotal ? anterior : dono;
+    }
+    return null;
+  };
+
+  let indice = indexar((l, k) => aba.celulas.get(chave(l, k))?.valor as string | number | null ?? null, aba.linhas, aba.colunas);
+  if (!indice) {
+    for (const x of [...linhas, ...colunas]) x.vistos.clear();
+    let r: ResultadoDinamica | null;
+    try {
+      r = calcularDinamica(p, def, regiao);
+    } catch (e) {
+      if (!(e instanceof DinamicaGrande)) throw e;
+      return null;
+    }
+    if (!r) return null;
+    const { celulas } = r;
+    indice = indexar((l, k) => celulas[l]?.[k] ?? null, celulas.length, celulas[0]?.length ?? 0);
+    if (!indice) return null;
+  }
+  const pronto = indice;
+
+  /** O rótulo do item no relatório: por texto ou, se for número, pelo número, pela data ou pelo mês (1 a 12). */
+  const rotuloDoItem = (x: CampoDaConsulta, item: unknown): string | undefined => {
+    const tentar: string[] = [];
+    if (typeof item === "number") {
+      const { agrupar } = x.campo;
+      if (agrupar === "mes" && item >= 1 && item <= 12) tentar.push(regiao.mesesCurtos[Math.trunc(item) - 1]!);
+      if (agrupar === "trimestre" && item >= 1 && item <= 4) tentar.push(`T${Math.trunc(item)}`);
+      if (agrupar && item >= 10_000) tentar.push(rotuloDe({ valor: item, texto: "", estilo: 0 }, agrupar, regiao).texto);
+      if (!agrupar) tentar.push(formatarValor(item, x.formato, regiao));
+      tentar.push(formatarValor(item, "General", regiao), String(item));
+    } else if (typeof item === "boolean") tentar.push(item ? "VERDADEIRO" : "FALSO", String(item));
+    else tentar.push(texto(item).trim() || VAZIO);
+    return tentar.map(min).find((k) => x.vistos.has(k));
+  };
+
+  return {
+    achar(valor, itens) {
+      const alvo = min(valor);
+      let v = valores.findIndex((x) => min(x.nome) === alvo);
+      if (v < 0) v = valores.findIndex((x) => x.coluna === alvo);
+      if (v < 0) return undefined;
+      const escolha = new Map<CampoDaConsulta, string>();
+      for (const [campo, item] of itens) {
+        const nome = min(campo);
+        const todos = [...linhas, ...colunas].filter((x) => !escolha.has(x));
+        const exatos = todos.filter((x) => x.nome === nome);
+        const achado = (exatos.length ? exatos : todos.filter((x) => x.coluna === nome)).map((x) => [x, rotuloDoItem(x, item)] as const).find(([, r]) => r !== undefined);
+        if (!achado) return undefined;
+        escolha.set(achado[0], achado[1]!);
+      }
+      const caminho = (campos: CampoDaConsulta[]): string | undefined => {
+        const n = campos.findIndex((x) => !escolha.has(x));
+        const usados = n < 0 ? campos : campos.slice(0, n);
+        // só há total do campo de fora para dentro: "Produto" sem a "Região" que vem antes não aparece no relatório
+        return campos.slice(usados.length).some((x) => escolha.has(x)) ? undefined : usados.map((x) => escolha.get(x)!).join(SEP);
+      };
+      const [kl, kc] = [caminho(linhas), caminho(colunas)];
+      return kl === undefined || kc === undefined ? undefined : pronto.get([v, kl, kc].join("\u0001"));
+    },
+  };
 }
 
 // ------------------------------------------------------------------ a definição acompanha a planilha

@@ -1,5 +1,6 @@
 import type { DadosGrafico, CoresGrafico, Escala, Formatador, Retangulo } from "./grafico";
-import type { Grafico, SerieGrafico, TipoGrafico } from "./model";
+import type { Grafico, LinhaDeTendencia, SerieGrafico, TipoGrafico, TipoTendencia } from "./model";
+import { NOMES_TENDENCIA } from "./tendencia";
 
 /**
  * Os tipos de gráfico que o Excel guarda à parte (histograma, Pareto, caixa, treemap, explosão solar, funil), mais
@@ -204,8 +205,17 @@ export const URI_GRAFICO = "{5D0A7E1C-3B62-4E0F-9C41-8E5B2F6A7D10}";
 
 export function marcaDoGrafico(g: Grafico): string {
   if (!semFormaClassica(g.tipo) && !g.dinamico) return "";
-  const series = g.series.map((s) => ({ nome: s.nome, nomeRef: s.nomeRef, categorias: s.categorias, valores: s.valores, tipoSerie: s.tipoSerie, cor: s.cor }));
+  const series = g.series.map((s) => ({ nome: s.nome, nomeRef: s.nomeRef, categorias: s.categorias, valores: s.valores, tipoSerie: s.tipoSerie, eixo2: s.eixo2, tendencia: s.tendencia, cor: s.cor }));
   return JSON.stringify({ tipo: g.tipo, legenda: g.legenda, ...(g.dinamico ? { dinamico: true } : {}), series });
+}
+
+function tendenciaDe(x: unknown): LinhaDeTendencia | undefined {
+  if (typeof x !== "object" || x === null) return undefined;
+  const o = x as Record<string, unknown>;
+  if (typeof o.tipo !== "string" || !Object.prototype.hasOwnProperty.call(NOMES_TENDENCIA, o.tipo)) return undefined;
+  const inteiro = (v: unknown, max: number): number | undefined => (Number.isInteger(v) && (v as number) >= 2 && (v as number) <= max ? (v as number) : undefined);
+  const [grau, periodos] = [inteiro(o.grau, 6), inteiro(o.periodos, 255)];
+  return { tipo: o.tipo as TipoTendencia, ...(grau ? { grau } : {}), ...(periodos ? { periodos } : {}), ...(o.equacao === true ? { equacao: true as const } : {}), ...(o.r2 === true ? { r2: true as const } : {}) };
 }
 
 /** Lê a marca. O arquivo pode ter vindo de qualquer lugar: só passa o que tem a forma certa. */
@@ -224,7 +234,7 @@ export function lerMarca(texto: string, tipos: ReadonlySet<string>): Pick<Grafic
     const valores = txt(s.valores);
     if (!valores) return [];
     const cor = typeof s.cor === "string" && /^#[0-9a-f]{6}$/i.test(s.cor) ? s.cor : undefined;
-    return [{ nome: txt(s.nome), nomeRef: txt(s.nomeRef), categorias: txt(s.categorias), valores, cor, ...(s.tipoSerie === "linha" || s.tipoSerie === "coluna" ? { tipoSerie: s.tipoSerie } : {}) }];
+    return [{ nome: txt(s.nome), nomeRef: txt(s.nomeRef), categorias: txt(s.categorias), valores, cor, ...(s.tipoSerie === "linha" || s.tipoSerie === "coluna" ? { tipoSerie: s.tipoSerie } : {}), ...(s.eixo2 === true ? { eixo2: true as const } : {}), ...((t) => (t ? { tendencia: t } : {}))(tendenciaDe(s.tendencia)) }];
   });
   if (!series.length) return null;
   const l = x.legenda;
@@ -242,7 +252,7 @@ export interface Ferramentas {
 
 export function desenharExtra(ctx: CanvasRenderingContext2D, g: Grafico, d: DadosGrafico, a: Retangulo, cores: CoresGrafico, fmt: Formatador, f: Ferramentas): void {
   switch (g.tipo) {
-    case "rosca": return rosca(ctx, d, a, cores, f);
+    case "rosca": return rosca(ctx, d, a, cores, f, !!g.rotulos);
     case "explosao": return explosao(ctx, d, a, cores, f);
     case "treemap": return treemap(ctx, d, a, cores, fmt, f);
     case "funil": return funil(ctx, d, a, cores, fmt, f);
@@ -268,7 +278,7 @@ function anel(ctx: CanvasRenderingContext2D, cx: number, cy: number, r0: number,
   ctx.stroke();
 }
 
-function rosca(ctx: CanvasRenderingContext2D, d: DadosGrafico, a: Retangulo, cores: CoresGrafico, f: Ferramentas): void {
+function rosca(ctx: CanvasRenderingContext2D, d: DadosGrafico, a: Retangulo, cores: CoresGrafico, f: Ferramentas, todos: boolean): void {
   const raio = Math.max(10, Math.min(a.w, a.h) / 2 - 6);
   const [cx, cy] = [a.x + a.w / 2, a.y + a.h / 2];
   const furo = raio / 2;
@@ -284,7 +294,7 @@ function rosca(ctx: CanvasRenderingContext2D, d: DadosGrafico, a: Retangulo, cor
       const fim = (acc / total) * Math.PI * 2;
       const r0 = furo + k * larg;
       anel(ctx, cx, cy, r0, r0 + larg, ini, fim, f.paleta[i % f.paleta.length]!, cores.fundo);
-      if (x / total < 0.05 || larg < 18) return;
+      if (!x || (x / total < 0.05 && !todos) || larg < 18) return;
       const m = (ini + fim) / 2 - Math.PI / 2;
       ctx.fillStyle = "#ffffff";
       ctx.font = "600 11px system-ui, sans-serif";

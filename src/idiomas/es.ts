@@ -977,4 +977,12 @@ export const ES: Record<string, string> = {
   "períodos": "períodos", "valor presente": "valor actual", "parcela": "cuota", "valores": "valores", "de": "de", "para": "a", "banco": "base de datos", "campo": "campo", "critérios": "criterios",
   "Isso cortaria uma tabela ou um filtro ao meio. Insira ou exclua a linha ou a coluna inteira.": "Eso cortaría una tabla o un filtro por la mitad. Inserte o elimine la fila o la columna entera.",
   "Há dados no fim da planilha, e eles sairiam dela.": "Hay datos al final de la hoja, y se saldrían de ella.",
+  "título do eixo": "título del eje", "Título do eixo das categorias": "Título del eje de categorías", "Título do eixo dos valores": "Título del eje de valores", "Título do segundo eixo": "Título del eje secundario", "Rótulos de dados": "Etiquetas de datos", "Eixo categorias": "Eje de categorías",
+  "Eixo valores": "Eje de valores", "Segundo eixo": "Eje secundario", "Grau (2 a 6)": "Grado (2 a 6)", "Períodos": "Períodos", "Sem tendência": "Sin tendencia",
+  "Eixo da direita": "Eje derecho", "Linear": "Lineal", "Exponencial": "Exponencial", "Logarítmica": "Logarítmica", "Polinomial": "Polinómica",
+  "R²": "R²", "Os períodos da média móvel vão de 2 a 255.": "Los períodos de la media móvil van de 2 a 255.", "O grau da tendência polinomial vai de 2 a 6.": "El grado de la tendencia polinómica va de 2 a 6.", "Deixe ao menos uma série no eixo da esquerda.": "Deje al menos una serie en el eje izquierdo.", "linha do tempo": "línea de tiempo",
+  "sazonalidade": "estacionalidad", "completar": "completar", "agregar": "agregar", "confiança": "confianza", "medida": "medida",
+  "tabela dinâmica": "tabla dinámica", "item": "elemento", "liquidação": "liquidación", "vencimento": "vencimiento", "emissão": "emisión",
+  "primeiro cupom": "primer cupón", "último cupom": "último cupón", "rendimento": "rendimiento", "preço": "precio", "resgate": "reembolso",
+  "frequência": "frecuencia", "base": "base",
 };

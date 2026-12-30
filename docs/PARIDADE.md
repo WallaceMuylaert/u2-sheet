@@ -10,7 +10,7 @@ Legenda do U2: ✅ feito · 🟡 parcial · ❌ falta. Caixinha: `[x]` quando o 
 ## O que o ArtCraft cita e não está na lista abaixo
 
 - ✅ **Preenchimento relâmpago** (Ctrl+E) e **subtotais** (Dados → Subtotal).
-- ✅ Mais de 500 funções (o U2 tem 501, já com LET, LAMBDA com parâmetro opcional, MAP, REDUCE, SCAN, BYROW, BYCOL, MAKEARRAY, GROUPBY e PIVOTBY).
+- ✅ Mais de 500 funções (o U2 tem 510, já com LET, LAMBDA com parâmetro opcional, MAP, REDUCE, SCAN, BYROW, BYCOL, MAKEARRAY, GROUPBY e PIVOTBY).
 - ✅ **Entrada de fórmula clicando nas células**, com as referências coloridas.
 - ✅ **Imagem dentro da célula** (Inserir → Colocar na célula), lida e gravada no formato do Excel 365.
 - ✅ **MCP e CLI** (`u2-sheet mcp`, `u2-sheet ler/escrever/converter`) e assistente de IA na tela com confirmação antes de cada mudança. Também os comandos da faixa (formatar, classificar, mesclar, congelar, tabela, validação, realce…).
@@ -54,6 +54,26 @@ O que o **U2 tem e eles declaram não ter ou ter só em parte**:
 - Componente para embutir numa página, pelo npm.
 
 O seletor de idioma deles (View → Interface language) é uma lista sem ícone que mostra o idioma atual; o nosso é um botão com ícone, e o menu marca o atual.
+
+## Nova conferência (30/12/2026)
+
+Comparado com o commit `f78c99a6` do GridCraft e com o Excel. **O U2 não está em 100%.** A lista de funções foi comparada inteira; dos comandos, só os que pareciam faltar foram procurados no nosso código (não os 296).
+
+Entrou nesta rodada: títulos dos eixos, rótulos de dados, linha de tendência, segundo eixo, tabela de dados e as funções `INFODADOSTABELADINÂMICA`, `PREVISÃO.ETS` (e `.CONFINT`, `.SAZONALIDADE`, `.STAT`), `PREÇOPRIMINC`, `LUCROPRIMINC`, `PREÇOÚLTINC` e `LUCROÚLTINC`.
+
+| Área | Ainda falta no U2 | Quem tem | OK |
+| --- | --- | --- | --- |
+| Exibir | modo de layout de página com régua | GridCraft e Excel | [ ] |
+| Layout | botões para imprimir linhas de grade e títulos | GridCraft e Excel | [ ] |
+| Início | formato contábil, desenhar borda, preencher para cima e para a esquerda | GridCraft e Excel | [ ] |
+| Dados | reaplicar filtro, obter dados de outras fontes | GridCraft e Excel | [ ] |
+| Inserir | redimensionar tabela, tabelas dinâmicas recomendadas | GridCraft e Excel | [ ] |
+| Fórmulas | cálculo iterativo | GridCraft e Excel | [ ] |
+| Fórmulas | funções de cubo (`CUBO…`) e `SERVIÇOWEB` | Excel (no GridCraft, só o nome) | [ ] |
+| Gráficos | barras de erro, escala logarítmica, rótulos por série, limites do segundo eixo | Excel | [ ] |
+| Automação | VBA | Excel | [ ] |
+
+Limites do que entrou: em dados com ruído, `PREVISÃO.ETS` pode dar números um pouco diferentes dos do Excel, porque o ajuste dele não é público; `INFODADOSTABELADINÂMICA` só acha totais que aparecem no relatório; no `.ods`, a tabela de dados e as tendências polinomial e de média móvel não vão (o U2 avisa).
 
 ## Como usar
 
@@ -136,7 +156,7 @@ O seletor de idioma deles (View → Interface language) é uma lista sem ícone 
 | Recurso | ArtCraft | U2 | Nota | OK |
 | --- | --- | --- | --- | --- |
 | Funções em português e inglês | parcial (inglês e espanhol; não cita português) | ✅ | 228 funções | [x] |
-| Mais de 500 funções | sim | ✅ | 501: matemática, engenharia (bases, bits, complexos, Bessel, CONVERTER), banco de dados (BD*), estatística (distribuições, inversas e testes), financeiras e títulos, datas, texto (regex), informação; resultados conferidos com os exemplos do Excel; nomes em português e espanhol; prefixo `_xlfn.` ao gravar | [x] |
+| Mais de 500 funções | sim | ✅ | 510: matemática, engenharia (bases, bits, complexos, Bessel, CONVERTER), banco de dados (BD*), estatística (distribuições, inversas e testes), financeiras e títulos (inclusive com período irregular), previsão ETS, `INFODADOSTABELADINÂMICA`, datas, texto (regex), informação; resultados conferidos com os exemplos do Excel; nomes em português e espanhol; prefixo `_xlfn.` ao gravar | [x] |
 | Recalcular só o que depende | sim | ✅ | | [x] |
 | Referências entre abas | não citado | ✅ | | [x] |
 | Referências de tabela (`Tabela1[Col]`, `[@Col]`) | sim | ✅ | | [x] |
@@ -167,7 +187,7 @@ O seletor de idioma deles (View → Interface language) é uma lista sem ícone 
 | --- | --- | --- | --- | --- |
 | Gráficos: colunas, barras, linhas, áreas, pizza, dispersão | sim (17 tipos) | ✅ | | [x] |
 | Inserir gráfico pela faixa | sim | ✅ | | [x] |
-| Editar séries, eixos e cores do gráfico | parcial (painel de formato; profundidade é prioridade futura) | ✅ | dois cliques no gráfico (ou Inserir → Editar gráfico): título, tipo, legenda, empilhado, mínimo/máximo do eixo, séries (nome, valores, cor, coluna/linha na combinação, incluir e tirar); desfazível; gravado no `.xlsx` | [x] |
+| Editar séries, eixos e cores do gráfico | parcial (painel de formato; profundidade é prioridade futura) | ✅ | dois cliques no gráfico (ou Inserir → Editar gráfico): título, tipo, legenda, empilhado, mínimo/máximo do eixo, séries (nome, valores, cor, coluna/linha na combinação, incluir e tirar), títulos dos eixos, rótulos de dados, tabela de dados, linha de tendência (6 tipos, equação e R²) e segundo eixo de valores; desfazível; gravado no `.xlsx` | [x] |
 | Combinação, radar, bolhas, cascata | não citado (cita 17 tipos, sem a lista) | ✅ | guia Inserir; combinação (colunas + linha), radar e bolhas lidos e gravados no `.xlsx`; a cascata vai para o arquivo como colunas (o formato clássico não tem cascata) e volta como cascata no U2 | [x] |
 | Imagens (inserir, mover, redimensionar) | sim (e imagem dentro da célula) | ✅ | | [x] |
 | Formas e caixas de texto | sim | ✅ | 17 figuras, linhas com seta e caixa de texto: criar, escrever, mover, redimensionar, formatar, duplicar, ordenar, apagar, imprimir; o que o U2 não conhece na forma é mantido. Gira arrastando, pelo menu (90°) e pelo diálogo (graus); agrupar e desagrupar (Ctrl+clique); com o grupo selecionado, outro clique escolhe a forma de dentro para escrever, formatar ou excluir; sombra externa e brilho; SmartArt aparece e é salvo como grupo de formas | [x] |

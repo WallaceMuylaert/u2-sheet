@@ -2,6 +2,20 @@
 
 Segue [Versionamento Semântico](https://semver.org/lang/pt-BR/). Enquanto a versão começa com `0.`, a API pode mudar entre versões.
 
+## [Não publicado]
+
+### Novo
+
+- **Gráficos:** títulos dos eixos, rótulos de dados, tabela de dados, linha de tendência (linear, exponencial, logarítmica, polinomial, potência e média móvel, com equação e R²) e segundo eixo de valores, à direita. Dois cliques no gráfico abrem a janela com tudo. São lidos do `.xlsx` e gravados nele; no `.ods`, a tabela de dados e as tendências polinomial e de média móvel não vão, e o U2 avisa.
+- **9 funções (agora são 510):** `INFODADOSTABELADINÂMICA`, `PREVISÃO.ETS`, `PREVISÃO.ETS.CONFINT`, `PREVISÃO.ETS.SAZONALIDADE`, `PREVISÃO.ETS.STAT`, `PREÇOPRIMINC`, `LUCROPRIMINC`, `PREÇOÚLTINC` e `LUCROÚLTINC`.
+
+### Corrigido
+
+- Editar um gráfico do Excel com segundo eixo juntava tudo num eixo só, ou perdia as séries do segundo.
+- Pizza e rosca salvas em `.xlsx` perdiam a cor das fatias em outros programas.
+- A dispersão salva em `.xlsx` aparecia com linhas ligando os pontos; agora são só os pontos, como no U2.
+- Na dispersão e nas bolhas, o mínimo e o máximo escolhidos para o eixo de valores não mudavam o desenho.
+
 ## [0.7.13] - 2026-12-28
 
 ### Novo

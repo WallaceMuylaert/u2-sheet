@@ -1662,6 +1662,35 @@ await secao("Dados: texto para colunas, remover duplicados, auditoria, filtro po
   ok(JSON.stringify(await gEd()) === JSON.stringify({ t: "Meu gráfico", tipo: "linha", max: 10, cor: "#FF0000" }), "editar muda título, tipo, eixo e cor");
   await p.evaluate(() => window.__v.desfazer());
   ok((await gEd()).tipo === "coluna" && (await gEd()).max === undefined, "Ctrl+Z volta o gráfico como era");
+  // títulos dos eixos, rótulos, tabela, tendência e eixo da direita
+  await p.evaluate(() => { void window.__v.editarGrafico(); });
+  await eg.getByRole("button", { name: "+ Série" }).click();
+  await eg.getByLabel("Título do eixo das categorias").fill("Meses");
+  await eg.getByLabel("Título do eixo dos valores").fill("Reais");
+  await eg.getByLabel("Rótulos de dados").check();
+  await eg.getByLabel("Tabela de dados").check();
+  await eg.getByLabel("Tendência da série 1").selectOption("polinomial");
+  await eg.getByLabel("Grau ou períodos da série 1").fill("9");
+  await eg.getByLabel("R² da série 1").check();
+  await eg.getByLabel("Eixo da direita na série 2").check();
+  await eg.getByLabel("Título do segundo eixo").fill("Metas");
+  await eg.getByRole("button", { name: "OK" }).click();
+  ok((await eg.count()) === 1 && (await eg.getByText("vai de 2 a 6").count()) === 1, "grau da tendência fora do limite avisa e não fecha");
+  await eg.getByLabel("Grau ou períodos da série 1").fill("3");
+  await eg.getByRole("button", { name: "OK" }).click();
+  const gMais = (g) => ({ c: g.tituloCategorias, v: g.tituloValores, v2: g.tituloValores2, r: g.rotulos, t: g.tabela, te: g.series[0].tendencia, e: g.series.map((s) => !!s.eixo2) });
+  const esperado = JSON.stringify({ c: "Meses", v: "Reais", v2: "Metas", r: true, t: true, te: { tipo: "polinomial", grau: 3, r2: true }, e: [false, true] });
+  const naTela = await p.evaluate(() => structuredClone(window.__v.planilha.abas[0].graficos.at(-1)));
+  const noArquivo = await p.evaluate(() => structuredClone(window.__lib.lerXlsx(window.__v.exportar()).abas[0].graficos.at(-1)));
+  ok(JSON.stringify(gMais(naTela)) === esperado, "editar põe títulos dos eixos, rótulos, tabela, tendência e segundo eixo");
+  ok(JSON.stringify(gMais(noArquivo)) === esperado, "e tudo volta do .xlsx");
+  await p.evaluate(() => { void window.__v.editarGrafico(); });
+  await eg.getByLabel("Tipo do gráfico").selectOption("pizza");
+  ok(!(await eg.getByLabel("Tabela de dados").isVisible()) && !(await eg.getByLabel("Tendência da série 1").isVisible()) && (await eg.getByLabel("Rótulos de dados").isVisible()), "na pizza, só aparecem as opções que ela aceita");
+  await p.keyboard.press("Escape");
+  await p.evaluate(() => window.__v.desfazer());
+  const semNada = await p.evaluate(() => { const g = window.__v.planilha.abas[0].graficos.at(-1); return [g.rotulos, g.tabela, g.tituloValores, g.series.length, g.series[0].tendencia].map((x) => x ?? null); });
+  ok(JSON.stringify(semNada) === JSON.stringify([null, null, null, 1, null]), `Ctrl+Z tira os recursos do gráfico (${JSON.stringify(semNada)})`);
   await p.evaluate(() => window.__v.desfazer());
   await p.keyboard.press("Escape");
   // comentário em conversa: começa e responde
@@ -1752,6 +1781,20 @@ await secao("Tabela dinâmica", async () => {
   ok(JSON.stringify(await resumo()) === '["PG",5,22]', "cria a aba com a soma por setor e o total");
   await p.evaluate(() => { window.__v.planilha.abas[0].celulas.get("2,1").valor = 100; window.__v.atualizarDinamica(); });
   ok((await resumo())?.[2] === 117, "Atualizar refaz com os dados novos");
+  // a fórmula que lê a dinâmica se refaz quando ela é atualizada
+  const lido = await p.evaluate(() => {
+    const [dados, dina] = [window.__v.planilha.abas[0], window.__v.planilha.abas.find((x) => x.dinamica)];
+    dados.celulas.set("0,6", { valor: null, texto: "", estilo: 0, formula: `GETPIVOTDATA("Valor",'${dina.nome}'!A1,"Setor","PS")` });
+    const ler = () => { window.__v.atualizarDinamica(); return dados.celulas.get("0,6").valor; };
+    const antes = ler();
+    dados.celulas.get("1,1").valor = 50;
+    const depois = ler();
+    dados.celulas.get("1,1").valor = 10;
+    window.__v.atualizarDinamica();
+    dados.celulas.delete("0,6");
+    return [antes, depois];
+  });
+  ok(JSON.stringify(lido) === "[17,57]", `INFODADOSTABELADINÂMICA acompanha a atualização (${JSON.stringify(lido)})`);
   // editar: mais um valor, em % do total, e um filtro
   await p.evaluate(() => { void window.__v.tabelaDinamica(); });
   ok((await dlg.getByLabel("Valores 1: resumir por").inputValue()) === "soma", "numa aba dinâmica, abre com os campos de agora");

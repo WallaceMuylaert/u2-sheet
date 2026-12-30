@@ -35,10 +35,13 @@ export function seriesDaDinamica(aba: Aba, r: ResultadoDinamica): SerieGrafico[]
   return series;
 }
 
+/** O que a pessoa escolheu na série e não depende dos dados. */
+const escolhas = (s: SerieGrafico | undefined): Partial<SerieGrafico> => ({ ...(s?.cor ? { cor: s.cor } : {}), ...(s?.eixo2 ? { eixo2: true as const } : {}), ...(s?.tendencia ? { tendencia: s.tendencia } : {}) });
+
 /** Os gráficos da aba com as séries refeitas (os que não são dinâmicos ficam como estão). As cores escolhidas ficam. */
 export function atualizarGraficosDinamicos(aba: Aba, r: ResultadoDinamica): Grafico[] | undefined {
   if (!aba.graficos?.some((g) => g.dinamico)) return aba.graficos;
   const novas = seriesDaDinamica(aba, r);
   if (!novas.length) return aba.graficos;
-  return aba.graficos.map((g) => (g.dinamico ? { ...g, xmlOriginal: undefined, series: novas.map((s, i) => ({ ...s, ...(g.series[i]?.cor ? { cor: g.series[i]!.cor } : {}), ...(g.tipo === "combinacao" ? { tipoSerie: i ? ("linha" as const) : ("coluna" as const) } : {}) })) } : g));
+  return aba.graficos.map((g) => (g.dinamico ? { ...g, xmlOriginal: undefined, series: novas.map((s, i) => ({ ...s, ...escolhas(g.series[i]), ...(g.tipo === "combinacao" ? { tipoSerie: i ? ("linha" as const) : ("coluna" as const) } : {}) })) } : g));
 }

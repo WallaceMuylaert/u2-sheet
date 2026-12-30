@@ -46,7 +46,8 @@ interface Indice {
   nomes: string;
 }
 
-const VOLATEIS = new Set(["NOW", "TODAY", "RAND", "RANDBETWEEN", "OFFSET", "INDIRECT", "RANDARRAY"]);
+// GETPIVOTDATA aponta para uma célula, mas lê a tabela dinâmica inteira
+const VOLATEIS = new Set(["NOW", "TODAY", "RAND", "RANDBETWEEN", "OFFSET", "INDIRECT", "RANDARRAY", "GETPIVOTDATA"]);
 const COLUNAS_POR_FAIXA = 64;
 /** Teto de comparações: passou disso, vale mais recalcular tudo. */
 const LIMITE_DE_TRABALHO = 3_000_000;

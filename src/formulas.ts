@@ -1,5 +1,7 @@
 import { dataDeSerial, serialDeAgora, serialDeData } from "./datas";
+import { consultarDinamica, type ConsultaDinamica } from "./dinamica";
 import { atualizarTabelasDeDados } from "./hipoteses";
+import { margemEm, medidas, modelar, montarSerie, preverEm } from "./previsao";
 import { chave, PLANILHAS_COM_DERRAME, type Aba, type Celula, type Planilha, type Tabela } from "./model";
 import { nomesDasColunas } from "./tabela";
 import { esquecerDependencias, formulasAfetadas, type Mudadas } from "./dependencias";
@@ -46,6 +48,8 @@ const PT: Record<string, string> = {
   LIN: "ROW", COL: "COLUMN", LINS: "ROWS", COLS: "COLUMNS", PROC: "LOOKUP", "ÉERROS": "ISERR", "ÉLÓGICO": "ISLOGICAL", "ÉNÃOTEXTO": "ISNONTEXT", "ÉPAR": "ISEVEN", "ÉIMPAR": "ISODD", N: "N", T: "T",
   // as novas (estatística, engenharia, banco de dados, títulos…), como no Excel em português
   "DIST.NORM.N": "NORM.DIST", "DIST.NORMP.N": "NORM.S.DIST", "INV.NORM.N": "NORM.INV", "INV.NORMP.N": "NORM.S.INV", "DIST.NORM": "NORMDIST", "DIST.NORMP": "NORMSDIST", "INV.NORM": "NORMINV", "INV.NORMP": "NORMSINV", "PADRONIZAR": "STANDARDIZE", "DIST.LOGNORMAL.N": "LOGNORM.DIST", "INV.LOGNORMAL": "LOGNORM.INV", "DIST.LOGNORMAL": "LOGNORMDIST", "INV.LOG": "LOGINV", "DISTR.EXPON": "EXPON.DIST", "DISTEXPON": "EXPONDIST", "DIST.POISSON": "POISSON.DIST", "DISTR.BINOM": "BINOM.DIST", "DISTRBINOM": "BINOMDIST", "INV.BINOM": "BINOM.INV", "CRIT.BINOM": "CRITBINOM", "DIST.BIN.NEG.N": "NEGBINOM.DIST", "DIST.BIN.NEG": "NEGBINOMDIST", "DIST.HIPERGEOM.N": "HYPGEOM.DIST", "DIST.HIPERGEOM": "HYPGEOMDIST", "DIST.GAMA": "GAMMA.DIST", "DISTGAMA": "GAMMADIST", "INV.GAMA": "GAMMA.INV", "INVGAMA": "GAMMAINV", "LNGAMA": "GAMMALN", "LNGAMA.PRECISO": "GAMMALN.PRECISE", "GAMA": "GAMMA", "DIST.BETA": "BETA.DIST", "DISTBETA": "BETADIST", "INV.BETA": "BETA.INV", "BETA.ACUM.INV": "BETAINV", "DIST.QUIQUA": "CHISQ.DIST", "DIST.QUIQUA.CD": "CHISQ.DIST.RT", "DIST.QUI": "CHIDIST", "INV.QUIQUA": "CHISQ.INV", "INV.QUIQUA.CD": "CHISQ.INV.RT", "INV.QUI": "CHIINV", "TESTE.QUIQUA": "CHISQ.TEST", "TESTE.QUI": "CHITEST", "DIST.T": "T.DIST", "DIST.T.BC": "T.DIST.2T", "DIST.T.CD": "T.DIST.RT", "DISTT": "TDIST", "INV.T": "T.INV", "INV.T.BC": "T.INV.2T", "INVT": "TINV", "TESTE.T": "T.TEST", "TESTET": "TTEST", "DIST.F": "F.DIST", "DIST.F.CD": "F.DIST.RT", "DISTF": "FDIST", "INV.F": "F.INV", "INV.F.CD": "F.INV.RT", "INVF": "FINV", "TESTE.F": "F.TEST", "TESTEF": "FTEST", "TESTE.Z": "Z.TEST", "TESTEZ": "ZTEST", "DIST.WEIBULL": "WEIBULL.DIST", "INT.CONFIANÇA.NORM": "CONFIDENCE.NORM", "INT.CONFIANÇA": "CONFIDENCE", "INT.CONFIANÇA.T": "CONFIDENCE.T", "DISTORÇÃO": "SKEW", "DISTORÇÃO.P": "SKEW.P", "CURT": "KURT", "MÉDIA.INTERNA": "TRIMMEAN", "EPADYX": "STEYX", "ORDEM.PORCENTUAL": "PERCENTRANK", "ORDEM.PORCENTUAL.INC": "PERCENTRANK.INC", "ORDEM.PORCENTUAL.EXC": "PERCENTRANK.EXC", "MÉDIAA": "AVERAGEA", "MÁXIMOA": "MAXA", "MÍNIMOA": "MINA", "DESVPADA": "STDEVA", "DESVPADPA": "STDEVPA", "MODO.MULT": "MODE.MULT", "FREQÜÊNCIA": "FREQUENCY", "FREQUÊNCIA": "FREQUENCY", "TENDÊNCIA": "TREND", "CRESCIMENTO": "GROWTH", "PROJ.LIN": "LINEST", "PROJ.LOG": "LOGEST", "COSEC": "CSC", "COSECH": "CSCH", "RAIZPI": "SQRTPI", "FATDUPLO": "FACTDOUBLE", "SOMASEQÜÊNCIA": "SERIESSUM", "SOMASEQUENCIA": "SERIESSUM", "SOMAX2DY2": "SUMX2MY2", "SOMAX2SY2": "SUMX2PY2", "SOMAXMY2": "SUMXMY2", "ROMANO": "ROMAN", "ARÁBICO": "ARABIC", "MATRIZ.DETERM": "MDETERM", "MATRIZ.INVERSO": "MINVERSE", "TETO.MAT": "CEILING.MATH", "ARREDMULTB.MAT": "FLOOR.MATH", "TETO.PRECISO": "CEILING.PRECISE", "ARREDMULTB.PRECISO": "FLOOR.PRECISE", "PERMUTAS": "PERMUTATIONA", "AGREGAR": "AGGREGATE", "BINADEC": "BIN2DEC", "BINAHEX": "BIN2HEX", "BINAOCT": "BIN2OCT", "DECABIN": "DEC2BIN", "DECAHEX": "DEC2HEX", "DECAOCT": "DEC2OCT", "HEXABIN": "HEX2BIN", "HEXADEC": "HEX2DEC", "HEXAOCT": "HEX2OCT", "OCTABIN": "OCT2BIN", "OCTADEC": "OCT2DEC", "OCTAHEX": "OCT2HEX", "DEGRAU": "GESTEP", "FUNERRO": "ERF", "FUNERROCOMPL": "ERFC", "FUNERRO.PRECISO": "ERF.PRECISE", "FUNERROCOMPL.PRECISO": "ERFC.PRECISE", "COMPLEXO": "COMPLEX", "IMAGINÁRIO": "IMAGINARY", "IMARG": "IMARGUMENT", "IMCONJ": "IMCONJUGATE", "IMSOMA": "IMSUM", "IMSUBTR": "IMSUB", "IMPROD": "IMPRODUCT", "IMPOT": "IMPOWER", "IMRAIZ": "IMSQRT", "IMSENO": "IMSIN", "IMSENH": "IMSINH", "CONVERTER": "CONVERT", "BDSOMA": "DSUM", "BDMÉDIA": "DAVERAGE", "BDCONTAR": "DCOUNT", "BDCONTARA": "DCOUNTA", "BDMÁX": "DMAX", "BDMÍN": "DMIN", "BDEXTRAIR": "DGET", "BDMULTIPL": "DPRODUCT", "BDEST": "DSTDEV", "BDDESVPA": "DSTDEVP", "BDVAREST": "DVAR", "BDVARP": "DVARP", "MOEDA": "DOLLAR", "VALORPARATEXTO": "VALUETOTEXT", "MATRIZPARATEXTO": "ARRAYTOTEXT", "CODIFURL": "ENCODEURL", "FILTROXML": "FILTERXML", "NÚM.CARACTB": "LENB", "ESQUERDAB": "LEFTB", "DIREITAB": "RIGHTB", "EXT.TEXTOB": "MIDB", "PROCURARB": "FINDB", "LOCALIZARB": "SEARCHB", "MUDARB": "REPLACEB", "FONÉTICA": "PHONETIC", "DIAS360": "DAYS360", "FRAÇÃOANO": "YEARFRAC", "VALOR.TEMPO": "TIMEVALUE", "DIATRABALHOTOTAL.INTL": "NETWORKDAYS.INTL", "DIATRABALHO.INTL": "WORKDAY.INTL", "ÉFÓRMULA": "ISFORMULA", "FÓRMULATEXTO": "FORMULATEXT", "ÉREF": "ISREF", "TIPO.ERRO": "ERROR.TYPE", "TIPO": "TYPE", "PLAN": "SHEET", "PLANS": "SHEETS", "ÁREAS": "AREAS", "ENDEREÇO": "ADDRESS", "HIPERLINK": "HYPERLINK", "INFORMAÇÃO": "INFO", "CÉL": "CELL", "VFPLANO": "FVSCHEDULE", "ÉPGTO": "ISPMT", "MTIR": "MIRR", "XVPL": "XNPV", "XTIR": "XIRR", "PDURAÇÃO": "PDURATION", "BD": "DB", "BDD": "DDB", "BDV": "VDB", "PGTOJURACUM": "CUMIPMT", "PGTOCAPACUM": "CUMPRINC", "MOEDADEC": "DOLLARDE", "MOEDAFRA": "DOLLARFR", "OTNVALOR": "TBILLPRICE", "OTNLUCRO": "TBILLYIELD", "OTN": "TBILLEQ", "JUROSACUM": "ACCRINT", "JUROSACUMV": "ACCRINTM", "DESC": "DISC", "TAXAJUROS": "INTRATE", "RECEBER": "RECEIVED", "PREÇODESC": "PRICEDISC", "LUCRODESC": "YIELDDISC", "PREÇOVENC": "PRICEMAT", "LUCROVENC": "YIELDMAT", "CUPNÚM": "COUPNUM", "CUPDATAANT": "COUPPCD", "CUPDATAPRÓX": "COUPNCD", "CUPDIASINLIQ": "COUPDAYBS", "CUPDIAS": "COUPDAYS", "CUPDIASPRÓX": "COUPDAYSNC", "PREÇO": "PRICE", "LUCRO": "YIELD", "DURAÇÃO": "DURATION", "MDURAÇÃO": "MDURATION",
+  "PREVISÃO.ETS": "FORECAST.ETS", "PREVISÃO.ETS.CONFINT": "FORECAST.ETS.CONFINT", "PREVISÃO.ETS.SAZONALIDADE": "FORECAST.ETS.SEASONALITY", "PREVISÃO.ETS.STAT": "FORECAST.ETS.STAT",
+  "PREÇOPRIMINC": "ODDFPRICE", LUCROPRIMINC: "ODDFYIELD", "PREÇOÚLTINC": "ODDLPRICE", "LUCROÚLTINC": "ODDLYIELD", "INFODADOSTABELADINÂMICA": "GETPIVOTDATA",
   PGTO: "PMT", VF: "FV", VP: "PV", NPER: "NPER", VPL: "NPV", TIR: "IRR", TAXA: "RATE", "DESVPAD.A": "STDEV.S", "DESVPAD.P": "STDEV.P", "VAR.A": "VAR.S", DESVPAD: "STDEV", DESVPADP: "STDEVP", "CONT.NÚM": "COUNT", VERDADEIRO: "TRUE", FALSO: "FALSE",
 };
 const semAcento = (s: string): string => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
@@ -80,6 +84,8 @@ const ES: Record<string, string> = {
   PAGO: "PMT", VF: "FV", VA: "PV", NPER: "NPER", VNA: "NPV", TIR: "IRR", TASA: "RATE", PAGOINT: "IPMT", PAGOPRIN: "PPMT", SUBTOTALES: "SUBTOTAL", AGREGAR: "AGGREGATE", CAMBIAR: "SWITCH",
   VERDADERO: "TRUE", FALSO: "FALSE", AGRUPARPOR: "GROUPBY", PIVOTARPOR: "PIVOTBY", LET: "LET", LAMBDA: "LAMBDA", MAP: "MAP", REDUCE: "REDUCE", SCAN: "SCAN", BYROW: "BYROW", BYCOL: "BYCOL",
   "ISOMITTED": "ISOMITTED", N: "N", T: "T",
+  "PRONOSTICO.ETS": "FORECAST.ETS", "PRONOSTICO.ETS.CONFINT": "FORECAST.ETS.CONFINT", "PRONOSTICO.ETS.ESTACIONALIDAD": "FORECAST.ETS.SEASONALITY", "PRONOSTICO.ETS.ESTADISTICA": "FORECAST.ETS.STAT",
+  "PRECIO.PER.IRREGULAR.1": "ODDFPRICE", "RENDTO.PER.IRREGULAR.1": "ODDFYIELD", "PRECIO.PER.IRREGULAR.2": "ODDLPRICE", "RENDTO.PER.IRREGULAR.2": "ODDLYIELD", IMPORTARDATOSDINAMICOS: "GETPIVOTDATA",
 };
 const ES_NORM: Record<string, string> = Object.fromEntries(Object.entries(ES).map(([k, v]) => [semAcento(k), v]));
 const EN_PARA_ES: Record<string, string> = {};
@@ -93,7 +99,7 @@ export function nomeEmIngles(nome: string): string {
 }
 
 /** Funções que o Excel só reconhece no arquivo com o prefixo "_xlfn." (sem ele, viram #NOME?). */
-const COM_PREFIXO = new Set(["STDEV.S", "STDEV.P", "VAR.S", "VAR.P", "IFS", "IFNA", "SWITCH", "XOR", "MAXIFS", "MINIFS", "CONCAT", "TEXTJOIN", "XLOOKUP", "DAYS", "ISOWEEKNUM", "NUMBERVALUE", "UNICHAR", "UNICODE", "TEXTBEFORE", "TEXTAFTER", "UNIQUE", "SEQUENCE", "SORTBY", "XMATCH", "TAKE", "DROP", "CHOOSECOLS", "CHOOSEROWS", "HSTACK", "VSTACK", "TOCOL", "TOROW", "TEXTSPLIT", "PERCENTILE.INC", "PERCENTILE.EXC", "QUARTILE.INC", "QUARTILE.EXC", "RANK.EQ", "RANK.AVG", "MODE.SNGL", "COVARIANCE.P", "COVARIANCE.S", "FORECAST.LINEAR", "LET", "LAMBDA", "MAP", "REDUCE", "SCAN", "BYROW", "BYCOL", "MAKEARRAY", "EXPAND", "WRAPROWS", "WRAPCOLS", "RANDARRAY", "ISOMITTED", "ANCHORARRAY", "SINGLE", "GROUPBY", "PIVOTBY",
+const COM_PREFIXO = new Set(["STDEV.S", "STDEV.P", "VAR.S", "VAR.P", "IFS", "IFNA", "SWITCH", "XOR", "MAXIFS", "MINIFS", "CONCAT", "TEXTJOIN", "XLOOKUP", "DAYS", "ISOWEEKNUM", "NUMBERVALUE", "UNICHAR", "UNICODE", "TEXTBEFORE", "TEXTAFTER", "UNIQUE", "SEQUENCE", "SORTBY", "XMATCH", "TAKE", "DROP", "CHOOSECOLS", "CHOOSEROWS", "HSTACK", "VSTACK", "TOCOL", "TOROW", "TEXTSPLIT", "PERCENTILE.INC", "PERCENTILE.EXC", "QUARTILE.INC", "QUARTILE.EXC", "RANK.EQ", "RANK.AVG", "MODE.SNGL", "COVARIANCE.P", "COVARIANCE.S", "FORECAST.LINEAR", "FORECAST.ETS", "FORECAST.ETS.CONFINT", "FORECAST.ETS.SEASONALITY", "FORECAST.ETS.STAT", "LET", "LAMBDA", "MAP", "REDUCE", "SCAN", "BYROW", "BYCOL", "MAKEARRAY", "EXPAND", "WRAPROWS", "WRAPCOLS", "RANDARRAY", "ISOMITTED", "ANCHORARRAY", "SINGLE", "GROUPBY", "PIVOTBY",
   // as do Excel 2010 em diante (sem o prefixo, o Excel mostra #NOME?)
   "NORM.DIST", "NORM.S.DIST", "NORM.INV", "NORM.S.INV", "LOGNORM.DIST", "LOGNORM.INV", "EXPON.DIST", "POISSON.DIST", "BINOM.DIST", "BINOM.DIST.RANGE", "BINOM.INV", "NEGBINOM.DIST", "HYPGEOM.DIST", "GAMMA.DIST", "GAMMA.INV", "BETA.DIST", "BETA.INV", "CHISQ.DIST", "CHISQ.DIST.RT", "CHISQ.INV", "CHISQ.INV.RT", "CHISQ.TEST", "T.DIST", "T.DIST.2T", "T.DIST.RT", "T.INV", "T.INV.2T", "T.TEST", "F.DIST", "F.DIST.RT", "F.INV", "F.INV.RT", "F.TEST", "Z.TEST", "WEIBULL.DIST", "CONFIDENCE.NORM", "CONFIDENCE.T", "PERCENTRANK.INC", "PERCENTRANK.EXC", "MODE.MULT", "GAMMA", "GAMMALN.PRECISE", "PHI", "GAUSS", "SKEW.P", "CEILING.MATH", "CEILING.PRECISE", "FLOOR.MATH", "FLOOR.PRECISE", "ISO.CEILING", "ECMA.CEILING", "COMBINA", "PERMUTATIONA", "ACOT", "ACOTH", "COT", "COTH", "CSC", "CSCH", "SEC", "SECH", "ARABIC", "BASE", "DECIMAL", "MUNIT", "BITAND", "BITOR", "BITXOR", "BITLSHIFT", "BITRSHIFT", "ERF.PRECISE", "ERFC.PRECISE", "IMCOSH", "IMCOT", "IMCSC", "IMCSCH", "IMSEC", "IMSECH", "IMSINH", "IMTAN", "NETWORKDAYS.INTL", "WORKDAY.INTL", "AGGREGATE", "FORMULATEXT", "ISFORMULA", "SHEET", "SHEETS", "PDURATION", "RRI", "ENCODEURL", "FILTERXML", "VALUETOTEXT", "ARRAYTOTEXT", "REGEXTEST", "REGEXEXTRACT", "REGEXREPLACE", "TRIMRANGE", "PERCENTOF"]);
 /** SORT e FILTER levem também o "_xlws.": _xlfn._xlws.SORT. */
@@ -1287,7 +1293,7 @@ const em = (...is: number[]) => (i: number): boolean => is.includes(i);
 const UM_VALOR = new Map<string, (i: number) => boolean>([
   ..."ABS SQRT EXP LN LOG10 LOG INT SIGN MOD POWER ROUND ROUNDUP ROUNDDOWN TRUNC CEILING FLOOR NOT COMBIN PERMUT SINH COSH TANH ASINH ACOSH ATANH RADIANS DEGREES SIN COS TAN ASIN ACOS ATAN ATAN2 MROUND EVEN ODD QUOTIENT FACT LEFT RIGHT MID LEN UPPER LOWER PROPER TRIM CONCATENATE SUBSTITUTE REPLACE FIND SEARCH REPT EXACT TEXT VALUE FIXED ISNUMBER ISTEXT ISBLANK ISERROR ISNA ISERR ISLOGICAL ISNONTEXT ISEVEN ISODD DATE YEAR MONTH DAY WEEKDAY EDATE EOMONTH DATEDIF DAYS HOUR MINUTE SECOND TIME DATEVALUE WEEKNUM ISOWEEKNUM CHAR UNICHAR CODE UNICODE CLEAN NUMBERVALUE TEXTBEFORE TEXTAFTER PMT FV PV NPER IPMT PPMT SLN SYD EFFECT NOMINAL RANDBETWEEN"
     .split(" ").map((n): [string, (i: number) => boolean] => [n, TODOS]),
-  ..."MATCH XMATCH XLOOKUP RANK RANK.EQ RANK.AVG FORECAST FORECAST.LINEAR".split(" ").map((n): [string, (i: number) => boolean] => [n, em(0)]),
+  ..."MATCH XMATCH XLOOKUP RANK RANK.EQ RANK.AVG FORECAST FORECAST.LINEAR FORECAST.ETS FORECAST.ETS.CONFINT".split(" ").map((n): [string, (i: number) => boolean] => [n, em(0)]),
   ..."COUNTIF SUMIF AVERAGEIF LARGE SMALL PERCENTILE PERCENTILE.INC PERCENTILE.EXC QUARTILE QUARTILE.INC QUARTILE.EXC".split(" ").map((n): [string, (i: number) => boolean] => [n, em(1)]),
   ..."SUMIFS AVERAGEIFS MAXIFS MINIFS".split(" ").map((n): [string, (i: number) => boolean] => [n, (i) => i > 0 && i % 2 === 0]),
   ["COUNTIFS", (i) => i % 2 === 1],
@@ -4370,22 +4376,25 @@ function fracAno(x: number, y: number, base: number): number | ErroF {
   }
 }
 const diasEntre = (a: number, b: number, base: number): number => (base === 0 ? dias360(a, b, false) : base === 4 ? dias360(a, b, true) : b - a);
+/** A data `meses` depois (ou antes) de `ref`; o último dia do mês continua sendo o último. */
+function andarMeses(ref: number, meses: number): number {
+  const v = dataDeSerial(ref);
+  const d = new Date(Date.UTC(v.getUTCFullYear(), v.getUTCMonth() + meses, 1));
+  const ultimo = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+  const ultimoV = new Date(Date.UTC(v.getUTCFullYear(), v.getUTCMonth() + 1, 0)).getUTCDate();
+  const dia = v.getUTCDate() === ultimoV ? ultimo : Math.min(v.getUTCDate(), ultimo);
+  return serialDeData(d.getUTCFullYear(), d.getUTCMonth() + 1, dia) ?? 0;
+}
 /** Datas de cupom: anterior e seguinte à liquidação, andando do vencimento para trás em 12/freq meses. */
 function cupons(liq: number, venc: number, freq: number): { anterior: number; seguinte: number; quantos: number } | ErroF {
   if (![1, 2, 4].includes(freq) || liq >= venc) return E.NUM;
-  const v = dataDeSerial(venc);
-  const meses = 12 / freq;
   let k = 0;
   let data = venc;
   let anterior = venc;
   while (data > liq) {
     k++;
     anterior = data;
-    const d = new Date(Date.UTC(v.getUTCFullYear(), v.getUTCMonth() - k * meses, 1));
-    const ultimo = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
-    const ultimoV = new Date(Date.UTC(v.getUTCFullYear(), v.getUTCMonth() + 1, 0)).getUTCDate();
-    const dia = v.getUTCDate() === ultimoV ? ultimo : Math.min(v.getUTCDate(), ultimo);
-    data = serialDeData(d.getUTCFullYear(), d.getUTCMonth() + 1, dia) ?? 0;
+    data = andarMeses(venc, (-k * 12) / freq);
   }
   return { anterior: data, seguinte: anterior, quantos: k };
 }
@@ -4438,6 +4447,106 @@ function duracao(liq: number, venc: number, taxa: number, rend: number, freq: nu
   }
   return num / den / freq;
 }
+
+// ---- títulos com o primeiro ou o último período de tamanho diferente
+interface PrimeiroIrregular {
+  liq: number;
+  venc: number;
+  emissao: number;
+  cupom1: number;
+  taxa: number;
+  resgate: number;
+  freq: number;
+  base: number;
+}
+/** Preço de um título com o 1º período irregular, em função do rendimento. */
+function precoPrimeiroIrregular({ liq, venc, emissao, cupom1, taxa, resgate, freq, base }: PrimeiroIrregular): ((rend: number) => number) | ErroF {
+  if (!(emissao < liq && liq < cupom1 && cupom1 < venc)) return E.NUM;
+  const resto = cupons(cupom1, venc, freq);
+  if (ehErro(resto)) return resto;
+  let [primeiroCupom, corrido, inteiros, fracao] = [0, 0, 0, 0];
+  // períodos normais de cupom, do 1º pagamento para trás até a emissão
+  for (let i = 0, fim = cupom1; fim > emissao; i++) {
+    const ini = andarMeses(cupom1, (-(i + 1) * 12) / freq);
+    const n = base === 1 ? fim - ini : (base === 3 ? 365 : 360) / freq;
+    const dias = (x: number, y: number): number => (y > x ? diasEntre(x, y, base) / n : 0);
+    const de = Math.max(ini, emissao);
+    // nas bases 2 e 3, o Excel conta como 1 os períodos inteiros depois do que tem a emissão
+    primeiroCupom += ini > emissao && (base === 2 || base === 3) ? 1 : dias(de, fim);
+    corrido += dias(de, Math.min(liq, fim));
+    if (liq < ini) inteiros++;
+    else if (liq < fim) fracao = dias(liq, fim);
+    fim = ini;
+  }
+  const cupom = (100 * taxa) / freq;
+  return (rend) => {
+    const f = 1 + rend / freq;
+    const t = inteiros + fracao;
+    let s = resgate / f ** (resto.quantos + t) + (cupom * primeiroCupom) / f ** t - cupom * corrido;
+    for (let k = 1; k <= resto.quantos; k++) s += cupom / f ** (k + t);
+    return s;
+  };
+}
+/** Título com o último período irregular: juros até o vencimento, juros corridos e tempo que falta, em períodos de cupom. */
+function ultimoIrregular(liq: number, venc: number, juros: number, freq: number, base: number): { ate: number; corrido: number; falta: number } | ErroF {
+  if (!(juros < liq && liq < venc) || ![1, 2, 4].includes(freq)) return E.NUM;
+  let [ate, corrido, falta] = [0, 0, 0];
+  for (let i = 0, ini = juros; ini < venc; i++) {
+    const fim = andarMeses(juros, ((i + 1) * 12) / freq);
+    if (fim <= ini) return E.NUM; // passou da última data que existe
+    const n = base === 0 || base === 4 ? 360 / freq : fim - ini;
+    const parte = (a: number, b: number): number => (a >= b ? 0 : diasEntre(a, b, base) / n);
+    ate += parte(ini, Math.min(venc, fim));
+    corrido += parte(ini, Math.min(liq, fim));
+    falta += parte(Math.max(liq, ini), Math.min(venc, fim));
+    ini = fim;
+  }
+  return { ate, corrido, falta };
+}
+const primeiroIrregular = ([liq, venc, emissao, cupom1, taxa, , resgate, freq, base = 0]: number[]): ((rend: number) => number) | ErroF =>
+  taxa! < 0 || resgate! <= 0 ? E.NUM : precoPrimeiroIrregular({ liq: liq!, venc: venc!, emissao: Math.floor(emissao!), cupom1: Math.floor(cupom1!), taxa: taxa!, resgate: resgate!, freq: Math.trunc(freq!), base: Math.trunc(base) });
+
+// ---- PREVISÃO.ETS e companhia
+/** Lê valores, linha do tempo e as opções do fim; `estacao` undefined = descobrir. */
+function lerEts(valores: V | undefined, tempo: V | undefined, sazonal: V | undefined, completar: V | undefined, agregar: V | undefined): { y: number[]; serie: NonNullable<ReturnType<typeof montarSerie>>; estacao: number | undefined } | ErroF {
+  const opcao = (v: V | undefined, padrao: number, max: number): number | ErroF => {
+    const x = v === undefined || v === null ? padrao : paraNumero(v);
+    return ehErro(x) ? x : x < 0 || Math.trunc(x) > max ? E.NUM : Math.trunc(x);
+  };
+  const s = opcao(sazonal, 1, 8760);
+  if (ehErro(s)) return s;
+  const comp = opcao(completar, 1, 1);
+  if (ehErro(comp)) return comp;
+  const agr = opcao(agregar, 1, 7);
+  if (ehErro(agr)) return agr;
+  const [vs, ts] = [achatar(valores ?? null), achatar(tempo ?? null)];
+  if (vs.length !== ts.length) return E.NA;
+  const [y, t]: [number[], number[]] = [[], []];
+  for (let i = 0; i < vs.length; i++) {
+    const [v, x] = [vs[i]!, ts[i]!];
+    if (ehErro(v)) return v;
+    if (ehErro(x)) return x;
+    if (v === null) continue; // sem valor: conta como ponto que falta
+    if (!ehNum(v) || !ehNum(x)) return E.VALUE;
+    y.push(v);
+    t.push(x);
+  }
+  const serie = montarSerie(y, t, comp === 1, agr);
+  return serie ? { y: serie.y, serie, estacao: s === 1 ? undefined : s } : E.NUM;
+}
+/** O modelo e a quantos passos do último ponto está a data pedida. */
+function etsNaData(alvo: V | undefined, d: ReturnType<typeof lerEts>): { modelo: NonNullable<ReturnType<typeof modelar>>; n: number; h: number } | ErroF {
+  if (ehErro(d)) return d;
+  const x = paraNumero(alvo ?? null);
+  if (ehErro(x)) return x;
+  const h = d.serie.eixo.posicao(x) - (d.y.length - 1);
+  if (!Number.isFinite(h) || h < -1e-9 || h > 100_000) return E.NUM;
+  const modelo = modelar(d.y, d.estacao);
+  return modelo ? { modelo, n: d.y.length, h: Math.max(0, Math.abs(h - Math.round(h)) < 1e-9 ? Math.round(h) : h) } : E.NUM;
+}
+
+/** As consultas às tabelas dinâmicas de uma passada do cálculo: cada passada tem o seu `valorDe`, então a próxima relê tudo. */
+const CONSULTAS = new WeakMap<Contexto["valorDe"], Map<number, ConsultaDinamica | null>>();
 
 // ---- Bessel (ordem inteira)
 function besselJ(x: number, n: number): number {
@@ -4577,6 +4686,89 @@ const MAIS_AINDA: Record<string, Fn> = {
     for (let i = 0; i < 200; i++) { const m = (lo + hi) / 2; if (f(m) > 0) lo = m; else hi = m; }
     return (lo + hi) / 2;
   }),
+  ODDFPRICE: titulo(8, (x) => {
+    const f = primeiroIrregular(x);
+    return ehErro(f) ? f : x[5]! < 0 ? E.NUM : f(x[5]!);
+  }),
+  ODDFYIELD: titulo(8, (x) => {
+    const f = primeiroIrregular(x);
+    if (ehErro(f)) return f;
+    const preco = x[5]!;
+    // o preço só cai quando o rendimento sobe
+    let [lo, hi] = [-0.99, 1];
+    while (hi < 1e6 && f(hi) > preco) hi *= 10;
+    if (preco <= 0 || f(hi) > preco || f(lo) < preco) return E.NUM;
+    for (let i = 0; i < 200; i++) {
+      const m = (lo + hi) / 2;
+      if (f(m) > preco) lo = m;
+      else hi = m;
+    }
+    return (lo + hi) / 2;
+  }),
+  ODDLPRICE: titulo(7, ([liq, venc, juros, taxa, rend, resgate, freq, base = 0]) => {
+    if (taxa! < 0 || rend! < 0 || resgate! <= 0) return E.NUM;
+    const u = ultimoIrregular(liq!, venc!, Math.floor(juros!), Math.trunc(freq!), Math.trunc(base));
+    if (ehErro(u)) return u;
+    const cupom = (100 * taxa!) / Math.trunc(freq!);
+    return (resgate! + u.ate * cupom) / (1 + (u.falta * rend!) / Math.trunc(freq!)) - u.corrido * cupom;
+  }),
+  ODDLYIELD: titulo(7, ([liq, venc, juros, taxa, preco, resgate, freq, base = 0]) => {
+    if (taxa! < 0 || preco! <= 0 || resgate! <= 0) return E.NUM;
+    const u = ultimoIrregular(liq!, venc!, Math.floor(juros!), Math.trunc(freq!), Math.trunc(base));
+    if (ehErro(u)) return u;
+    const cupom = (100 * taxa!) / Math.trunc(freq!);
+    const pago = preco! + u.corrido * cupom;
+    return (((resgate! + u.ate * cupom - pago) / pago) * Math.trunc(freq!)) / u.falta;
+  }),
+  /** PREVISÃO.ETS(data; valores; linha do tempo; [sazonalidade]; [completar]; [agregar]) */
+  "FORECAST.ETS": forte(([alvo, valores, tempo, sazonal, completar, agregar]) => {
+    const r = etsNaData(alvo, lerEts(valores, tempo, sazonal, completar, agregar));
+    return ehErro(r) ? r : preverEm(r.modelo, r.n, r.h);
+  }),
+  "FORECAST.ETS.CONFINT": forte(([alvo, valores, tempo, confianca, sazonal, completar, agregar]) => {
+    const k = confianca === undefined || confianca === null ? 0.95 : paraNumero(confianca);
+    if (ehErro(k)) return k;
+    if (k <= 0 || k >= 1) return E.NUM;
+    const r = etsNaData(alvo, lerEts(valores, tempo, sazonal, completar, agregar));
+    return ehErro(r) ? r : margemEm(r.modelo, r.h, k);
+  }),
+  "FORECAST.ETS.SEASONALITY": forte(([valores, tempo, completar, agregar]) => {
+    const d = lerEts(valores, tempo, undefined, completar, agregar);
+    if (ehErro(d)) return d;
+    const m = modelar(d.y)?.m ?? 1;
+    return m > 1 ? m : 0;
+  }),
+  "FORECAST.ETS.STAT": forte(([valores, tempo, tipo, sazonal, completar, agregar]) => {
+    const k = paraNumero(tipo ?? null);
+    if (ehErro(k)) return k;
+    const i = Math.trunc(k);
+    if (i < 1 || i > 8) return E.NUM;
+    const d = lerEts(valores, tempo, sazonal, completar, agregar);
+    if (ehErro(d)) return d;
+    if (i === 8) return d.serie.eixo.passo;
+    const m = modelar(d.y, d.estacao);
+    return m ? medidas(m, d.y)[i - 1]! : E.NUM;
+  }),
+  /** INFODADOSTABELADINÂMICA(valor; célula da tabela dinâmica; [campo; item]…) */
+  GETPIVOTDATA: (a, c) => {
+    if (a.length < 2 || a.length % 2) return E.VALUE;
+    const alvo = semNome(a[1], c);
+    if (alvo?.t !== "ref" && alvo?.t !== "range") return E.REF;
+    const i = abaIndice(c, alvo.aba);
+    const aba = c.p.abas[i];
+    if (!aba?.dinamica) return E.REF;
+    const args = a.map((x, k) => (k === 1 ? null : primeiro(avaliar(x, c))));
+    const erro = args.find(ehErro);
+    if (erro) return erro;
+    let feitas = CONSULTAS.get(c.valorDe);
+    if (!feitas) CONSULTAS.set(c.valorDe, (feitas = new Map()));
+    let q = feitas.get(i);
+    if (q === undefined) feitas.set(i, (q = consultarDinamica(c.p, aba, c.regiao)));
+    const pares: Array<[string, Escalar]> = [];
+    for (let k = 2; k < args.length; k += 2) pares.push([String(args[k] ?? ""), args[k + 1]!]);
+    const v = q?.achar(String(args[0] ?? ""), pares);
+    return v === undefined ? E.REF : v === "#DIV/0!" ? E.DIV0 : (v ?? 0);
+  },
   DURATION: titulo(5, ([liq, venc, taxa, rend, freq, base = 0]) => (taxa! < 0 || rend! < 0 ? E.NUM : duracao(liq!, venc!, taxa!, rend!, Math.trunc(freq!), Math.trunc(base)))),
   MDURATION: titulo(5, ([liq, venc, taxa, rend, freq, base = 0]) => (taxa! < 0 || rend! < 0 ? E.NUM : ((d) => (ehErro(d) ? d : d / (1 + rend! / Math.trunc(freq!))))(duracao(liq!, venc!, taxa!, rend!, Math.trunc(freq!), Math.trunc(base))))),
   AMORLINC: forte((vs) => amortizacaoFrancesa(vs, false)),

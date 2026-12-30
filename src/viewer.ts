@@ -1,4 +1,4 @@
-import { chave, type Aba, type Celula, type Controle, type Estilo, type MacroPropria, type Flutuante, type Grafico, type Imagem, type RegraCondicional, type Intervalo, type Validacao, type Tabela, type EstiloCondicional, type Comentario, type Divisao, type Link, type TipoGrafico, type Planilha, type Preservado, type Filtro } from "./model";
+import { chave, type Aba, type Celula, type Controle, type Estilo, type MacroPropria, type Flutuante, type Grafico, type Imagem, type RegraCondicional, type Intervalo, type Validacao, type Tabela, type EstiloCondicional, type Comentario, type Divisao, type Link, type TipoGrafico, type TipoTendencia, type Planilha, type Preservado, type Filtro } from "./model";
 import { ajusteDoEstiloPronto } from "./estilosPadrao";
 import { comandoAgrupar, comandoAlternarGrupo, comandoDesagrupar, comandoMostrarNivel, grupoDoResumo, nivelDe, nivelMaximo, recolhido } from "./grupos";
 import { MARGENS_PRONTAS, PAPEIS, PAPEL_PADRAO, POLEGADA_EM_CM, type Papel } from "./papel";
@@ -45,6 +45,8 @@ import { aplicarFiltro, mostrarTudo, valoresDaColuna, valoresMarcados, xmlCondic
 import { localizar, mudancasSubstituir, type OpcoesBusca, type Posicionada } from "./localizar";
 import { formatoDeGravacao } from "./arquivo";
 import { escreverOds, perdasNoOds } from "./escreverOds";
+import { aceitaRotulos, aceitaSegundoEixo, aceitaTabela, aceitaTendencia, aceitaTitulos } from "./recursosDoGrafico";
+import { NOMES_TENDENCIA } from "./tendencia";
 import { lerEmSegundoPlano } from "./segundoPlano";
 import { escreverCsv } from "./csv";
 import { destinoLocal, urlSegura, novoGuid } from "./notas";
@@ -8531,9 +8533,7 @@ export class VisualizadorPlanilha {
     const aplicar = (x: Grafico): void => {
       Object.assign(g, x, { series: x.series.map((s) => ({ ...s })) });
       // campos que sumiram (ex.: limite apagado) não podem ficar do estado anterior
-      if (x.eixoMin === undefined) delete g.eixoMin;
-      if (x.eixoMax === undefined) delete g.eixoMax;
-      if (x.xmlOriginal === undefined) delete g.xmlOriginal;
+      for (const k of ["eixoMin", "eixoMax", "tituloCategorias", "tituloValores", "tituloValores2", "rotulos", "tabela", "xmlOriginal"] as const) if (x[k] === undefined) delete g[k];
     };
     this.#executar({ rotulo: "Editar gráfico", fazer: () => aplicar(depois), desfazer: () => aplicar(antes) });
   }
@@ -8545,6 +8545,7 @@ export class VisualizadorPlanilha {
       const caixa = document.createElement("form");
       caixa.setAttribute("role", "dialog");
       caixa.setAttribute("aria-label", "Editar gráfico");
+      caixa.noValidate = true; // os avisos são os da própria janela, no idioma do U2
       Object.assign(caixa.style, { display: "flex", flexDirection: "column", gap: "8px", width: "560px", maxWidth: "94%", maxHeight: "90%", overflow: "auto", padding: "16px", borderRadius: "10px", background: v("faixaBg"), color: v("botaoTexto"), border: `1px solid ${v("borda")}`, font: "13px system-ui, sans-serif" });
       const campo = { padding: "4px 6px", borderRadius: "6px", border: `1px solid ${v("borda")}`, background: "transparent", color: "inherit", font: "inherit", minWidth: "0" };
       const opcoes = (s: HTMLSelectElement, lista: Array<[string, string]>, atual: string): void => {
@@ -8594,10 +8595,66 @@ export class VisualizadorPlanilha {
       tMin.setAttribute("aria-label", "Mínimo do eixo");
       tMax.setAttribute("aria-label", "Máximo do eixo");
       for (const x of [tMin, tMax]) Object.assign(x.style, campo, { width: "90px" });
+      // títulos dos eixos, rótulos e tabela de dados: cada um só aparece nos tipos que o aceitam
+      const texto = (rotulo: string, valor: string | undefined): HTMLInputElement => {
+        const x = Object.assign(document.createElement("input"), { value: valor ?? "", maxLength: 255, placeholder: tr("título do eixo") });
+        x.setAttribute("aria-label", rotulo);
+        Object.assign(x.style, campo, { flex: "1", width: "100%" });
+        return x;
+      };
+      const tCat = texto("Título do eixo das categorias", g.tituloCategorias);
+      const tVal = texto("Título do eixo dos valores", g.tituloValores);
+      const tVal2 = texto("Título do segundo eixo", g.tituloValores2);
+      const marcar = (rotulo: string, ligado: boolean, nome = rotulo): { el: HTMLLabelElement; x: HTMLInputElement } => {
+        const el = document.createElement("label");
+        Object.assign(el.style, { display: "inline-flex", gap: "4px", alignItems: "center", whiteSpace: "nowrap" });
+        const x = Object.assign(document.createElement("input"), { type: "checkbox", checked: ligado });
+        x.setAttribute("aria-label", nome);
+        el.append(x, Object.assign(document.createElement("span"), { textContent: rotulo }));
+        return { el, x };
+      };
+      const mRotulos = marcar("Rótulos de dados", !!g.rotulos);
+      const mTabela = marcar("Tabela de dados", !!g.tabela);
+      const lCat = linha("Eixo categorias", tCat);
+      const lVal = linha("Eixo valores", tVal);
+      const lVal2 = linha("Segundo eixo", tVal2);
+      const lMostrar = document.createElement("div");
+      Object.assign(lMostrar.style, { display: "grid", gridTemplateColumns: "110px 1fr", gap: "8px", alignItems: "center" });
+      const cMostrar = document.createElement("div");
+      Object.assign(cMostrar.style, { display: "flex", gap: "14px", flexWrap: "wrap" });
+      cMostrar.append(mRotulos.el, mTabela.el);
+      lMostrar.append(Object.assign(document.createElement("span"), { textContent: "Mostrar" }), cMostrar);
+      const ver = (el: HTMLElement, sim: boolean, como: string): void => void (el.style.display = sim ? como : "none");
+      /** Mostra só o que o tipo escolhido aceita. */
+      const conferirTipo = (): void => {
+        const quem = { tipo: tTipo.value as TipoGrafico, empilhado: tEmp.checked };
+        ver(lCat, aceitaTitulos(quem.tipo), "grid");
+        ver(lVal, aceitaTitulos(quem.tipo), "grid");
+        ver(mRotulos.el, aceitaRotulos(quem.tipo), "inline-flex");
+        ver(mTabela.el, aceitaTabela(quem.tipo), "inline-flex");
+        ver(lMostrar, aceitaRotulos(quem.tipo) || aceitaTabela(quem.tipo), "grid");
+        const dois = aceitaSegundoEixo(quem.tipo) && linhas.length > 1;
+        ver(lVal2, dois && linhas.some((l) => l.eixo2.x.checked), "grid");
+        for (const l of linhas) {
+          const tendencia = aceitaTendencia(quem);
+          ver(l.extras, tendencia || dois, "flex");
+          ver(l.tendencia, tendencia, "");
+          ver(l.eixo2.el, dois, "inline-flex");
+          const t = tendencia ? l.tendencia.value : "";
+          ver(l.numero, t === "polinomial" || t === "media", "");
+          l.numero.title = t === "polinomial" ? "Grau (2 a 6)" : "Períodos";
+          l.numero.setAttribute("max", t === "polinomial" ? "6" : "255");
+          ver(l.equacao.el, !!t && t !== "media", "inline-flex");
+          ver(l.r2.el, !!t && t !== "media", "inline-flex");
+        }
+      };
+      tTipo.addEventListener("change", () => conferirTipo());
+      tEmp.addEventListener("change", () => conferirTipo());
       // séries
       const lista = document.createElement("div");
       Object.assign(lista.style, { display: "flex", flexDirection: "column", gap: "6px", border: `1px solid ${v("borda")}`, borderRadius: "6px", padding: "6px" });
-      type Linha = { nome: HTMLInputElement; valores: HTMLInputElement; cor: HTMLInputElement; tipo: HTMLSelectElement; base: Grafico["series"][number]; el: HTMLDivElement };
+      type Linha = { nome: HTMLInputElement; valores: HTMLInputElement; cor: HTMLInputElement; tipo: HTMLSelectElement; base: Grafico["series"][number]; el: HTMLDivElement; extras: HTMLDivElement; tendencia: HTMLSelectElement; numero: HTMLInputElement; equacao: Marca; r2: Marca; eixo2: Marca };
+      type Marca = ReturnType<typeof marcar>;
       const linhas: Linha[] = [];
       const addSerie = (s: Grafico["series"][number], i: number): void => {
         const el = document.createElement("div");
@@ -8620,16 +8677,34 @@ export class VisualizadorPlanilha {
         tirar.title = "Tirar a série";
         for (const x of [nome, valores, tipo, tirar]) Object.assign(x.style, campo);
         Object.assign(cor.style, { width: "36px", height: "26px", padding: "0", border: "none", background: "transparent" });
-        const l: Linha = { nome, valores, cor, tipo, base: s, el };
+        // segunda linha da série: tendência e eixo da direita
+        const extras = document.createElement("div");
+        Object.assign(extras.style, { gridColumn: "1 / -1", display: "flex", flexWrap: "wrap", gap: "6px 12px", alignItems: "center", fontSize: "12px" });
+        const tendencia = document.createElement("select");
+        tendencia.setAttribute("aria-label", `Tendência da série ${i + 1}`);
+        opcoes(tendencia, [["", "Sem tendência"], ...(Object.entries(NOMES_TENDENCIA) as Array<[string, string]>)], s.tendencia?.tipo ?? "");
+        const numero = Object.assign(document.createElement("input"), { type: "number", min: "2", value: String((s.tendencia?.tipo === "media" ? s.tendencia.periodos : s.tendencia?.grau) ?? 2) });
+        numero.setAttribute("aria-label", `Grau ou períodos da série ${i + 1}`);
+        for (const x of [tendencia, numero]) Object.assign(x.style, campo);
+        numero.style.width = "56px";
+        const equacao = marcar("Equação", !!s.tendencia?.equacao, `Equação da série ${i + 1}`);
+        const r2 = marcar("R²", !!s.tendencia?.r2, `R² da série ${i + 1}`);
+        const eixo2 = marcar("Eixo da direita", !!s.eixo2, `Eixo da direita na série ${i + 1}`);
+        extras.append(tendencia, numero, equacao.el, r2.el, eixo2.el);
+        tendencia.addEventListener("change", () => conferirTipo());
+        eixo2.x.addEventListener("change", () => conferirTipo());
+        const l: Linha = { nome, valores, cor, tipo, base: s, el, extras, tendencia, numero, equacao, r2, eixo2 };
         tirar.addEventListener("click", () => {
           linhas.splice(linhas.indexOf(l), 1);
           el.remove();
+          conferirTipo();
         });
-        el.append(nome, valores, cor, tipo, tirar);
+        el.append(nome, valores, cor, tipo, tirar, extras);
         lista.append(el);
         linhas.push(l);
       };
       g.series.forEach(addSerie);
+      conferirTipo();
       const cab = document.createElement("div");
       cab.dataset.u2Titulos = "";
       Object.assign(cab.style, { display: "grid", gridTemplateColumns: "1fr 1.4fr 36px 90px 24px", gap: "4px", fontSize: "11px", opacity: "0.75" });
@@ -8639,7 +8714,10 @@ export class VisualizadorPlanilha {
       mais.type = "button";
       mais.textContent = "+ Série";
       Object.assign(mais.style, campo, { alignSelf: "flex-start", cursor: "pointer" });
-      mais.addEventListener("click", () => addSerie({ valores: g.series[0]?.valores ?? "", ...(g.series[0]?.categorias ? { categorias: g.series[0].categorias } : {}) }, linhas.length));
+      mais.addEventListener("click", () => {
+        addSerie({ valores: g.series[0]?.valores ?? "", ...(g.series[0]?.categorias ? { categorias: g.series[0].categorias } : {}) }, linhas.length);
+        conferirTipo();
+      });
       const aviso = document.createElement("div");
       Object.assign(aviso.style, { color: "#c0392b", minHeight: "1em" });
       const botoes = document.createElement("div");
@@ -8653,7 +8731,7 @@ export class VisualizadorPlanilha {
       };
       const cancelar = botao("Cancelar", "button");
       botoes.append(cancelar, botao("OK", "submit"));
-      caixa.append(titulo, linha("Título", tTitulo), linha("Tipo", tTipo), linha("Legenda", tLeg), linha("Empilhado", tEmp), linha("Eixo de valores", par("mín.", tMin), par("máx.", tMax)), lista, mais, aviso, botoes);
+      caixa.append(titulo, linha("Título", tTitulo), linha("Tipo", tTipo), linha("Legenda", tLeg), linha("Empilhado", tEmp), linha("Eixo de valores", par("mín.", tMin), par("máx.", tMax)), lCat, lVal, lVal2, lMostrar, lista, mais, aviso, botoes);
       fundo.append(caixa);
       const fechar = (x: Grafico | null): void => {
         fundo.remove();
@@ -8678,6 +8756,18 @@ export class VisualizadorPlanilha {
           aviso.textContent = "O gráfico precisa de ao menos uma série.";
           return;
         }
+        const tipo = tTipo.value as TipoGrafico;
+        const quem = { tipo, empilhado: tEmp.checked };
+        const ruim = linhas.find((l) => aceitaTendencia(quem) && ["polinomial", "media"].includes(l.tendencia.value) && !(Number.isInteger(Number(l.numero.value)) && Number(l.numero.value) >= 2 && Number(l.numero.value) <= (l.tendencia.value === "media" ? 255 : 6)));
+        if (ruim) {
+          aviso.textContent = ruim.tendencia.value === "media" ? "Os períodos da média móvel vão de 2 a 255." : "O grau da tendência polinomial vai de 2 a 6.";
+          ruim.numero.focus();
+          return;
+        }
+        if (aceitaSegundoEixo(tipo) && linhas.length > 1 && linhas.every((l) => l.eixo2.x.checked)) {
+          aviso.textContent = "Deixe ao menos uma série no eixo da esquerda.";
+          return;
+        }
         const series = linhas.map((l) => {
           const nome = l.nome.value.trim();
           const s: Grafico["series"][number] = { ...l.base, valores: l.valores.value.trim().replace(/^=/, ""), cor: l.cor.value.toUpperCase() };
@@ -8688,9 +8778,29 @@ export class VisualizadorPlanilha {
           if (s.valores !== l.base.valores) delete s.cacheValores;
           if (tTipo.value === "combinacao") s.tipoSerie = l.tipo.value === "linha" ? "linha" : "coluna";
           else delete s.tipoSerie;
+          delete s.eixo2;
+          delete s.tendencia;
+          if (aceitaSegundoEixo(tipo) && linhas.length > 1 && l.eixo2.x.checked) s.eixo2 = true;
+          const t = l.tendencia.value as TipoTendencia | "";
+          if (t && aceitaTendencia(quem)) {
+            s.tendencia = {
+              tipo: t,
+              ...(t === "polinomial" ? { grau: Number(l.numero.value) } : t === "media" ? { periodos: Number(l.numero.value) } : {}),
+              ...(t !== "media" && l.equacao.x.checked ? { equacao: true as const } : {}),
+              ...(t !== "media" && l.r2.x.checked ? { r2: true as const } : {}),
+            };
+          }
           return s;
         });
-        fechar({ ...g, tipo: tTipo.value as TipoGrafico, titulo: tTitulo.value.trim() || null, legenda: (tLeg.value || null) as Grafico["legenda"], empilhado: tEmp.checked, eixoMin, eixoMax, series });
+        const eixos = aceitaTitulos(tipo);
+        fechar({
+          ...g, tipo, titulo: tTitulo.value.trim() || null, legenda: (tLeg.value || null) as Grafico["legenda"], empilhado: tEmp.checked, eixoMin, eixoMax, series,
+          tituloCategorias: (eixos && tCat.value.trim()) || undefined,
+          tituloValores: (eixos && tVal.value.trim()) || undefined,
+          tituloValores2: (series.some((s) => s.eixo2) && tVal2.value.trim()) || undefined,
+          rotulos: (aceitaRotulos(tipo) && mRotulos.x.checked) || undefined,
+          tabela: (aceitaTabela(tipo) && mTabela.x.checked) || undefined,
+        });
       });
       cancelar.addEventListener("click", () => fechar(null));
       fundo.addEventListener("keydown", (e) => {

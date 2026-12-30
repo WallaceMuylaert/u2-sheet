@@ -980,4 +980,12 @@ export const EN: Record<string, string> = {
   "valor presente": "present value", "parcela": "payment", "valores": "values", "de": "from", "para": "to", "banco": "database", "campo": "field", "critérios": "criteria",
   "Isso cortaria uma tabela ou um filtro ao meio. Insira ou exclua a linha ou a coluna inteira.": "That would cut a table or a filter in half. Insert or delete the whole row or column.",
   "Há dados no fim da planilha, e eles sairiam dela.": "There is data at the end of the sheet, and it would be pushed off.",
+  "título do eixo": "axis title", "Título do eixo das categorias": "Category axis title", "Título do eixo dos valores": "Value axis title", "Título do segundo eixo": "Secondary axis title", "Rótulos de dados": "Data labels", "Eixo categorias": "Category axis",
+  "Eixo valores": "Value axis", "Segundo eixo": "Secondary axis", "Grau (2 a 6)": "Order (2 to 6)", "Períodos": "Periods", "Sem tendência": "No trendline",
+  "Eixo da direita": "Right axis", "Linear": "Linear", "Exponencial": "Exponential", "Logarítmica": "Logarithmic", "Polinomial": "Polynomial",
+  "R²": "R²", "Os períodos da média móvel vão de 2 a 255.": "The moving average takes 2 to 255 periods.", "O grau da tendência polinomial vai de 2 a 6.": "The polynomial trendline takes an order from 2 to 6.", "Deixe ao menos uma série no eixo da esquerda.": "Keep at least one series on the left axis.", "linha do tempo": "timeline",
+  "sazonalidade": "seasonality", "completar": "fill gaps", "agregar": "aggregate", "confiança": "confidence", "medida": "measure",
+  "tabela dinâmica": "pivot table", "item": "item", "liquidação": "settlement", "vencimento": "maturity", "emissão": "issue",
+  "primeiro cupom": "first coupon", "último cupom": "last interest", "rendimento": "yield", "preço": "price", "resgate": "redemption",
+  "frequência": "frequency", "base": "basis",
 };

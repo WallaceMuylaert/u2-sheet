@@ -1,7 +1,7 @@
 {
   "name": "u2-sheet",
   "version": "0.7.13",
-  "description": "Planilha completa dentro da sua página: abre, edita e salva .xlsx, .xls e .ods no navegador, sem servidor. 501 funções, gráficos, tabela dinâmica, macros e MCP. Embeddable spreadsheet editor in TypeScript.",
+  "description": "Planilha completa dentro da sua página: abre, edita e salva .xlsx, .xls e .ods no navegador, sem servidor. 510 funções, gráficos, tabela dinâmica, macros e MCP. Embeddable spreadsheet editor in TypeScript.",
   "license": "MIT",
   "type": "module",
   "scripts": {

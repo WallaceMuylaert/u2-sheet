@@ -1,7 +1,8 @@
 import { strToU8, zipSync } from "fflate";
 import { dataDeSerial } from "./datas";
 import { analisar, type Nodo } from "./formulas";
-import { chave, type Aba, type Borda, type Celula, type Estilo, type EstiloCondicional, type Grafico, type Intervalo, type Planilha, type RegraCondicional, type Validacao } from "./model";
+import { chave, type Aba, type Borda, type Celula, type Estilo, type EstiloCondicional, type Grafico, type Intervalo, type Planilha, type RegraCondicional, type SerieGrafico, type TipoTendencia, type Validacao } from "./model";
+import { aceitaRotulos, aceitaTabela, aceitaTendencia, aceitaTitulos, noSegundoEixo } from "./recursosDoGrafico";
 import { posicaoAbsoluta } from "./grafico";
 import { formatoEhData } from "./numfmt";
 import { indiceParaColuna } from "./xlsx";
@@ -67,9 +68,9 @@ function nodoOds(n: Nodo): string {
  * Nomes das funções no .ods, conferidos abrindo no LibreOffice 25.8: sem o prefixo, estas dão #NOME?.
  * As de NOMES_ODS têm nome próprio no ODF; as de SEM_EQUIVALENTE_ODS vão só com o valor.
  */
-export const COM_MICROSOFT = new Set(["STDEV.S", "STDEV.P", "VAR.S", "VAR.P", "IFS", "XLOOKUP", "PERCENTILE.INC", "PERCENTILE.EXC", "QUARTILE.INC", "QUARTILE.EXC", "RANK.EQ", "RANK.AVG", "MODE.SNGL", "COVARIANCE.P", "COVARIANCE.S", "FORECAST.LINEAR", "XMATCH", "LET", "EXPAND", "WRAPROWS", "WRAPCOLS", "RANDARRAY", "HSTACK", "VSTACK", "TOCOL", "TOROW", "TAKE", "DROP", "CHOOSECOLS", "CHOOSEROWS", "SORTBY", "TEXTSPLIT", "SEQUENCE", "UNIQUE", "SORT", "FILTER", "CONCAT", "TEXTJOIN", "MAXIFS", "MINIFS", "SWITCH", "TEXTBEFORE", "TEXTAFTER", "CEILING.MATH", "CEILING.PRECISE", "ISO.CEILING", "FLOOR.MATH", "FLOOR.PRECISE", "GAMMALN.PRECISE", "ERF.PRECISE", "ERFC.PRECISE", "ENCODEURL", "NETWORKDAYS.INTL", "WORKDAY.INTL", "NORM.DIST", "NORM.S.DIST", "NORM.INV", "NORM.S.INV", "LOGNORM.DIST", "LOGNORM.INV", "EXPON.DIST", "POISSON.DIST", "BINOM.DIST", "BINOM.INV", "NEGBINOM.DIST", "HYPGEOM.DIST", "GAMMA.DIST", "GAMMA.INV", "BETA.DIST", "BETA.INV", "CHISQ.DIST", "CHISQ.DIST.RT", "CHISQ.INV", "CHISQ.INV.RT", "CHISQ.TEST", "T.DIST", "T.DIST.2T", "T.DIST.RT", "T.INV", "T.INV.2T", "T.TEST", "F.DIST", "F.DIST.RT", "F.INV", "F.INV.RT", "F.TEST", "Z.TEST", "WEIBULL.DIST", "CONFIDENCE.NORM", "CONFIDENCE.T", "PERCENTRANK.INC", "PERCENTRANK.EXC", "MODE.MULT", "BAHTTEXT", "AGGREGATE", "FILTERXML"]);
+export const COM_MICROSOFT = new Set(["STDEV.S", "STDEV.P", "VAR.S", "VAR.P", "IFS", "XLOOKUP", "PERCENTILE.INC", "PERCENTILE.EXC", "QUARTILE.INC", "QUARTILE.EXC", "RANK.EQ", "RANK.AVG", "MODE.SNGL", "COVARIANCE.P", "COVARIANCE.S", "FORECAST.ETS", "FORECAST.ETS.CONFINT", "FORECAST.ETS.SEASONALITY", "FORECAST.ETS.STAT", "FORECAST.LINEAR", "XMATCH", "LET", "EXPAND", "WRAPROWS", "WRAPCOLS", "RANDARRAY", "HSTACK", "VSTACK", "TOCOL", "TOROW", "TAKE", "DROP", "CHOOSECOLS", "CHOOSEROWS", "SORTBY", "TEXTSPLIT", "SEQUENCE", "UNIQUE", "SORT", "FILTER", "CONCAT", "TEXTJOIN", "MAXIFS", "MINIFS", "SWITCH", "TEXTBEFORE", "TEXTAFTER", "CEILING.MATH", "CEILING.PRECISE", "ISO.CEILING", "FLOOR.MATH", "FLOOR.PRECISE", "GAMMALN.PRECISE", "ERF.PRECISE", "ERFC.PRECISE", "ENCODEURL", "NETWORKDAYS.INTL", "WORKDAY.INTL", "NORM.DIST", "NORM.S.DIST", "NORM.INV", "NORM.S.INV", "LOGNORM.DIST", "LOGNORM.INV", "EXPON.DIST", "POISSON.DIST", "BINOM.DIST", "BINOM.INV", "NEGBINOM.DIST", "HYPGEOM.DIST", "GAMMA.DIST", "GAMMA.INV", "BETA.DIST", "BETA.INV", "CHISQ.DIST", "CHISQ.DIST.RT", "CHISQ.INV", "CHISQ.INV.RT", "CHISQ.TEST", "T.DIST", "T.DIST.2T", "T.DIST.RT", "T.INV", "T.INV.2T", "T.TEST", "F.DIST", "F.DIST.RT", "F.INV", "F.INV.RT", "F.TEST", "Z.TEST", "WEIBULL.DIST", "CONFIDENCE.NORM", "CONFIDENCE.T", "PERCENTRANK.INC", "PERCENTRANK.EXC", "MODE.MULT", "BAHTTEXT", "AGGREGATE", "FILTERXML"]);
 export const NOMES_ODS: Record<string, string> = { NORMSDIST: "LEGACY.NORMSDIST", NORMSINV: "LEGACY.NORMSINV", CHIDIST: "LEGACY.CHIDIST", CHIINV: "LEGACY.CHIINV", CHITEST: "LEGACY.CHITEST", "SKEW.P": "SKEWP", FORMULATEXT: "FORMULA", DBCS: "JIS", USDOLLAR: "DOLLAR" };
-const SEM_EQUIVALENTE_ODS = new Set(["LET", "LAMBDA", "ANCHORARRAY", "SINGLE", "ISOMITTED", "MAP", "REDUCE", "SCAN", "BYROW", "BYCOL", "MAKEARRAY", "GROUPBY", "PIVOTBY", "VALUETOTEXT", "ARRAYTOTEXT", "REGEXTEST", "REGEXEXTRACT", "REGEXREPLACE", "PHONETIC", "TRIMRANGE", "PERCENTOF", "ECMA.CEILING"]);
+const SEM_EQUIVALENTE_ODS = new Set(["GETPIVOTDATA", "LET", "LAMBDA", "ANCHORARRAY", "SINGLE", "ISOMITTED", "MAP", "REDUCE", "SCAN", "BYROW", "BYCOL", "MAKEARRAY", "GROUPBY", "PIVOTBY", "VALUETOTEXT", "ARRAYTOTEXT", "REGEXTEST", "REGEXEXTRACT", "REGEXREPLACE", "PHONETIC", "TRIMRANGE", "PERCENTOF", "ECMA.CEILING"]);
 
 /** Operações dentro de operações vão entre parênteses: não muda o resultado e dispensa a tabela de precedência. */
 const embrulhar = (n: Nodo): string => (n.t === "bin" ? `(${nodoOds(n)})` : nodoOds(n));
@@ -307,29 +308,39 @@ export function intervaloOds(ref: string | undefined, abaPadrao: string): string
   return m[4] ? `${q}.${m[3]}:${q}.${m[4]}` : `${q}.${m[3]}`;
 }
 
+/** As linhas de tendência que o ODF 1.2 tem; polinomial e média móvel vão para o aviso do que se perde. */
+const TENDENCIA_ODS: Partial<Record<TipoTendencia, string>> = { linear: "linear", exponencial: "exponential", logaritmica: "logarithmic", potencia: "power" };
+
 /** O conteúdo de um objeto de gráfico (Object N/content.xml). null se o tipo não tem equivalente. */
 export function xmlDoGraficoOds(g: Grafico, aba: string): string | null {
   const classe = CLASSE_ODS[g.tipo];
   if (!classe || !g.series.length) return null;
   const legenda = g.legenda === "r" ? "end" : g.legenda === "l" ? "start" : g.legenda === "t" ? "top" : "bottom";
   const cats = intervaloOds(g.series[0]?.categorias, aba);
+  const no2 = noSegundoEixo(g);
+  const tendencia = (s: SerieGrafico): string => (s.tendencia && aceitaTendencia(g) ? (TENDENCIA_ODS[s.tendencia.tipo] ?? "") : "");
   const series = g.series.map((s, i) => {
     const valores = intervaloOds(s.valores, aba);
     if (!valores) return "";
     const nome = intervaloOds(s.nomeRef, aba);
     const tipo = g.tipo === "combinacao" && s.tipoSerie === "linha" ? "chart:line" : classe;
     const x = g.tipo === "dispersao" ? intervaloOds(s.x, aba) : null;
-    return `<chart:series chart:style-name="s${i}" chart:values-cell-range-address="${X(valores)}"${nome ? ` chart:label-cell-address="${X(nome)}"` : ""} chart:class="${tipo}">${x ? `<chart:domain table:cell-range-address="${X(x)}"/>` : ""}${g.tipo === "pizza" || g.tipo === "rosca" ? pontosDaPizza(valores) : ""}</chart:series>`;
+    return `<chart:series chart:style-name="s${i}" chart:values-cell-range-address="${X(valores)}"${nome ? ` chart:label-cell-address="${X(nome)}"` : ""} chart:class="${tipo}"${no2.includes(true) ? ` chart:attached-axis="${no2[i] ? "secondary-y" : "primary-y"}"` : ""}>${x ? `<chart:domain table:cell-range-address="${X(x)}"/>` : ""}${g.tipo === "pizza" || g.tipo === "rosca" ? pontosDaPizza(valores) : ""}${tendencia(s) ? `<chart:regression-curve chart:style-name="t${i}">${s.tendencia!.equacao || s.tendencia!.r2 ? `<chart:equation chart:style-name="eq" chart:display-equation="${!!s.tendencia!.equacao}" chart:display-r-square="${!!s.tendencia!.r2}"/>` : ""}</chart:regression-curve>` : ""}</chart:series>`;
   }).join("");
   // cores das séries (as do Office, como o U2 desenha), eixos com os números e rótulos, fundo branco
-  const estilosSeries = g.series.map((_, i) => `<style:style style:name="s${i}" style:family="chart"><style:graphic-properties draw:fill="solid" draw:fill-color="${COR_SERIE(i)}" svg:stroke-color="${COR_SERIE(i)}"${g.tipo === "linha" ? ' svg:stroke-width="0.07cm"' : g.tipo === "dispersao" ? ' draw:stroke="none"' : ""}/>${g.tipo === "dispersao" ? '<style:chart-properties chart:symbol-type="automatic"/>' : ""}</style:style>`).join("");
+  const fatias = g.tipo === "pizza" || g.tipo === "rosca";
+  const props2 = [g.tipo === "dispersao" ? 'chart:symbol-type="automatic"' : "", g.rotulos && aceitaRotulos(g.tipo) ? `chart:data-label-number="${fatias ? "percentage" : "value"}"` : ""].filter(Boolean);
+  const estilosSeries = g.series.map((s, i) => `<style:style style:name="s${i}" style:family="chart"><style:graphic-properties draw:fill="solid" draw:fill-color="${COR_SERIE(i)}" svg:stroke-color="${COR_SERIE(i)}"${g.tipo === "linha" ? ' svg:stroke-width="0.07cm"' : g.tipo === "dispersao" ? ' draw:stroke="none"' : ""}/>${props2.length ? `<style:chart-properties ${props2.join(" ")}/>` : ""}</style:style>${tendencia(s) ? `<style:style style:name="t${i}" style:family="chart"><style:chart-properties chart:regression-type="${tendencia(s)}"/><style:graphic-properties svg:stroke-color="${COR_SERIE(i)}" svg:stroke-width="0.05cm"/></style:style>` : ""}`).join("");
   const pontos = g.tipo === "pizza" || g.tipo === "rosca" ? Array.from({ length: 64 }, (_, i) => `<style:style style:name="p${i}" style:family="chart"><style:graphic-properties draw:fill="solid" draw:fill-color="${COR_SERIE(i)}" svg:stroke-color="#FFFFFF"/></style:style>`).join("") : "";
   const eixo = '<style:style style:name="ex" style:family="chart"><style:chart-properties chart:display-label="true"/><style:text-properties fo:font-size="8pt"/></style:style>';
   const parede = '<style:style style:name="pw" style:family="chart"><style:graphic-properties draw:fill="solid" draw:fill-color="#FFFFFF" svg:stroke-color="#D9D9D9"/></style:style>';
   const props = [g.tipo === "barra" ? 'chart:vertical="true"' : 'chart:vertical="false"', g.empilhado ? 'chart:stacked="true"' : "", g.tipo === "linha" || g.tipo === "combinacao" ? 'chart:symbol-type="automatic"' : ""].filter(Boolean).join(" ");
   const eixoY = `<style:style style:name="ey" style:family="chart"><style:chart-properties${g.eixoMin !== undefined ? ` chart:minimum="${g.eixoMin}" chart:auto-minimum="false"` : ""}${g.eixoMax !== undefined ? ` chart:maximum="${g.eixoMax}" chart:auto-maximum="false"` : ""}/></style:style>`;
+  const eixoY2 = '<style:style style:name="e2" style:family="chart"><style:chart-properties chart:display-label="true" chart:axis-position="end"/><style:text-properties fo:font-size="8pt"/></style:style><style:style style:name="tv" style:family="chart"><style:chart-properties style:rotation-angle="90"/></style:style><style:style style:name="eq" style:family="chart"/>';
+  // na barra, os eixos trocam de lado: o das categorias é o que fica em pé
+  const tituloOds = (t: string | undefined, emPe: boolean): string => (t && aceitaTitulos(g.tipo) ? `<chart:title${emPe ? ' chart:style-name="tv"' : ""}><text:p>${X(t)}</text:p></chart:title>` : "");
   const ns = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:chart="urn:oasis:names:tc:opendocument:xmlns:chart:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" office:version="1.2"';
-  return `<?xml version="1.0" encoding="UTF-8"?><office:document-content ${ns}><office:automatic-styles><style:style style:name="pa" style:family="chart"><style:chart-properties ${props}/></style:style>${eixoY.replace('<style:chart-properties', '<style:chart-properties chart:display-label="true"')}${eixo}${parede}${estilosSeries}${pontos}</office:automatic-styles><office:body><office:chart><chart:chart svg:width="${CM(g.largura)}" svg:height="${CM(g.altura)}" chart:class="${classe}">${g.titulo ? `<chart:title><text:p>${X(g.titulo)}</text:p></chart:title>` : ""}${g.legenda ? `<chart:legend chart:legend-position="${legenda}"/>` : ""}<chart:plot-area chart:style-name="pa"><chart:axis chart:dimension="x" chart:name="primary-x" chart:style-name="ex">${cats && g.tipo !== "dispersao" ? `<chart:categories table:cell-range-address="${X(cats)}"/>` : ""}</chart:axis><chart:axis chart:dimension="y" chart:name="primary-y" chart:style-name="ey"/>${series}<chart:wall chart:style-name="pw"/></chart:plot-area></chart:chart></office:chart></office:body></office:document-content>`;
+  return `<?xml version="1.0" encoding="UTF-8"?><office:document-content ${ns}><office:automatic-styles><style:style style:name="pa" style:family="chart"><style:chart-properties ${props}/></style:style>${eixoY.replace('<style:chart-properties', '<style:chart-properties chart:display-label="true"')}${eixo}${eixoY2}${parede}${estilosSeries}${pontos}</office:automatic-styles><office:body><office:chart><chart:chart svg:width="${CM(g.largura)}" svg:height="${CM(g.altura)}" chart:class="${classe}">${g.titulo ? `<chart:title><text:p>${X(g.titulo)}</text:p></chart:title>` : ""}${g.legenda ? `<chart:legend chart:legend-position="${legenda}"/>` : ""}<chart:plot-area chart:style-name="pa"><chart:axis chart:dimension="x" chart:name="primary-x" chart:style-name="ex">${tituloOds(g.tituloCategorias, g.tipo === "barra")}${cats && g.tipo !== "dispersao" ? `<chart:categories table:cell-range-address="${X(cats)}"/>` : ""}</chart:axis><chart:axis chart:dimension="y" chart:name="primary-y" chart:style-name="ey">${tituloOds(g.tituloValores, g.tipo !== "barra")}</chart:axis>${no2.includes(true) ? `<chart:axis chart:dimension="y" chart:name="secondary-y" chart:style-name="e2">${tituloOds(g.tituloValores2, true)}</chart:axis>` : ""}${series}<chart:wall chart:style-name="pw"/></chart:plot-area></chart:chart></office:chart></office:body></office:document-content>`;
 }
 
 /** O que a planilha tem e o .ods do U2 não grava (para avisar antes de salvar). */
@@ -338,6 +349,8 @@ export function perdasNoOds(p: Planilha): string[] {
   if (p.macrosProprias?.length) r.add("macros do U2");
   for (const a of p.abas) {
     if (a.graficos?.some((g) => !CLASSE_ODS[g.tipo])) r.add("gráficos de bolhas, ações, cascata e os estatísticos e hierárquicos");
+    if (a.graficos?.some((g) => CLASSE_ODS[g.tipo] && g.tabela && aceitaTabela(g.tipo))) r.add("a tabela de dados dos gráficos");
+    if (a.graficos?.some((g) => CLASSE_ODS[g.tipo] && aceitaTendencia(g) && g.series.some((s) => s.tendencia && !TENDENCIA_ODS[s.tendencia.tipo]))) r.add("linhas de tendência polinomial e de média móvel");
     if (a.controles?.length) r.add("botões, controles giratórios e barras de rolagem");
     if (a.tabelas?.length) r.add("o estilo das tabelas (fica o intervalo com filtro)");
     if (a.condicionais?.some((x) => !["cellIs", "expression", "colorScale", "dataBar", "iconSet"].includes(x.tipo))) r.add("algumas regras de formatação condicional (texto, datas, acima da média, 10 maiores…)");

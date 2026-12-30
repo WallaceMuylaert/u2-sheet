@@ -5,7 +5,7 @@ import type { Guardador } from "./guardar";
 import { URI_CASCATA } from "./model";
 import { attr, decodificar, els, primeiro } from "./xml";
 import { autossuficiente } from "./preservar";
-import type { Flutuante, Grafico, Imagem, SerieGrafico, TipoGrafico } from "./model";
+import type { Flutuante, Grafico, Imagem, LinhaDeTendencia, SerieGrafico, TipoGrafico, TipoTendencia } from "./model";
 
 /** Leitura dos gráficos de uma aba: planilha → drawing (âncoras) → chart (tipo, séries, título, legenda). */
 
@@ -55,12 +55,29 @@ function refDe(e: { miolo: string } | undefined): { ref: string | null; cache: s
 function corDaSerie(miolo: string): string | undefined {
   const sp = primeiro(miolo, "spPr");
   const cor = sp ? /<(?:\w+:)?solidFill>\s*<(?:\w+:)?srgbClr val="([0-9a-fA-F]{6})"/.exec(sp.miolo) : null;
-  return cor ? `#${cor[1]}` : undefined;
+  if (cor) return `#${cor[1]}`;
+  // só os pontos (dispersão sem linha): a cor está no marcador
+  const marcador = primeiro(miolo, "marker");
+  return marcador ? corDaSerie(marcador.miolo) : undefined;
 }
 
 const TIPOS: ReadonlySet<string> = new Set<TipoGrafico>(["coluna", "barra", "linha", "area", "pizza", "dispersao", "radar", "bolhas", "combinacao", "cascata", "rosca", "acoes", "histograma", "pareto", "caixa", "treemap", "explosao", "funil", "mapa"]);
 
-export function lerGrafico(xml: string): Pick<Grafico, "tipo" | "titulo" | "series" | "legenda" | "empilhado" | "eixoMin" | "eixoMax" | "dinamico"> | null {
+const TENDENCIAS: Record<string, TipoTendencia> = { linear: "linear", exp: "exponencial", log: "logaritmica", poly: "polinomial", power: "potencia", movingAvg: "media" };
+const ligado = (e: { attrs: string; miolo: string } | undefined): boolean => !!e && !["0", "false"].includes(attr(e, "val") ?? "1");
+function tendenciaDaSerie(miolo: string): LinhaDeTendencia | undefined {
+  const t = primeiro(miolo, "trendline");
+  const tipo = TENDENCIAS[attr(primeiro(t?.miolo ?? "", "trendlineType"), "val") ?? (t ? "linear" : "")];
+  if (!t || !tipo) return undefined;
+  const n = (tag: string): number => Number(attr(primeiro(t.miolo, tag), "val") ?? 2) || 2;
+  return { tipo, ...(tipo === "polinomial" ? { grau: n("order") } : tipo === "media" ? { periodos: n("period") } : {}), ...(ligado(primeiro(t.miolo, "dispEq")) ? { equacao: true as const } : {}), ...(ligado(primeiro(t.miolo, "dispRSqr")) ? { r2: true as const } : {}) };
+}
+/** Há rótulos de dados (valor ou porcentagem) na série ou no grupo todo? Os de um ponto só não contam. */
+const temRotulos = (miolo: string): boolean =>
+  els(miolo, "dLbls").some((d) => ((geral) => !ligado(primeiro(geral, "delete")) && (ligado(primeiro(geral, "showVal")) || ligado(primeiro(geral, "showPercent"))))(d.miolo.replace(/<(?:\w+:)?dLbl[\s>][\s\S]*?<\/(?:\w+:)?dLbl>/g, "")));
+const textoDoTitulo = (e: { miolo: string } | undefined): string => (e ? els(primeiro(e.miolo, "title")?.miolo ?? "", "t").map((t) => decodificar(t.miolo)).join("").trim() : "");
+
+export function lerGrafico(xml: string): Pick<Grafico, "tipo" | "titulo" | "series" | "legenda" | "empilhado" | "eixoMin" | "eixoMax" | "dinamico" | "tituloCategorias" | "tituloValores" | "tituloValores2" | "rotulos" | "tabela"> | null {
   const area = primeiro(xml, "plotArea");
   if (!area) return null;
   const tipos: Array<[string, TipoGrafico]> = [
@@ -91,12 +108,33 @@ export function lerGrafico(xml: string): Pick<Grafico, "tipo" | "titulo" | "seri
   if (tipo === "coluna" && attr(primeiro(miolo, "barDir"), "val") === "bar") tipo = "barra";
   if (combinado) tipo = "combinacao";
   else if (tipo === "coluna" && xml.includes(URI_CASCATA)) tipo = "cascata";
+  // segundo eixo: outro grupo (de colunas, linhas ou áreas) ligado a um eixo de valores que não é o do primeiro
+  const eixos = els(area.miolo, "valAx");
+  const id = (e: { miolo: string }): string => attr(primeiro(e.miolo, "axId"), "val") ?? "";
+  const comDois = tipo === "coluna" || tipo === "linha" || tipo === "area" || tipo === "combinacao";
+  const direito = comDois && eixos.length > 1 ? eixos.find((e) => attr(primeiro(e.miolo, "crosses"), "val") === "max" || attr(primeiro(e.miolo, "axPos"), "val") === "r") : undefined;
+  const no2 = new Set<string>();
+  if (direito) {
+    const grupos = (tipo === "combinacao" ? ["barChart", "lineChart"] : [tipo === "coluna" ? "barChart" : tipo === "linha" ? "lineChart" : "areaChart"]).flatMap((tag) => els(area.miolo, tag).map((e) => ({ tag, e })));
+    const segundo = grupos.map(({ e }) => els(e.miolo, "axId").some((x) => attr(x, "val") === id(direito)));
+    if (segundo.includes(true) && segundo.includes(false)) {
+      const ordem = (s: string): number => Number(attr(primeiro(s, "order"), "val") ?? 0);
+      const todas = grupos.flatMap(({ tag, e }, i) => els(e.miolo, "ser").map((s) => {
+        if (segundo[i]) no2.add(s.miolo);
+        if (tipo === "combinacao") grupoDe.set(s.miolo, tag === "lineChart" ? "linha" : "coluna");
+        return s.miolo;
+      }));
+      miolo = miolo.replace(/<(?:\w+:)?ser[\s>][\s\S]*<\/(?:\w+:)?ser>/, "") + todas.sort((a, b) => ordem(a) - ordem(b)).map((s) => `<c:ser>${s}</c:ser>`).join("");
+    }
+  }
   const xy = tipo === "dispersao" || tipo === "bolhas";
   const grupo = attr(primeiro(miolo, "grouping"), "val") ?? "";
   const empilhado = /stacked/i.test(grupo);
 
   const series: SerieGrafico[] = [];
-  for (const s of els(miolo, "ser")) {
+  for (const inteira of els(miolo, "ser")) {
+    // rótulos, tendência e barras de erro têm nome, cor e números próprios: fora daqui, não se confundem com os da série
+    const s = { ...inteira, miolo: inteira.miolo.replace(/<((?:\w+:)?(?:dLbls|trendline|errBars|dPt))[\s>][\s\S]*?<\/\1>/g, "") };
     const tx = refDe(primeiro(s.miolo, "tx"));
     const valEl = primeiro(s.miolo, xy ? "yVal" : "val");
     const catEl = primeiro(s.miolo, xy ? "xVal" : "cat");
@@ -111,7 +149,10 @@ export function lerGrafico(xml: string): Pick<Grafico, "tipo" | "titulo" | "seri
       cacheValores: val.cache.map((v) => (v === "" || Number.isNaN(Number(v)) ? null : Number(v))),
     };
     if (tipo === "bolhas") serie.tamanhos = refDe(primeiro(s.miolo, "bubbleSize")).ref ?? undefined;
-    if (combinado) serie.tipoSerie = grupoDe.get(s.miolo) ?? "coluna";
+    if (combinado) serie.tipoSerie = grupoDe.get(inteira.miolo) ?? "coluna";
+    if (no2.has(inteira.miolo)) serie.eixo2 = true;
+    const tendencia = tendenciaDaSerie(inteira.miolo);
+    if (tendencia) serie.tendencia = tendencia;
     if (xy) serie.x = cat.ref ?? undefined;
     else serie.categorias = cat.ref ?? undefined;
     serie.cacheCategorias = cat.cache;
@@ -125,14 +166,17 @@ export function lerGrafico(xml: string): Pick<Grafico, "tipo" | "titulo" | "seri
   const temLegenda = primeiro(xml, "legend") !== undefined;
   const legenda = !temLegenda ? null : pos === "b" || pos === "t" || pos === "l" ? pos : "r";
   // limites do eixo de valores (o vertical; na barra, o horizontal)
-  const eixos = els(area.miolo, "valAx");
-  const eixoV = eixos.find((e) => attr(primeiro(e.miolo, "axPos"), "val") === (tipo === "barra" ? "b" : "l")) ?? eixos.at(-1);
+  const eixoV = eixos.find((e) => attr(primeiro(e.miolo, "axPos"), "val") === (tipo === "barra" ? "b" : "l")) ?? eixos.filter((e) => !no2.size || e !== direito).at(-1);
+  // na dispersão, o eixo X também é de valores: é o que não é o vertical
+  const eixoC = xy ? eixos.find((e) => e !== eixoV) : (primeiro(area.miolo, "catAx") ?? primeiro(area.miolo, "dateAx"));
+  const [tCat, tVal, tVal2] = [textoDoTitulo(eixoC), textoDoTitulo(eixoV), textoDoTitulo(no2.size ? direito : undefined)];
+  const titulos = { ...(tCat ? { tituloCategorias: tCat } : {}), ...(tVal ? { tituloValores: tVal } : {}), ...(tVal2 ? { tituloValores2: tVal2 } : {}) };
   const escala = primeiro(eixoV?.miolo ?? "", "scaling")?.miolo ?? "";
   const num = (n: string): number | undefined => {
     const v = attr(primeiro(escala, n), "val");
     return v !== null && Number.isFinite(Number(v)) ? Number(v) : undefined;
   };
-  return { tipo, titulo: textoTitulo || null, series, legenda, empilhado, eixoMin: num("min"), eixoMax: num("max"), ...marca };
+  return { tipo, titulo: textoTitulo || null, series, legenda, empilhado, eixoMin: num("min"), eixoMax: num("max"), ...titulos, ...(temRotulos(miolo) ? { rotulos: true as const } : {}), ...(primeiro(area.miolo, "dTable") ? { tabela: true as const } : {}), ...marca };
 }
 
 const MIMES: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", bmp: "image/bmp", svg: "image/svg+xml", webp: "image/webp", tif: "image/tiff", tiff: "image/tiff", emf: "image/x-emf", wmf: "image/x-wmf" };

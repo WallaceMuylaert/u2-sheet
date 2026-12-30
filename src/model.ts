@@ -121,6 +121,18 @@ export const URI_CASCATA = "{9B3D7C51-2E4A-4C2B-8F0D-55A2C0CA5CDE}";
 /** `combinacao`: colunas e linhas juntas (cada série diz o seu em `tipoSerie`); `cascata`: entradas e saídas acumuladas. */
 export type TipoGrafico = "coluna" | "barra" | "linha" | "area" | "pizza" | "dispersao" | "radar" | "bolhas" | "combinacao" | "cascata" | "rosca" | "acoes" | "histograma" | "pareto" | "caixa" | "treemap" | "explosao" | "funil" | "mapa";
 
+export type TipoTendencia = "linear" | "exponencial" | "logaritmica" | "polinomial" | "potencia" | "media";
+export interface LinhaDeTendencia {
+  tipo: TipoTendencia;
+  /** Só na polinomial: de 2 a 6 (padrão 2). */
+  grau?: number | undefined;
+  /** Só na média móvel: quantos pontos entram em cada média (padrão 2). */
+  periodos?: number | undefined;
+  /** Mostrar a equação e o R² no gráfico. */
+  equacao?: true | undefined;
+  r2?: true | undefined;
+}
+
 export interface SerieGrafico {
   /** Nome fixo (quando não vem de uma célula). */
   nome?: string | undefined;
@@ -136,6 +148,9 @@ export interface SerieGrafico {
   tamanhos?: string | undefined;
   /** Só na combinação: esta série sai como coluna ou como linha. */
   tipoSerie?: "coluna" | "linha" | undefined;
+  /** Medida pelo eixo da direita (o secundário). */
+  eixo2?: true | undefined;
+  tendencia?: LinhaDeTendencia | undefined;
   cor?: string | undefined;
   /** Valores guardados no arquivo, usados se a referência não puder ser lida. */
   cacheValores?: Array<number | null> | undefined;
@@ -152,6 +167,14 @@ export interface Grafico {
   /** Limites do eixo de valores escolhidos à mão (sem eles, automáticos). */
   eixoMin?: number | undefined;
   eixoMax?: number | undefined;
+  /** Títulos dos eixos: categorias (na dispersão e nas bolhas, o X), valores e o segundo eixo de valores. */
+  tituloCategorias?: string | undefined;
+  tituloValores?: string | undefined;
+  tituloValores2?: string | undefined;
+  /** Rótulos de dados: o valor escrito em cada ponto (na pizza e na rosca, a porcentagem). */
+  rotulos?: true | undefined;
+  /** Tabela com os números embaixo do gráfico. */
+  tabela?: true | undefined;
   /** Gráfico dinâmico: as séries são refeitas quando a tabela dinâmica da aba muda. */
   dinamico?: true | undefined;
   /** Canto superior esquerdo: célula + deslocamento em px dentro dela. */
